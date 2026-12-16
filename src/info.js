@@ -34,8 +34,18 @@ function urlImagen(img) {
 
 async function responder(wa, tel, temas) {
   const c = contenido();
-  for (const t of temas.slice(0, 3)) {
-    await wa.enviarTexto(tel, String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || ''));
+  // La primera vez que le escribimos a un cliente, Zöe se presenta
+  const db = require('./db');
+  const d = db.get();
+  d.presentados = d.presentados || {};
+  let intro = '';
+  if (!d.presentados[tel] && !db.pedidosPorTelefono(tel).length) {
+    d.presentados[tel] = new Date().toISOString();
+    db.guardar();
+    intro = `🐶 ¡Hola! Soy *${config.asesora}*, tu asesora de *${config.tienda}* 🐾\n\n`;
+  }
+  for (const [i, t] of temas.slice(0, 3).entries()) {
+    await wa.enviarTexto(tel, (i === 0 ? intro : '') + String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || ''));
     for (const img of t.imagenes || []) {
       const u = urlImagen(img);
       if (u) await wa.enviarImagen(tel, u, '');

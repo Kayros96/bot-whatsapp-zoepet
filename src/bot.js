@@ -81,7 +81,7 @@ function explicarEnvio(p) {
 function instruccionesPago(p) {
   const dir = [p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ');
   return [
-    `🐶 ¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! Gracias por confiar en *${config.tienda}* 💜`,
+    `🐶 ¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! Soy *${config.asesora}*, tu asesora de *${config.tienda}* 🐾 Gracias por confiar en nosotros 💜`,
     `Tu engreído está en buenas manos 🐾`,
     '',
     `🧾 *RESUMEN DE TU PEDIDO #${p.numero}*`,

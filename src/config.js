@@ -50,7 +50,9 @@ module.exports = {
   ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
   // Celulares del equipo que también pueden mandar guías y comandos al bot (separados por coma, con 51)
   equipo: (e.EQUIPO_TELEFONOS || '').split(',').map((x) => x.replace(/\D/g, '')).filter(Boolean),
-  tienda: e.NOMBRE_TIENDA || 'la tienda',
+  tienda: e.NOMBRE_TIENDA || 'ZÖE-PET',
+  // Cómo se presenta el bot con los clientes
+  asesora: e.NOMBRE_ASESORA || 'Zöe',
   yape: {
     numero: e.YAPE_NUMERO || '',
     titular: e.YAPE_TITULAR || '',
