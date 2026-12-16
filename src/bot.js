@@ -31,6 +31,7 @@ const ESTADOS = {
   esperando_saldo: 'Guía enviada · esperando saldo',
   saldo_pagado: 'Saldo pagado · listo para recoger',
   entregado: 'Entregado',
+  devuelto: 'Devuelto',
   cancelado: 'Cancelado',
 };
 
@@ -116,11 +117,11 @@ async function enviarQR(tel, monto) {
 // Cada cambio importante se manda a la hoja: pestañas "Contraentrega" y "Shalom"
 const ESTADO_HOJA = {
   por_definir_envio: 'Confirmado', por_subir_aliclik: 'Confirmado', por_enviar_shalom: 'Confirmado',
-  en_aliclik: 'Cargado', esperando_saldo: 'Enviado', saldo_pagado: 'Enviado', entregado: 'Recogido', cancelado: 'Cancelado',
+  en_aliclik: 'Cargado', esperando_saldo: 'Enviado', saldo_pagado: 'Saldo pagado', entregado: 'Recogido', devuelto: 'Devuelto', cancelado: 'Cancelado',
 };
 function canal(p) {
   if (p.tipoEnvio === 'shalom') return 'Shalom';
-  if (p.tipoEnvio !== 'aliclik') return '';
+  if (p.tipoEnvio !== 'aliclik') return 'Por definir';
   const zona = `${p.provincia} ${p.distrito}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   return config.zonasManana.some((z) => zona.includes(z)) ? 'Mañana – Lima' : 'Tarde – Provincia';
 }

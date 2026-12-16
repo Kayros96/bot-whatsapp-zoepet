@@ -21,7 +21,7 @@ const FILA_INICIO = 5;
 const CAMPOS = ['fecha', 'hora', 'pedido', 'cliente', 'celular', 'canal', 'promo', 'unidades', 'total', 'adelanto',
   'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular', 'dni', 'ubicacion', 'flete', 'descuento'];
 const COL_ESTADO = CAMPOS.indexOf('estado');
-const ORDEN = ['Confirmado', 'Cargado', 'Enviado', 'Recogido', 'Devuelto', 'Cancelado'];
+const ORDEN = ['Confirmado', 'Cargado', 'Enviado', 'En agencia', 'Saldo pagado', 'Recogido', 'Devuelto', 'Cancelado'];
 
 function doPost(e) {
   if (e.parameter.clave !== CLAVE) return salida({ error: 'clave' });
