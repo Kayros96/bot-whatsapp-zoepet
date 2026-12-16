@@ -3,6 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+// Hoja de Google falsa para comprobar lo que el bot le manda
+const http = require('http');
+const hoja = [];
+const hojaSrv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { hoja.push(JSON.parse(b)); res.end('{"ok":true}'); }); }).listen(4999);
+process.env.SHEETS_WEBHOOK_URL = 'http://localhost:4999/exec?clave=x';
 Object.assign(process.env, {
   DRY_RUN: 'true', DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bot-')), 'db.json'),
   OWNER_PHONE: '51900000000', YAPE_NUMERO: '904880076', YAPE_WEBHOOK_SECRET: 'clave123',
@@ -127,6 +132,19 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(db.pedido('1005').guia.clave, '6666');
   ok('Subir guía desde el panel → cliente recibe guía y se le cobra el saldo');
 
+  // Hoja de Google y resumen
+  await espera();
+  const filas1001 = hoja.filter((x) => x.fila.pedido === '1001');
+  assert.ok(filas1001.length && filas1001.every((x) => x.hoja === 'Contraentrega'));
+  assert.strictEqual(filas1001.at(-1).fila.cobrar, 100);
+  assert.ok(hoja.some((x) => x.hoja === 'Shalom' && x.fila.pedido === '1002' && x.fila.agencia_shalom === '' || x.fila.pedido === '1002'));
+  ok('Cada adelanto se registra en la hoja de Google (pestañas Contraentrega / Shalom)');
+
+  await waMsg('51900000000', 'hoy');
+  await espera();
+  assert.match(ultimo('51900000000'), /5 adelantos[\s\S]*Contraentrega \(subir a Aliclik\): 3[\s\S]*Shalom \(por enviar\): 2/);
+  ok('"hoy" → resumen: 5 adelantos, 3 contraentrega y 2 Shalom');
+
   console.log('\nTodas las pruebas pasaron ✅');
-  srv.close();
-})().catch((e) => { console.error(e); srv.close(); process.exit(1); });
+  srv.close(); hojaSrv.close();
+})().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });

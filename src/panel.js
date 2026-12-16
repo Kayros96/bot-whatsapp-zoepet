@@ -149,6 +149,7 @@ function tarjeta(p){
  }
  return '<div class="card"><div class="top"><span class="n">#'+p.numero+' · '+esc(p.nombre||'')+'</span><span class="st">'+esc(p.estadoTexto)+'</span></div>'+
  '<div class="s">📱 '+esc(p.telefono||'sin teléfono')+(p.tipoEnvio?' · '+(p.tipoEnvio==='aliclik'?'Contraentrega':'Shalom'):'')+'</div>'+
+ ((p.pagos||[]).find(x=>x.etapa==='pendiente_adelanto')?'<div class="s">🕒 Adelanto: '+new Date(p.pagos.find(x=>x.etapa==='pendiente_adelanto').confirmado).toLocaleString('es-PE',{timeZone:'America/Lima',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+'</div>':'')+
  '<div>'+esc((p.productos||[]).join(', '))+'</div>'+
  '<div class="money">Total '+S(p.total)+(p.espera!==null?' · <span style="color:var(--w)">espera '+S(p.espera)+'</span>':'')+(p.tipoEnvio==='aliclik'?' · cobra courier '+S(p.saldoContraentrega):p.tipoEnvio==='shalom'?' · saldo '+S(p.saldoShalom):'')+'</div>'+
  (dir?'<div class="s">📍 '+esc(dir)+'</div>':'')+(p.agenciaShalom?'<div class="s">🏪 Agencia: '+esc(p.agenciaShalom)+'</div>':'')+

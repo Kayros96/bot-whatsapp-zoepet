@@ -83,6 +83,56 @@ async function enviarQR(tel, monto) {
   }
 }
 
+// ---------- Google Sheets (opcional) ----------
+// Cada cambio importante se manda a la hoja: pestañas "Contraentrega" y "Shalom"
+async function aHoja(p) {
+  if (!config.sheetsUrl) return;
+  const adel = (p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto');
+  const fila = {
+    pedido: p.numero, adelanto_hora: adel ? horaLima(adel.confirmado) : '', estado: ESTADOS[p.estado],
+    nombre: p.nombre, celular: p.telefono, productos: (p.productos || []).join(' | '), total: p.total,
+    direccion: p.direccion || '', distrito: p.distrito || '', provincia: p.provincia || '', referencia: p.referencia || '',
+    agencia_shalom: p.agenciaShalom || '', cobrar: p.tipoEnvio === 'aliclik' ? saldoContraentrega(p) : saldoShalom(p),
+    clave: p.guia?.clave || '', titular_yape: adel?.nombre || '',
+  };
+  const hoja = p.tipoEnvio === 'aliclik' ? 'Contraentrega' : p.tipoEnvio === 'shalom' ? 'Shalom' : 'Por definir';
+  try {
+    await fetch(config.sheetsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hoja, fila }) });
+  } catch (e) { console.error('No pude escribir en la hoja:', e.message); }
+}
+
+const horaLima = (iso) => new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// ---------- Resumen ----------
+function resumen(desde) {
+  const l = db.todos().filter((p) => (p.pagos || []).some((x) => x.etapa === 'pendiente_adelanto' && x.confirmado > desde));
+  const desdeTxt = horaLima(desde);
+  if (!l.length) return `Sin adelantos nuevos desde ${desdeTxt}.`;
+  const grupo = (t) => l.filter((p) => p.tipoEnvio === t);
+  const lineas = (arr) => arr.map((p) => `  • #${p.numero} ${p.nombre} – ${p.distrito || p.provincia || ''}`).join('\n');
+  const ali = grupo('aliclik'), sha = grupo('shalom'), def = l.filter((p) => !p.tipoEnvio);
+  return [`📊 Desde ${desdeTxt}: *${l.length} adelantos* confirmados.`,
+    ali.length ? `\n🚚 Contraentrega (subir a Aliclik): ${ali.length}\n${lineas(ali)}` : '',
+    sha.length ? `\n📦 Shalom (por enviar): ${sha.length}\n${lineas(sha)}` : '',
+    def.length ? `\n❓ Falta elegir envío: ${def.length}\n${lineas(def)}` : '',
+    `\nPanel: ${config.publicUrl}/panel`].filter(Boolean).join('\n');
+}
+
+// Resumen automático a las horas de RESUMEN_HORAS (hora de Lima)
+function iniciarResumenAutomatico() {
+  if (!config.resumenHoras.length) return;
+  setInterval(async () => {
+    const lima = new Date(Date.now() - 5 * 3600e3);
+    const clave = lima.toISOString().slice(0, 13);
+    const d = db.get();
+    if (!config.resumenHoras.includes(lima.getUTCHours()) || d.ultimoResumen?.clave === clave) return;
+    const desde = d.ultimoResumen?.hora || new Date(Date.now() - 24 * 3600e3).toISOString();
+    d.ultimoResumen = { clave, hora: new Date().toISOString() };
+    db.guardar();
+    await wa.avisarDueno(resumen(desde));
+  }, 60e3).unref();
+}
+
 // ---------- Pedidos ----------
 async function nuevoPedido(datos) {
   if (db.pedido(datos.numero)) return db.pedido(datos.numero);
@@ -94,7 +144,7 @@ async function nuevoPedido(datos) {
   return p;
 }
 
-async function elegirEnvio(p, tipo) {
+async function elegirEnvioInterno(p, tipo) {
   p.tipoEnvio = tipo;
   shopify.etiquetar(p.shopifyId, tipo).catch(() => {});
   if (p.estado === 'por_definir_envio') {
@@ -118,7 +168,7 @@ function mensajeTrasAdelanto(p) {
 }
 
 // Un pago REAL (leído de la notificación de Yape) se asigna a un pedido
-async function confirmarPago(p, pago, como) {
+async function confirmarPagoInterno(p, pago, como) {
   const etapa = p.estado;
   p.pagos = [...(p.pagos || []), { ...pago, etapa, confirmado: ahora(), como }];
   p.pideNombre = false;
@@ -216,7 +266,7 @@ function guardarFoto(buffer, ext = 'jpg') {
 // Clave de recojo Shalom: por defecto, los 4 últimos dígitos del WhatsApp del cliente
 const claveDefecto = (p) => (p.telefono ? String(p.telefono).slice(-4) : null);
 
-async function enviarGuia(p, { foto, codigo, clave }) {
+async function enviarGuiaInterno(p, { foto, codigo, clave }) {
   p.tipoEnvio = 'shalom';
   p.guia = { foto: foto || p.guia?.foto, codigo: codigo || p.guia?.codigo, clave: clave || p.guia?.clave || claveDefecto(p), enviada: ahora() };
   const saldo = saldoShalom(p);
@@ -243,7 +293,7 @@ async function enviarGuia(p, { foto, codigo, clave }) {
 }
 
 // ---------- Aliclik ----------
-async function marcarEnAliclik(p, { codigo, url } = {}) {
+async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
   p.tipoEnvio = 'aliclik';
   p.estado = 'en_aliclik';
   p.aliclik = { codigo: codigo || p.aliclik?.codigo, url: url || p.aliclik?.url, subido: p.aliclik?.subido || ahora() };
@@ -265,7 +315,7 @@ function filaAliclik(p) {
   };
 }
 
-async function marcarEntregado(p) {
+async function marcarEntregadoInterno(p) {
   const antes = p.estado;
   p.estado = 'entregado';
   p.entregado = ahora();
@@ -349,6 +399,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
 
 // ---------- Comandos del dueño (desde OWNER_PHONE) ----------
 const AYUDA = `Comandos:
+• resumen — adelantos nuevos desde el último resumen
+• hoy — adelantos de hoy
 • pendientes — pedidos esperando un Yape
 • pagos — Yapes que no supe a qué pedido van
 • asignar N 1001 — asigna el Yape N de la lista al pedido
@@ -383,6 +435,14 @@ async function comandoDueno(texto, { mediaId, esImagen } = {}) {
   const num = (args[0] || '').replace('#', '');
   const buscar = (n) => db.pedido(n) || (responder(`No encuentro el pedido #${n}.`), null);
 
+  if (c === 'resumen') {
+    const d = db.get();
+    return responder(resumen(d.ultimoResumen?.hora || new Date(Date.now() - 24 * 3600e3).toISOString()));
+  }
+  if (c === 'hoy') {
+    const lima = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+    return responder(resumen(new Date(lima + 'T05:00:00Z').toISOString()));
+  }
   if (c === 'pendientes') {
     const l = esperandoPago();
     return responder(l.length ? l.map((p) => `#${p.numero} espera ${soles(montoEsperado(p))} (${p.estado === 'pendiente_adelanto' ? 'adelanto' : 'saldo'}) – ${p.nombre}${p.clienteDiceQuePago ? ' · dice que pagó' : ''}`).join('\n') : 'Nadie está debiendo un Yape ahora 🎉');
@@ -462,7 +522,16 @@ async function comandoDueno(texto, { mediaId, esImagen } = {}) {
   return responder(AYUDA);
 }
 
+// Después de cada paso importante, actualizamos la hoja de Google
+const conHoja = (fn) => async (p, ...args) => { const r = await fn(p, ...args); aHoja(p); return r; };
+const elegirEnvio = conHoja(elegirEnvioInterno);
+const enviarGuia = conHoja(enviarGuiaInterno);
+const marcarEnAliclik = conHoja(marcarEnAliclikInterno);
+const marcarEntregado = conHoja(marcarEntregadoInterno);
+const confirmarPago = conHoja(confirmarPagoInterno);
+
 module.exports = {
+  resumen, iniciarResumenAutomatico, horaLima,
   ESTADOS, montoEsperado, saldoShalom, saldoContraentrega, filaAliclik,
   nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, guardarFoto, marcarEnAliclik, marcarEntregado,
   mensajeCliente, comandoDueno,

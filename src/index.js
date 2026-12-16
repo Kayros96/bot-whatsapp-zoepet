@@ -95,6 +95,7 @@ app.post('/yape', async (req, res) => {
 });
 
 if (require.main === module) {
+  bot.iniciarResumenAutomatico();
   app.listen(config.port, () => console.log(`Bot escuchando en el puerto ${config.port}${config.dryRun ? ' (modo prueba)' : ''}`));
 }
 module.exports = app;

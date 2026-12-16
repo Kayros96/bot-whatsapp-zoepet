@@ -31,6 +31,10 @@ module.exports = {
   descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),
   // Ciudades/provincias/distritos con contraentrega (Aliclik), separados por coma. Vacío = decides tú por pedido.
   cobertura: (e.COBERTURA_CONTRAENTREGA || '').split(',').map((x) => x.trim()).filter(Boolean),
+  // Horas (Lima) en que te llega el resumen por WhatsApp, ej "9,14,19". Vacío = sin resumen automático.
+  resumenHoras: (e.RESUMEN_HORAS || '9,14,19').split(',').map((x) => Number(x.trim())).filter((x) => x >= 0 && x < 24),
+  // URL de la hoja de Google (Apps Script) para registrar pedidos. Vacío = desactivado.
+  sheetsUrl: e.SHEETS_WEBHOOK_URL || '',
   panelClave: e.PANEL_CLAVE || '',
   ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
   tienda: e.NOMBRE_TIENDA || 'la tienda',
