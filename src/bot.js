@@ -17,6 +17,7 @@ const shopify = require('./shopify');
 const info = require('./info');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres } = require('./util');
+const { leerGuia } = require('./leerGuia');
 
 const ahora = () => new Date().toISOString();
 const ADELANTO = () => config.adelanto;
@@ -70,9 +71,9 @@ function explicarEnvio(p) {
     return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🚚 *Envío por Shalom* a tu agencia\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 10 según tu guía)\n${plazo(p)}`;
+    return `🚚 *Envío por Shalom* a tu agencia\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${plazo(p)}`;
   }
-  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 10)\n⏱️ Lima: 24 horas · Provincia: 2 a 3 días`;
+  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincia: 2 a 3 días`;
 }
 
 function instruccionesPago(p) {
@@ -205,7 +206,7 @@ function mensajeTrasAdelanto(p) {
     const intro = p.sinCobertura
       ? `🐾 Revisamos tu zona y el servicio de *courier contraentrega no tiene llegada* a ese destino 😔\nPero no te preocupes: *te lo enviamos a la agencia Shalom más cercana* 🏪`
       : '🏪 Tu pedido va por *Shalom*.';
-    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Recuerda: tu seña de ${soles(ADELANTO())} se *descuenta del total*. Quedan *${soles(saldoContraentrega(p))}*, y de ahí *te descontamos el flete de Shalom* (S/ 8 a 10, según tu guía).\n📄 Esta tarde te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}\n🔑 Cuando llegue a la agencia, yapeas el saldo y te damos tu *clave de recojo*.`;
+    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Recuerda: tu seña de ${soles(ADELANTO())} se *descuenta del total*. Quedan *${soles(saldoContraentrega(p))}*, y de ahí *te descontamos el flete de Shalom* (S/ 8 a 12, según tu guía).\n📄 Esta tarde te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}\n🔑 Cuando llegue a la agencia, yapeas el saldo y te damos tu *clave de recojo*.`;
   }
   return `${base}\n\n🚚 Estamos revisando la cobertura de tu zona: si llega contraentrega te lo llevamos a casa, si no, a la agencia Shalom más cercana. Te confirmamos hoy mismo 🐶💜`;
 }
@@ -235,7 +236,7 @@ async function confirmarPagoInterno(p, pago, como) {
     shopify.marcarPagado(p.shopifyId).catch(() => {});
     if (p.telefono) {
       await wa.avisar(p.telefono, p.guia?.clave
-        ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*\nCódigo de la orden: *${p.guia.codigo || 'ver guía'}*\n\nRecuerda pagar el flete en la agencia. ¡Gracias por tu compra! 🐾`
+        ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}). ¡Gracias por tu compra! 🐾`
         : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
     }
     await wa.avisarDueno(`Saldo Shalom recibido: pedido #${p.numero} – ${soles(pago.monto)}.${p.guia?.clave ? ' Clave enviada al cliente.' : ' ⚠️ No tengo la clave: envíala con "clave ' + p.numero + ' XXXX".'}`);
@@ -315,10 +316,22 @@ function guardarFoto(buffer, ext = 'jpg') {
 // Clave de recojo Shalom: por defecto, los 4 últimos dígitos del WhatsApp del cliente
 const claveDefecto = (p) => (p.telefono ? String(p.telefono).slice(-4) : null);
 
-async function enviarGuiaInterno(p, { foto, codigo, clave, flete }) {
+async function enviarGuiaInterno(p, { foto, codigo, orden, clave, flete }) {
   p.tipoEnvio = 'shalom';
-  if (Number(flete) > 0) p.flete = Number(flete);
-  p.guia = { foto: foto || p.guia?.foto, codigo: codigo || p.guia?.codigo, clave: clave || p.guia?.clave || claveDefecto(p), enviada: ahora() };
+  // Si el personal no escribió el flete, el bot lo lee de la foto de la guía (TOTAL S/ 8, 10, 12…)
+  let lectura = null;
+  if (!(Number(flete) > 0) && foto) {
+    try {
+      const ext = path.extname(foto).toLowerCase();
+      lectura = await leerGuia(fs.readFileSync(path.join(config.guiasDir, foto)), ext === '.png' ? 'image/png' : 'image/jpeg');
+    } catch (e) { console.error('lectura guía:', e.message); }
+    if (lectura?.flete && lectura.legible) flete = lectura.flete;
+    if (!codigo && lectura?.codigo) codigo = lectura.codigo;
+    if (!orden && lectura?.orden) orden = lectura.orden;
+  }
+  const fleteLeido = Number(flete) > 0;
+  if (fleteLeido) p.flete = Number(flete);
+  p.guia = { foto: foto || p.guia?.foto, orden: orden || p.guia?.orden, codigo: codigo || p.guia?.codigo, clave: clave || p.guia?.clave || claveDefecto(p), enviada: ahora() };
   const saldo = saldoShalom(p);
   const yaPagoSaldo = p.estado === 'saldo_pagado';
   if (!yaPagoSaldo) { p.estado = saldo > 0 ? 'esperando_saldo' : 'saldo_pagado'; p.esperaDesde = ahora(); }
@@ -329,7 +342,8 @@ async function enviarGuiaInterno(p, { foto, codigo, clave, flete }) {
     await wa.enviarImagen(p.telefono, `${config.publicUrl}/guias/${p.guia.foto}`, `📄 Guía Shalom de tu pedido #${p.numero}`);
   }
   const lineas = [`📦 ¡Tu pedido *#${p.numero}* ya fue enviado por *Shalom*!`];
-  if (p.guia.codigo) lineas.push(`Código de la orden: *${p.guia.codigo}*`);
+  const seguimiento = [p.guia.orden && `Nro. de orden: *${p.guia.orden}*`, p.guia.codigo && `Código: *${p.guia.codigo}*`].filter(Boolean);
+  if (seguimiento.length) lineas.push('', '🔎 *Para seguir tu envío en Shalom:*', ...seguimiento);
   if (p.estado === 'esperando_saldo') {
     lineas.push('',
       '🧾 *Tu saldo:*',
@@ -344,6 +358,33 @@ async function enviarGuiaInterno(p, { foto, codigo, clave, flete }) {
   }
   await wa.avisar(p.telefono, lineas.join('\n'));
   if (p.estado === 'esperando_saldo') await enviarQR(p.telefono, saldo);
+  return { lectura, flete: fleteShalom(p), fleteConfirmado: fleteLeido, saldo };
+}
+
+// Corrige el flete de un pedido; si ya se le pidió el saldo, le manda el monto corregido
+async function cambiarFleteInterno(p, monto) {
+  if (Number(p.flete) === Number(monto)) return;
+  p.flete = Number(monto);
+  db.guardarPedido(p);
+  if (p.estado === 'esperando_saldo' && p.telefono) {
+    await wa.avisar(p.telefono, [
+      `🐾 Te actualizamos el saldo de tu pedido *#${p.numero}*:`,
+      `Total ${soles(p.total)} − seña ${soles(ADELANTO())} − flete Shalom ${soles(fleteShalom(p))}`,
+      `💰 *Pagas ${soles(saldoShalom(p))}* al *${config.yape.numero}* 💜`,
+    ].join('\n'));
+  }
+}
+
+// Texto para el personal después de enviar una guía
+function resumenGuia(p, r) {
+  if (!r) return `Guía enviada al cliente del pedido #${p.numero} ✅`;
+  const partes = [`Guía enviada al cliente del pedido #${p.numero} ✅`];
+  if (r.lectura?.flete) partes.push(`📄 Leí la guía: flete *${soles(r.lectura.flete)}*${r.lectura.orden ? `, orden ${r.lectura.orden}` : ''}${r.lectura.codigo ? `, código ${r.lectura.codigo}` : ''}${r.lectura.destino ? `, ${r.lectura.destino}` : ''}.`);
+  else if (!r.fleteConfirmado) partes.push(`⚠️ No pude leer el flete de la foto; usé ${soles(r.flete)}.`);
+  if (p.estado === 'esperando_saldo') partes.push(`Le pedí el saldo de ${soles(r.saldo)}.`);
+  partes.push(`🔑 Clave de recojo: ${p.guia?.clave || '—'} (se la doy al cliente cuando pague el saldo).`);
+  partes.push(`Si el flete no es correcto: "flete ${p.numero} 10" y le corrijo el saldo al cliente.`);
+  return partes.join('\n');
 }
 
 // ---------- Aliclik ----------
@@ -510,7 +551,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
     por_subir_aliclik: `Tu pedido *#${p.numero}* está confirmado ✅ Lo estamos preparando para enviarlo a tu domicilio. Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.`,
     en_aliclik: `Tu pedido *#${p.numero}* ya está con el courier 🚚${p.aliclik?.codigo ? ' Código: *' + p.aliclik.codigo + '*.' : ''} Al recibirlo pagas *${soles(saldoContraentrega(p))}*.`,
     por_enviar_shalom: `Tu pedido *#${p.numero}* está confirmado ✅ Lo estamos preparando para enviarlo por Shalom${p.agenciaShalom ? ' a ' + p.agenciaShalom : ''}. Te mando la guía apenas salga 📦`,
-    saldo_pagado: p.guia?.clave ? `Tu clave para recoger en Shalom es *${p.guia.clave}* 🔑${p.guia.codigo ? ' (orden ' + p.guia.codigo + ')' : ''}` : 'Tu pago está completo ✅ En breve te enviamos la clave de recojo.',
+    saldo_pagado: p.guia?.clave ? `Tu clave para recoger en Shalom es *${p.guia.clave}* 🔑${p.guia.orden ? ' (orden ' + p.guia.orden + (p.guia.codigo ? ', código ' + p.guia.codigo : '') + ')' : ''}` : 'Tu pago está completo ✅ En breve te enviamos la clave de recojo.',
     entregado: `¡Gracias por tu compra en ${config.tienda}! 🐾 Si necesitas algo más, escríbenos por aquí.`,
   };
   return wa.enviarTexto(tel, respuestas[p.estado] || `Tu pedido *#${p.numero}* está en estado: ${ESTADOS[p.estado] || p.estado}.`);
@@ -528,7 +569,8 @@ const AYUDA = `Comandos:
 • shalom 1001 — el pedido va por Shalom
 • subir — lista de pedidos para subir a Aliclik
 • subido 1001 1002 … — ya los subiste a Aliclik (avisa al cliente)
-• 📷 FOTO de la guía con texto "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
+• flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
+• 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto
 • clave 1001 XXXX — mandar/corregir la clave de recojo
 • entregado 1001 — pedido entregado
@@ -550,8 +592,8 @@ async function comandoDueno(texto, { mediaId, esImagen } = {}) {
     const clave = (txt.match(/clave\s*:?\s*(\d{3,6})/) || [])[1];
     const codigo = (texto.match(/c[oó]digo\s*:?\s*(\S+)/i) || [])[1];
     const foto = guardarFoto(await wa.descargarMedia(mediaId));
-    await enviarGuia(p, { foto, flete: flete && String(flete).replace(',', '.'), clave, codigo });
-    return responder(`Guía enviada al cliente del pedido #${p.numero} ✅${p.estado === 'esperando_saldo' ? ` Le pedí el saldo de ${soles(saldoShalom(p))}.` : ''}`);
+    const r = await enviarGuia(p, { foto, flete: flete && String(flete).replace(',', '.'), clave, codigo });
+    return responder(resumenGuia(p, r));
   }
 
   const [cmd, ...args] = tokens;
@@ -625,6 +667,13 @@ async function comandoDueno(texto, { mediaId, esImagen } = {}) {
     await enviarGuia(p, { codigo: args[1], clave: args[2] });
     return responder(`Guía enviada al cliente del pedido #${p.numero} ✅`);
   }
+  if (c === 'flete') {
+    const p = buscar(num);
+    const monto = Number(String(args[1] || '').replace(',', '.'));
+    if (!p || !(monto > 0)) return p && responder('Ej: flete 1001 10');
+    await cambiarFlete(p, monto);
+    return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado === 'esperando_saldo' ? ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.` : ''}`);
+  }
   if (c === 'clave') {
     const p = buscar(num);
     if (!p || !args[1]) return p && responder('Ej: clave 1001 4521');
@@ -653,10 +702,11 @@ const enviarGuia = conHoja(enviarGuiaInterno);
 const marcarEnAliclik = conHoja(marcarEnAliclikInterno);
 const marcarEntregado = conHoja(marcarEntregadoInterno);
 const confirmarPago = conHoja(confirmarPagoInterno);
+const cambiarFlete = conHoja(cambiarFleteInterno);
 
 module.exports = {
   resumen, iniciarResumenAutomatico, horaLima,
   ESTADOS, montoEsperado, saldoShalom, fleteShalom, saldoContraentrega, filaAliclik,
-  nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, guardarFoto, marcarEnAliclik, marcarEntregado,
+  nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,
   mensajeCliente, comandoDueno,
 };

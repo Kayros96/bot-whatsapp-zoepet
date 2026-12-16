@@ -76,10 +76,7 @@ module.exports = function panel(app) {
         if (p.estado !== 'por_definir_envio') p.estado = 'por_definir_envio';
         await bot.elegirEnvio(p, tipo);
       }
-      if (Number(flete) > 0 && Number(flete) !== Number(p.flete)) {
-        p.flete = Number(flete);
-        db.guardarPedido(p);
-      }
+      if (Number(flete) > 0 && Number(flete) !== Number(p.flete)) await bot.cambiarFlete(p, Number(flete));
       if (estado === 'Cargado' && p.estado === 'por_subir_aliclik') await bot.marcarEnAliclik(p);
       if (estado === 'Recogido' && !['entregado', 'cancelado'].includes(p.estado)) await bot.marcarEntregado(p);
       if (estado === 'Cancelado') { p.estado = 'cancelado'; db.guardarPedido(p); }
@@ -98,8 +95,8 @@ module.exports = function panel(app) {
         if (!m) return res.status(400).json({ error: 'La foto debe ser JPG o PNG' });
         archivo = bot.guardarFoto(Buffer.from(m[2], 'base64'), m[1] === 'png' ? 'png' : 'jpg');
       }
-      await bot.enviarGuia(p, { foto: archivo, flete: flete || undefined, codigo: codigo || undefined, clave: clave || undefined });
-      res.json({ ok: true });
+      const r = await bot.enviarGuia(p, { foto: archivo, flete: flete || undefined, codigo: codigo || undefined, clave: clave || undefined });
+      res.json({ ok: true, mensaje: bot.resumenGuia(p, r), flete: r?.flete });
     } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
   });
 };
@@ -144,7 +141,7 @@ let D={pedidos:[],pagosSinPedido:[]},tab='cobrar';
 const S=n=>'S/ '+Number(n).toFixed(2);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function cargar(){D=await (await fetch('/api/panel')).json();document.getElementById('tienda').textContent=D.tienda;pintar()}
-async function accion(a,numero,extra){const r=await fetch('/api/accion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:a,numero,...extra})});if(!r.ok)alertar((await r.json()).error);cargar()}
+async function accion(a,numero,extra){const r=await fetch('/api/accion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:a,numero,...extra})});const j=await r.json();if(!r.ok)alertar(j.error);else if(j.mensaje)alertar(j.mensaje);cargar()}
 function alertar(t){const m=document.getElementById('lista');m.insertAdjacentHTML('afterbegin','<div class="card" style="border-color:#f87171">⚠️ '+esc(t)+'</div>')}
 function pintar(){
  document.getElementById('tabs').innerHTML=TABS.map(([k,t,f])=>{const n=f?D.pedidos.filter(f).length:D.pagosSinPedido.length;return '<button class="'+(k===tab?'on':'')+'" onclick="tab=\\''+k+'\\';pintar()">'+t+(n?'<b>'+n+'</b>':'')+'</button>'}).join('');
@@ -167,7 +164,7 @@ function tarjeta(p){
  let form='';
  if(['por_enviar_shalom','esperando_saldo'].includes(p.estado)){
   const cl=p.guia?.clave||(p.telefono||'').slice(-4);
-  form='<details '+(p.estado==='por_enviar_shalom'?'open':'')+'><summary class="s" style="margin-top:10px">'+(p.guia?'Reenviar / corregir guía':'📄 Subir guía de Shalom')+'</summary><input type="file" accept="image/*" id="f'+p.numero+'"><input placeholder="Flete Shalom de la guía (S/)" inputmode="decimal" id="t'+p.numero+'" value="'+esc(p.flete||'')+'"><input placeholder="Código de la orden (opcional)" id="c'+p.numero+'" value="'+esc(p.guia?.codigo||'')+'"><input placeholder="Clave de recojo" id="k'+p.numero+'" value="'+esc(cl)+'"><div class="row"><button class="btn" onclick="subirGuia(\\''+p.numero+'\\',this)">Enviar guía al cliente</button></div></details>';
+  form='<details '+(p.estado==='por_enviar_shalom'?'open':'')+'><summary class="s" style="margin-top:10px">'+(p.guia?'Reenviar / corregir guía':'📄 Subir guía de Shalom')+'</summary><input type="file" accept="image/*" id="f'+p.numero+'"><input placeholder="Flete Shalom (vacío = lo lee de la foto)" inputmode="decimal" id="t'+p.numero+'" value="'+esc(p.flete||'')+'"><input placeholder="Código de la orden (opcional)" id="c'+p.numero+'" value="'+esc(p.guia?.codigo||'')+'"><input placeholder="Clave de recojo" id="k'+p.numero+'" value="'+esc(cl)+'"><div class="row"><button class="btn" onclick="subirGuia(\\''+p.numero+'\\',this)">Enviar guía al cliente</button></div></details>';
  }
  return '<div class="card"><div class="top"><span class="n">#'+p.numero+' · '+esc(p.nombre||'')+'</span><span class="st">'+esc(p.estadoTexto)+'</span></div>'+
  '<div class="s">📱 '+esc(p.telefono||'sin teléfono')+(p.tipoEnvio?' · '+(p.tipoEnvio==='aliclik'?'Contraentrega':'Shalom'):'')+'</div>'+
@@ -184,7 +181,7 @@ async function subirGuia(n,btn){
  const f=document.getElementById('f'+n).files[0];btn.disabled=true;btn.textContent='Enviando…';
  let foto=null;if(f)foto=await achicar(f);
  const r=await fetch('/api/guia',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numero:n,foto,flete:document.getElementById('t'+n).value,codigo:document.getElementById('c'+n).value,clave:document.getElementById('k'+n).value})});
- if(!r.ok)alertar((await r.json()).error);cargar()}
+ const j=await r.json();if(!r.ok)alertar(j.error);else if(j.mensaje)alertar(j.mensaje);cargar()}
 function achicar(file){return new Promise(ok=>{const img=new Image();img.onload=()=>{const k=Math.min(1,1600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85))};img.src=URL.createObjectURL(file)})}
 cargar();setInterval(cargar,30000);
 </script></body></html>`;

@@ -29,6 +29,9 @@ module.exports = {
   // Reglas de venta
   adelanto: Number(e.ADELANTO || 20),
   descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),
+  // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
+  anthropicKey: e.ANTHROPIC_API_KEY || '',
+  modeloGuia: e.MODELO_GUIA || 'claude-opus-5-5',
   // Ciudades/provincias/distritos con contraentrega (Aliclik), separados por coma. Vacío = decides tú por pedido.
   cobertura: (e.COBERTURA_CONTRAENTREGA || '').split(',').map((x) => x.trim()).filter(Boolean),
   // Horas (Lima) en que te llega el resumen por WhatsApp, ej "9,14,19". Vacío = sin resumen automático.

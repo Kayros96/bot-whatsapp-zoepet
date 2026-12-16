@@ -8,6 +8,17 @@ const http = require('http');
 const hoja = [];
 const hojaSrv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { hoja.push(JSON.parse(b)); res.end('{"ok":true}'); }); }).listen(4999);
 process.env.SHEETS_WEBHOOK_URL = 'http://localhost:4999/exec?clave=x';
+// Claude falso: "lee" una guía Shalom con TOTAL S/ 12.00
+const lecturas = [];
+const claudeSrv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
+  lecturas.push(JSON.parse(b));
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify({ id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'end_turn', stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+    content: [{ type: 'text', text: '{"flete": 12, "orden": "08070184", "codigo": "KCMD", "destino": "IQUITOS JR PABLO ROSSEL - AEREO", "legible": true}' }] }));
+}); }).listen(4998);
+process.env.ANTHROPIC_API_KEY = 'test';
+process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:4998';
 Object.assign(process.env, {
   DRY_RUN: 'true', DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bot-')), 'db.json'),
   OWNER_PHONE: '51900000000', YAPE_NUMERO: '904880076', YAPE_WEBHOOK_SECRET: 'clave123',
@@ -70,8 +81,8 @@ const ok = (msg) => console.log('✔', msg);
   await pedido(1002, 120, '987651234', 'Luis', 'Rojas', 'Juliaca', 'Puno');
   await waMsg('51987651234', 'pedido 1002');
   await espera();
-  assert.match(msgs('51987651234')[0].text.body, /S\/ 100\.00[\s\S]*Shalom[\s\S]*flete \(S\/ 8 a 10\)/);
-  ok('Puno → Shalom: explica que se descuenta la seña y el flete (S/ 8 a 10)');
+  assert.match(msgs('51987651234')[0].text.body, /S\/ 100\.00[\s\S]*Shalom[\s\S]*flete \(S\/ 8 a 12\)/);
+  ok('Puno → Shalom: explica que se descuenta la seña y el flete (S/ 8 a 12)');
 
   await waMsg('51987651234', '', { image: true });
   await espera();
@@ -134,12 +145,28 @@ const ok = (msg) => console.log('✔', msg);
   ok('Panel protegido con clave y muestra los pedidos');
 
   await pedido(1005, 120, '966666666', 'Juan', 'Paz', 'Cusco', 'Cusco');
+  await waMsg('51966666666', 'pedido 1005');
+  await espera();
   await yape('Yape! JUAN PAZ te envió un pago por S/ 20');
   const r = await post('/api/guia', { numero: '1005', foto: 'data:image/png;base64,iVBORw0KGgo=' }, { 'x-clave': 'panel123' });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(db.pedido('1005').estado, 'esperando_saldo');
   assert.strictEqual(db.pedido('1005').guia.clave, '6666');
-  ok('Subir guía desde el panel → cliente recibe guía y se le cobra el saldo');
+  assert.strictEqual(lecturas.length, 1);
+  assert.strictEqual(lecturas[0].messages[0].content[0].type, 'image');
+  assert.strictEqual(db.pedido('1005').flete, 12);
+  assert.strictEqual(db.pedido('1005').guia.orden, '08070184');
+  assert.strictEqual(db.pedido('1005').guia.codigo, 'KCMD');
+  assert.ok(reciente('51966666666', /Nro\. de orden: \*08070184\*\nCódigo: \*KCMD\*/));
+  assert.ok(reciente('51966666666', /flete Shalom de tu guía S\/ 12\.00[\s\S]*Pagas solo S\/ 88\.00/));
+  assert.match(JSON.parse(r.body).mensaje, /Leí la guía: flete \*S\/ 12\.00\*/);
+  ok('Subir guía sin escribir flete → el bot lee la foto (TOTAL S/ 12) y cobra S/ 88');
+
+  await waMsg('51900000000', 'flete 1005 10');
+  await espera();
+  assert.strictEqual(db.pedido('1005').flete, 10);
+  assert.match(ultimo('51966666666'), /Pagas S\/ 90\.00/);
+  ok('"flete 1005 10" → corrige el flete y le manda al cliente su saldo nuevo (S/ 90)');
 
   // Hoja de Google y resumen
   await espera();
@@ -277,5 +304,5 @@ Referencia: Óvalo Quiñones`);
   ok('Tu personal cambia Canal/Estado/Flete en la hoja → el bot avisa al cliente (Shalom o courier)');
 
   console.log('\nTodas las pruebas pasaron ✅');
-  srv.close(); hojaSrv.close();
-})().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });
+  srv.close(); hojaSrv.close(); claudeSrv.close();
+})().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); claudeSrv.close(); process.exit(1); });
