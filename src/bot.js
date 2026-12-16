@@ -52,19 +52,25 @@ function tipoEnvioPorDireccion(p) {
   if (!config.cobertura.length) return null;
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const zonas = [p.distrito, p.provincia, p.departamento].map(norm).filter(Boolean);
-  return config.cobertura.map(norm).some((c) => zonas.includes(c)) ? 'aliclik' : 'shalom';
+  // En zona con cobertura → contraentrega. Fuera de ella lo decides tú revisando Aliclik (si no llega, Shalom).
+  return config.cobertura.map(norm).some((c) => zonas.includes(c)) ? 'aliclik' : null;
 }
 
 const LINEA = '┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
+const esLima = (p) => config.zonasManana.some((z) => `${p.provincia} ${p.departamento || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(z));
+const plazo = (p) => (esLima(p) && p.tipoEnvio !== 'shalom'
+  ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)'
+  : '⏱️ Entrega en *2 a 3 días* hábiles');
+const PIDE_MAPS = '📍 *Último paso:* envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Así el courier llega exacto y tu pedido no se pierde 🛵🐾';
 
 function explicarEnvio(p) {
   if (p.tipoEnvio === 'aliclik') {
-    return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n⏱️ Entrega aprox. en 24 horas`;
+    return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🚚 *Envío por Shalom* a tu agencia\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n🎁 Te descontamos *${soles(config.descuentoShalom)}* para tu flete\n💵 Saldo de *${soles(saldoShalom(p))}* cuando tu pedido llegue a la agencia`;
+    return `🚚 *Envío por Shalom* a tu agencia\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n🎁 Te descontamos *${soles(config.descuentoShalom)}* para tu flete\n💵 Saldo de *${soles(saldoShalom(p))}* cuando tu pedido llegue a la agencia\n${plazo(p)}`;
   }
-  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va por Shalom con *${soles(config.descuentoShalom)}* de descuento y pagas *${soles(saldoShalom(p))}* al llegar a la agencia`;
+  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana con *${soles(config.descuentoShalom)}* de descuento y pagas *${soles(saldoShalom(p))}* al llegar\n⏱️ Lima: 24 horas · Provincia: 2 a 3 días`;
 }
 
 function instruccionesPago(p) {
@@ -188,12 +194,12 @@ async function elegirEnvioInterno(p, tipo) {
 function mensajeTrasAdelanto(p) {
   const base = `🎉 *¡Pago recibido!* Recibimos tu adelanto de *${soles(ADELANTO())}* ✅\n🐾 Tu pedido *#${p.numero}* ya está separado y en preparación.`;
   if (p.tipoEnvio === 'aliclik') {
-    return `${base}\n\n🚚 *Te lo llevamos a:*\n📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.\n📦 Te avisaremos cuando salga. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
+    return `${base}\n\n🚚 *Te lo llevamos a:*\n📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.\n${plazo(p)}\n📦 Te avisaremos cuando salga. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `${base}\n\n🏪 Lo enviamos por *Shalom*. ¿A qué *agencia Shalom* te lo mandamos?\n✍️ Escribe distrito y agencia, por ejemplo: "Shalom Av. Arequipa, Lince"\n\n📄 Esta tarde te mando tu *guía* para que hagas el seguimiento.\n💵 Cuando llegue a la agencia, yapeas el saldo de *${soles(saldoShalom(p))}* y te doy tu *clave de recojo* 🔑`;
+    return `${base}\n\n🏪 Lo enviamos por *Shalom*. ¿A qué *agencia Shalom* te lo mandamos?\n✍️ Escribe distrito y agencia, por ejemplo: "Shalom Av. Arequipa, Lince"\n\n📄 Esta tarde te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}\n💵 Cuando llegue a la agencia, yapeas el saldo de *${soles(saldoShalom(p))}* y te doy tu *clave de recojo* 🔑`;
   }
-  return `${base}\n\n🚚 En breve te confirmamos cómo te lo enviamos. ¡Gracias por cuidar a tu peludito! 🐶💜`;
+  return `${base}\n\n🚚 Estamos revisando la cobertura de tu zona: si llega contraentrega te lo llevamos a casa, si no, a la agencia Shalom más cercana. Te confirmamos hoy mismo 🐶💜`;
 }
 
 // Un pago REAL (leído de la notificación de Yape) se asigna a un pedido
@@ -208,7 +214,10 @@ async function confirmarPagoInterno(p, pago, como) {
     shopify.etiquetar(p.shopifyId, 'adelanto-pagado').catch(() => {});
     if (p.telefono) {
       await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
-      if (wa.puedeTextoLibre(p.telefono)) await info.enviarAlConfirmar(wa, p.telefono);
+      if (wa.puedeTextoLibre(p.telefono)) {
+        if (!p.ubicacion) await wa.enviarTexto(p.telefono, PIDE_MAPS);
+        await info.enviarAlConfirmar(wa, p.telefono);
+      }
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
       (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "aliclik ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
@@ -366,9 +375,6 @@ async function siguientePasoDatos(p, tel) {
   db.guardarPedido(p);
   await wa.enviarTexto(tel, instruccionesPago(p));
   await enviarQR(tel, ADELANTO());
-  if (p.tipoEnvio !== 'shalom' && !p.ubicacion) {
-    await wa.enviarTexto(tel, '📍 *Extra (opcional):* si puedes, mándame tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o el link de Maps). Así el courier llega exacto y no se pierde 🛵');
-  }
 }
 
 function guardarUbicacion(p, { texto, ubicacion }) {
