@@ -70,8 +70,8 @@ const ok = (msg) => console.log('✔', msg);
   await pedido(1002, 120, '987651234', 'Luis', 'Rojas', 'Juliaca', 'Puno');
   await waMsg('51987651234', 'pedido 1002');
   await espera();
-  assert.match(msgs('51987651234')[0].text.body, /Shalom[\s\S]*S\/ 8\.00[\s\S]*S\/ 92\.00/);
-  ok('Puno → Shalom: explica descuento de S/ 8 y saldo de S/ 92');
+  assert.match(msgs('51987651234')[0].text.body, /S\/ 100\.00[\s\S]*Shalom[\s\S]*flete \(S\/ 8 a 10\)/);
+  ok('Puno → Shalom: explica que se descuenta la seña y el flete (S/ 8 a 10)');
 
   await waMsg('51987651234', '', { image: true });
   await espera();
@@ -86,25 +86,26 @@ const ok = (msg) => console.log('✔', msg);
   assert.match(ultimo('51900000000') + msgs('51900000000').slice(-3).map((x) => x.text?.body).join(), /shalom 1002/);
   await waMsg('51900000000', 'shalom 1002');
   await espera();
-  assert.ok(reciente('51987651234', /¿A qué \*agencia Shalom\*/));
+  assert.ok(reciente('51987651234', /courier contraentrega no tiene llegada[\s\S]*agencia Shalom más cercana/));
   await waMsg('51987651234', 'Shalom Plaza Vea Juliaca');
   await espera();
   assert.strictEqual(db.pedido('1002').agenciaShalom, 'Shalom Plaza Vea Juliaca');
   ok('Puno sin cobertura → tú revisas Aliclik y eliges Shalom → pide agencia y Maps');
 
-  await waMsg('51900000000', '1002', { image: true });
+  await waMsg('51900000000', '1002 10', { image: true });
   await espera();
   m = msgs('51987651234').slice(-3);
   assert.match(m[0].image.link, /\/guias\/[a-f0-9]{24}\.jpg$/);
-  assert.match(m[1].text.body, /enviado por \*Shalom\*[\s\S]*saldo de \*S\/ 92\.00\*/);
+  assert.match(m[1].text.body, /enviado por \*Shalom\*[\s\S]*flete Shalom de tu guía S\/ 10\.00[\s\S]*Pagas solo S\/ 90\.00/);
   assert.doesNotMatch(m[1].text.body, /1234/);
   assert.strictEqual(db.pedido('1002').guia.clave, '1234');
-  ok('Foto de la guía con "1002" → cliente recibe guía y saldo S/ 92 (la clave 1234 NO se envía aún)');
+  assert.strictEqual(db.pedido('1002').flete, 10);
+  ok('Foto de la guía con "1002 10" → flete S/ 10, cliente recibe guía y saldo S/ 90 (clave aún no)');
 
-  assert.strictEqual((await yape('Yape! LUIS ROJAS te envió un pago por S/ 92')).resultado, 'confirmado');
+  assert.strictEqual((await yape('Yape! LUIS ROJAS te envió un pago por S/ 90')).resultado, 'confirmado');
   assert.match(ultimo('51987651234'), /clave para recoger en Shalom es: \*1234\*/);
   assert.strictEqual(db.pedido('1002').pagos.length, 2);
-  ok('Saldo S/ 92 real → envía la clave = 4 últimos dígitos del cliente (1234)');
+  ok('Saldo S/ 90 real → envía la clave = 4 últimos dígitos del cliente (1234)');
 
   // ===== Montos repetidos: dos adelantos de S/ 20 =====
   await pedido(1003, 100, '944444444', 'Rosa', 'Vega', 'Lima', 'Lima');
@@ -260,7 +261,10 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(db.pedido('1020').estado, 'por_definir_envio');
   let rh = await post('/api/hoja', { pedido: '1020', canal: 'Shalom', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
   assert.strictEqual(JSON.parse(rh.body).estado, 'por_enviar_shalom');
-  assert.ok(reciente('51911122233', /¿A qué \*agencia Shalom\*/));
+  assert.ok(reciente('51911122233', /courier contraentrega no tiene llegada[\s\S]*cuál es la agencia Shalom más cercana/));
+  await post('/api/hoja', { pedido: '1020', canal: 'Shalom', estado: 'Confirmado', flete: 8 }, { 'x-clave': 'panel123' });
+  assert.strictEqual(db.pedido('1020').flete, 8);
+  assert.strictEqual(require('../src/bot').saldoShalom(db.pedido('1020')), 92);
   await pedido(1021, 100, '911122244', 'Juan', 'Rios', 'Arequipa', 'Arequipa');
   await waMsg('51911122244', 'pedido 1021');
   await espera();
@@ -270,7 +274,7 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(JSON.parse(rh.body).estado, 'en_aliclik');
   assert.ok(reciente('51911122244', /ya está con el courier/));
   assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /separación de S\/ 20\.00 como seña\*[\s\S]*salga del almacén/);
-  ok('Tu personal cambia Canal/Estado en la hoja → el bot avisa al cliente (Shalom o courier)');
+  ok('Tu personal cambia Canal/Estado/Flete en la hoja → el bot avisa al cliente (Shalom o courier)');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();

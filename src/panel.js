@@ -67,7 +67,7 @@ module.exports = function panel(app) {
 
   // La hoja de Google avisa cuando tu personal cambia Canal o Estado
   app.post('/api/hoja', proteger, async (req, res) => {
-    const { pedido, canal, estado } = req.body || {};
+    const { pedido, canal, estado, flete } = req.body || {};
     const p = db.pedido(pedido);
     if (!p) return res.status(404).json({ error: 'Pedido no encontrado' });
     try {
@@ -75,6 +75,10 @@ module.exports = function panel(app) {
       if (tipo && tipo !== p.tipoEnvio && ['por_definir_envio', 'por_subir_aliclik', 'por_enviar_shalom'].includes(p.estado)) {
         if (p.estado !== 'por_definir_envio') p.estado = 'por_definir_envio';
         await bot.elegirEnvio(p, tipo);
+      }
+      if (Number(flete) > 0 && Number(flete) !== Number(p.flete)) {
+        p.flete = Number(flete);
+        db.guardarPedido(p);
       }
       if (estado === 'Cargado' && p.estado === 'por_subir_aliclik') await bot.marcarEnAliclik(p);
       if (estado === 'Recogido' && !['entregado', 'cancelado'].includes(p.estado)) await bot.marcarEntregado(p);
@@ -84,7 +88,7 @@ module.exports = function panel(app) {
   });
 
   app.post('/api/guia', proteger, async (req, res) => {
-    const { numero, codigo, clave, foto } = req.body || {};
+    const { numero, codigo, clave, foto, flete } = req.body || {};
     const p = db.pedido(numero);
     if (!p) return res.status(404).json({ error: 'Pedido no encontrado' });
     try {
@@ -94,7 +98,7 @@ module.exports = function panel(app) {
         if (!m) return res.status(400).json({ error: 'La foto debe ser JPG o PNG' });
         archivo = bot.guardarFoto(Buffer.from(m[2], 'base64'), m[1] === 'png' ? 'png' : 'jpg');
       }
-      await bot.enviarGuia(p, { foto: archivo, codigo: codigo || undefined, clave: clave || undefined });
+      await bot.enviarGuia(p, { foto: archivo, flete: flete || undefined, codigo: codigo || undefined, clave: clave || undefined });
       res.json({ ok: true });
     } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
   });
@@ -163,7 +167,7 @@ function tarjeta(p){
  let form='';
  if(['por_enviar_shalom','esperando_saldo'].includes(p.estado)){
   const cl=p.guia?.clave||(p.telefono||'').slice(-4);
-  form='<details '+(p.estado==='por_enviar_shalom'?'open':'')+'><summary class="s" style="margin-top:10px">'+(p.guia?'Reenviar / corregir guía':'📄 Subir guía de Shalom')+'</summary><input type="file" accept="image/*" id="f'+p.numero+'"><input placeholder="Código de la orden (opcional)" id="c'+p.numero+'" value="'+esc(p.guia?.codigo||'')+'"><input placeholder="Clave de recojo" id="k'+p.numero+'" value="'+esc(cl)+'"><div class="row"><button class="btn" onclick="subirGuia(\\''+p.numero+'\\',this)">Enviar guía al cliente</button></div></details>';
+  form='<details '+(p.estado==='por_enviar_shalom'?'open':'')+'><summary class="s" style="margin-top:10px">'+(p.guia?'Reenviar / corregir guía':'📄 Subir guía de Shalom')+'</summary><input type="file" accept="image/*" id="f'+p.numero+'"><input placeholder="Flete Shalom de la guía (S/)" inputmode="decimal" id="t'+p.numero+'" value="'+esc(p.flete||'')+'"><input placeholder="Código de la orden (opcional)" id="c'+p.numero+'" value="'+esc(p.guia?.codigo||'')+'"><input placeholder="Clave de recojo" id="k'+p.numero+'" value="'+esc(cl)+'"><div class="row"><button class="btn" onclick="subirGuia(\\''+p.numero+'\\',this)">Enviar guía al cliente</button></div></details>';
  }
  return '<div class="card"><div class="top"><span class="n">#'+p.numero+' · '+esc(p.nombre||'')+'</span><span class="st">'+esc(p.estadoTexto)+'</span></div>'+
  '<div class="s">📱 '+esc(p.telefono||'sin teléfono')+(p.tipoEnvio?' · '+(p.tipoEnvio==='aliclik'?'Contraentrega':'Shalom'):'')+'</div>'+
@@ -179,7 +183,7 @@ function tarjeta(p){
 async function subirGuia(n,btn){
  const f=document.getElementById('f'+n).files[0];btn.disabled=true;btn.textContent='Enviando…';
  let foto=null;if(f)foto=await achicar(f);
- const r=await fetch('/api/guia',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numero:n,foto,codigo:document.getElementById('c'+n).value,clave:document.getElementById('k'+n).value})});
+ const r=await fetch('/api/guia',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numero:n,foto,flete:document.getElementById('t'+n).value,codigo:document.getElementById('c'+n).value,clave:document.getElementById('k'+n).value})});
  if(!r.ok)alertar((await r.json()).error);cargar()}
 function achicar(file){return new Promise(ok=>{const img=new Image();img.onload=()=>{const k=Math.min(1,1600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85))};img.src=URL.createObjectURL(file)})}
 cargar();setInterval(cargar,30000);

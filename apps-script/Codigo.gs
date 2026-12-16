@@ -17,9 +17,9 @@
 const CLAVE = 'CAMBIA_ESTA_CLAVE';
 const HOJA = 'Pedidos';
 const FILA_INICIO = 5;
-// Columnas A..S de la pestaña Pedidos (T = Observaciones, solo tuya)
+// Columnas A..T de la pestaña Pedidos (U = Observaciones, solo tuya)
 const CAMPOS = ['fecha', 'hora', 'pedido', 'cliente', 'celular', 'canal', 'promo', 'unidades', 'total', 'adelanto',
-  'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular', 'dni', 'ubicacion'];
+  'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular', 'dni', 'ubicacion', 'flete'];
 const COL_ESTADO = CAMPOS.indexOf('estado');
 const ORDEN = ['Confirmado', 'Cargado', 'Enviado', 'Recogido', 'Devuelto', 'Cancelado'];
 
@@ -45,6 +45,8 @@ function doPost(e) {
       const libre = col.findIndex((v) => v[0] === '');
       if (libre !== -1) r = FILA_INICIO + libre;
     }
+    const iF = CAMPOS.indexOf('flete');
+    if (!valores[iF] && r <= h.getLastRow()) valores[iF] = h.getRange(r, iF + 1).getValue();
     h.getRange(r, 1, 1, CAMPOS.length).setValues([valores]);
     h.getRange(r, 5).setNumberFormat('@');
     h.getRange(r, 18).setNumberFormat('@');
@@ -82,7 +84,8 @@ function alEditar(e) {
   if (h.getName() !== HOJA || e.range.getRow() < FILA_INICIO) return;
   const col = e.range.getColumn();
   const COL_CANAL = CAMPOS.indexOf('canal') + 1;
-  if (col !== COL_CANAL && col !== COL_ESTADO + 1) return;
+  const COL_FLETE = CAMPOS.indexOf('flete') + 1;
+  if (col !== COL_CANAL && col !== COL_ESTADO + 1 && col !== COL_FLETE) return;
   for (let r = e.range.getRow(); r <= e.range.getLastRow(); r++) {
     const pedido = h.getRange(r, 3).getValue();
     if (!pedido) continue;
@@ -93,6 +96,7 @@ function alEditar(e) {
         pedido: String(pedido),
         canal: h.getRange(r, COL_CANAL).getValue(),
         estado: h.getRange(r, COL_ESTADO + 1).getValue(),
+        flete: h.getRange(r, COL_FLETE).getValue(),
       }),
     });
   }
