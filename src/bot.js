@@ -501,47 +501,66 @@ async function marcarEntregadoInterno(p) {
   }
 }
 
-// ---------- Postventa y clientes que vuelven ----------
-const RE_VIDEO_FOTO = 'foto o video';
+// ---------- Postventa y clientes recurrentes ----------
+// Para ser "cliente recurrente" (con descuento): 1ª compra entregada + video de su engreído con el producto
+// + captura de que sigue la página de Facebook. Se pide UNA sola vez; el monto depende de la campaña ("descuento 15").
+const descuentoActual = () => Number(db.get().ajustes?.descuentoRecompra ?? config.descuentoRecompra);
+const FB = () => config.facebookUrl || 'nuestra página de Facebook ZÖE-PET';
+
 async function postventa(p) {
   const nombre = (p.nombre || '').split(' ')[0];
-  await wa.avisar(p.telefono, [
+  const c = buscarCliente({ telefono: p.telefono, dni: p.dni });
+  const lineas = [
     `🎉 ¡${nombre}, qué alegría que tu engreído ya tenga su *ZÖE-PET*! 🐶💜`,
     '',
     '📌 *Para mejores resultados:* aplica *2 veces en la mañana y 2 veces en la tarde*, durante *30 días* (tratamiento completo). Te dejo la guía de uso 👇',
-    '',
-    config.facebookUrl ? `👍 *Síguenos en Facebook:* ${config.facebookUrl}\nLanzamos campañas y descuentos especiales para nuestros clientes 🎁` : '👍 *Síguenos en nuestra página de Facebook* ZÖE-PET: lanzamos campañas y descuentos especiales para nuestros clientes 🎁',
-    '',
-    `📸 *¡Regalo para ti!* Mándanos una ${RE_VIDEO_FOTO} de tu engreído usando el producto y te damos *${soles(config.descuentoRecompra)} de descuento* en tu próxima compra 🐾`,
-  ].join('\n'));
+  ];
+  if (c?.registrado) {
+    lineas.push('', `⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁`);
+  } else {
+    lineas.push('',
+      '🎁 *¡Hazte cliente recurrente ZÖE y obtén descuento en tus próximas compras!* Solo envíanos:',
+      '🎥 Un *video* de tu engreído mientras le aplicas el producto (cuéntanos qué tenía 🐾)',
+      `📸 Una *captura* de que nos sigues en Facebook: ${FB()}`,
+      '',
+      'Así te registramos y en tu siguiente compra te aplicamos el descuento de la campaña vigente 💜');
+  }
+  await wa.avisar(p.telefono, lineas.join('\n'));
   await info.responder(wa, p.telefono, info.detectar('modo de uso'));
 }
 
 const clientes = () => { const d = db.get(); d.clientes = d.clientes || {}; return d.clientes; };
 const claveCliente = (p) => (p.dni ? 'dni:' + p.dni : 'tel:' + p.telefono);
 function buscarCliente({ telefono, dni, codigo }) {
-  const c = clientes();
-  return Object.values(c).find((x) => (codigo && x.codigo === codigo) || (dni && x.dni === dni) || (telefono && x.telefonos?.includes(telefono))) || null;
+  return Object.values(clientes()).find((x) => (codigo && x.codigo === codigo) || (dni && x.dni === dni) || (telefono && x.telefonos?.includes(telefono))) || null;
 }
 
-// Foto o video del cliente después de recibir su pedido → código de descuento para la próxima compra
-async function premioFotoVideo(p, tel) {
+// Video (testimonio) + captura de Facebook → cliente recurrente
+async function recibirTestimonio(p, tel, { esVideo }) {
   const c = clientes();
   const k = claveCliente(p);
-  const ya = c[k];
-  if (ya?.codigo && !ya.usado) {
-    await wa.enviarTexto(tel, `💜 ¡Gracias por compartir! Tu código *${ya.codigo}* sigue activo: ${soles(config.descuentoRecompra)} de descuento en tu próxima compra 🐾`);
-    return;
+  const reg = c[k] = c[k] || { nombre: p.nombre, dni: p.dni, telefonos: [], desde: ahora(), pedido: p.numero };
+  reg.telefonos = [...new Set([...reg.telefonos, p.telefono, tel].filter(Boolean))];
+  if (reg.registrado) {
+    db.guardar();
+    return wa.enviarTexto(tel, `💜 ¡Gracias por compartir a tu engreído! Ya eres cliente recurrente ZÖE (código *${reg.codigo}*) 🐾`);
   }
-  const codigo = 'ZOE-' + String(p.telefono || p.dni || '').slice(-4) + crypto.randomBytes(1).toString('hex').toUpperCase();
-  c[k] = { ...(ya || {}), nombre: p.nombre, dni: p.dni || ya?.dni, telefonos: [...new Set([...(ya?.telefonos || []), p.telefono, tel].filter(Boolean))], codigo, usado: false, desde: ahora(), pedido: p.numero };
+  if (esVideo) reg.video = ahora(); else reg.captura = ahora();
+  if (reg.video && reg.captura) {
+    reg.registrado = ahora();
+    reg.codigo = 'ZOE-' + String(p.telefono || p.dni || '').slice(-4) + crypto.randomBytes(1).toString('hex').toUpperCase();
+    db.guardar();
+    await wa.enviarTexto(tel, [
+      '😍 ¡Gracias por tu testimonio y por seguirnos! 🐶💜',
+      `⭐ Ya eres *cliente recurrente ZÖE*. Tu código es *${reg.codigo}*.`,
+      '🎁 En tu próxima compra te reconocemos por tu celular o DNI y te aplicamos el descuento de la campaña vigente automáticamente ✨',
+    ].join('\n'));
+    return wa.avisarDueno(`⭐ ${p.nombre} (#${p.numero}) mandó video y captura de Facebook → cliente recurrente ${reg.codigo}.`);
+  }
   db.guardar();
-  await wa.enviarTexto(tel, [
-    `😍 ¡Gracias por compartir a tu engreído con nosotros! 🐶💜`,
-    `🎁 Tu código de cliente ZÖE es *${codigo}*: *${soles(config.descuentoRecompra)} de descuento* en tu próxima compra.`,
-    'Ya quedas registrado(a) como cliente ZÖE: cuando vuelvas a pedir, te reconocemos y te aplicamos el descuento automáticamente ✨',
-  ].join('\n'));
-  await wa.avisarDueno(`📸 ${p.nombre} (#${p.numero}) mandó foto/video de su engreído. Código ${codigo} (${soles(config.descuentoRecompra)}).`);
+  return wa.enviarTexto(tel, esVideo
+    ? `🥰 ¡Qué lindo video, gracias! Solo falta la *captura* de que nos sigues en Facebook (${FB()}) y quedas registrado(a) como cliente recurrente 🎁`
+    : `📸 ¡Gracias! Solo falta un *video* corto de tu engreído mientras le aplicas el producto y quedas registrado(a) como cliente recurrente 🎁`);
 }
 
 // Pedido nuevo de alguien que ya compró: lo reconocemos por celular, DNI o código
@@ -551,11 +570,9 @@ function reconocerCliente(p, texto = '') {
   const c = buscarCliente({ telefono: p.telefono, dni: p.dni, codigo });
   if (!previo && !c) return null;
   p.recurrente = true;
-  if (c?.codigo && !c.usado) {
-    p.descuento = config.descuentoRecompra;
+  if (c?.registrado && descuentoActual() > 0) {
+    p.descuento = descuentoActual();
     p.codigoDescuento = c.codigo;
-    c.usado = p.numero;
-    db.guardar();
   }
   return c || {};
 }
@@ -626,7 +643,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // Foto o video de su engreído después de recibir el pedido → código de descuento
   if (p && p.estado === 'entregado' && (esVideo || esImagen) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
-    return premioFotoVideo(p, tel);
+    return recibirTestimonio(p, tel, { esVideo });
   }
 
   // Ubicación de Google Maps (mensaje de ubicación o link)
@@ -731,6 +748,7 @@ const AYUDA = `Comandos:
 • shalom 1001 — el pedido va por Shalom
 • subir — lista de pedidos para subir a Aliclik
 • subido 1001 1002 … — ya los subiste a Aliclik (avisa al cliente)
+• descuento 15 — cambia el descuento de clientes recurrentes según la campaña
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto
@@ -836,6 +854,12 @@ async function comandoDueno(texto, opts = {}) {
     if (!p || !(monto > 0)) return p && responder('Ej: flete 1001 10');
     await cambiarFlete(p, monto);
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado === 'esperando_saldo' ? ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.` : ''}`);
+  }
+  if (c === 'descuento') {
+    const monto = Number(String(args[0] || '').replace(',', '.'));
+    if (!args[0] || !(monto >= 0)) return responder(`Descuento actual para clientes recurrentes: ${soles(descuentoActual())}. Para cambiarlo: "descuento 15" (0 = sin descuento).`);
+    const d = db.get(); d.ajustes = { ...(d.ajustes || {}), descuentoRecompra: monto }; db.guardar();
+    return responder(`Listo ✅ Clientes recurrentes: ${soles(monto)} de descuento desde ahora.`);
   }
   if (c === 'clave') {
     const p = buscar(num);

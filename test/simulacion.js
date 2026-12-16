@@ -34,7 +34,7 @@ const srv = app.listen(0);
 const base = `http://localhost:${srv.address().port}`;
 const post = (url, body, headers = {}) =>
   fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.text() }));
-const waMsg = (from, texto, extra = {}) => post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: extra.image ? 'image' : 'text', text: { body: texto }, ...(extra.image ? { image: { id: 'MEDIA1', caption: texto } } : {}) }] } }] }] });
+const waMsg = (from, texto, extra = {}) => post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: extra.image ? 'image' : extra.video ? 'video' : 'text', text: { body: texto }, ...(extra.image ? { image: { id: 'MEDIA1', caption: texto } } : {}) }] } }] }] });
 const yape = (texto) => post('/yape', { titulo: 'Confirmación de Pago', texto }, { 'x-clave': 'clave123' }).then((r) => JSON.parse(r.body));
 const espera = () => new Promise((r) => setTimeout(r, 40));
 const msgs = (to) => enviados.filter((m) => m.to === to);
@@ -349,27 +349,31 @@ Referencia: Óvalo Quiñones`);
   await waMsg('51926814546', 'Ya me llegó, gracias');
   await espera();
   assert.strictEqual(db.pedido('5001').estado, 'entregado');
-  assert.ok(reciente('51926814546', /2 veces en la mañana y 2 veces en la tarde[\s\S]*30 días[\s\S]*facebook\.com\/share\/1GGZi7fqHF[\s\S]*foto o video/));
+  assert.ok(reciente('51926814546', /2 veces en la mañana y 2 veces en la tarde[\s\S]*30 días[\s\S]*video[\s\S]*captura[\s\S]*facebook\.com\/share\/1GGZi7fqHF/));
   assert.ok(msgs('51926814546').slice(-3).some((m) => m.image));
   assert.match(ultimo('51900000000'), /confirmó que recibió/);
-  ok('"Ya me llegó" → entregado + guía de uso (2 mañana, 2 tarde, 30 días), Facebook y pedido de foto/video');
+  ok('"Ya me llegó" → entregado + guía de uso (2 mañana, 2 tarde, 30 días) + pide video y captura de Facebook');
 
+  await waMsg('51926814546', '', { video: true });
+  await espera();
+  assert.match(ultimo('51926814546'), /falta la \*captura\*/);
   await waMsg('51926814546', '', { image: true });
   await espera();
-  const codigoZoe = (ultimo('51926814546').match(/ZOE-[0-9A-F]+/) || [])[0];
-  assert.ok(codigoZoe, 'debe darle un código');
-  assert.match(ultimo('51926814546'), /S\/ 10\.00 de descuento/);
-  ok('Foto de su perrito → código de cliente ZÖE con S/ 10 de descuento');
+  assert.match(ultimo('51926814546'), /cliente recurrente ZÖE\*[\s\S]*ZOE-[0-9A-F]+/);
+  ok('Video del perrito + captura de Facebook → cliente recurrente con código');
+  await waMsg('51900000000', 'descuento 15');
+  await espera();
+  assert.match(ultimo('51900000000'), /S\/ 15\.00 de descuento/);
 
   await waMsg('51926814546', ['🐶 ¡Hola ZÖE-PET! Quiero hacer este pedido 🐾', '', '🛍️ 1 x Pack 2 unidades: S/ 120', '💰 Total: S/ 120', '', '👤 Nombre: Juan Carlos Saravia Paz',
     '🪪 DNI / C.E.: 45678912', '📱 Celular: 926814546', '🏠 Dirección: Guardia civil 881', '📍 Distrito: San Isidro', '📍 Provincia: Lima', '📍 Departamento: Lima', '📌 Referencia: Óvalo'].join('\n'));
   await espera();
   const p2 = db.todos().find((x) => x.telefono === '51926814546' && x.numero !== '5001');
-  assert.strictEqual(p2.descuento, 10);
-  assert.ok(reciente('51926814546', /gusto tenerte de vuelta[\s\S]*−S\/ 10\.00/));
-  assert.ok(reciente('51926814546', /Descuento cliente ZÖE: \*−S\/ 10\.00\*[\s\S]*S\/ 90\.00\*, lo pagas al courier/));
-  assert.match(require('../src/bot').filaAliclik(p2).cobrar, /^90\.00$/);
-  ok('Vuelve a comprar → lo reconoce, aplica −S/ 10 y el courier cobra S/ 90');
+  assert.strictEqual(p2.descuento, 15);
+  assert.ok(reciente('51926814546', /gusto tenerte de vuelta[\s\S]*−S\/ 15\.00/));
+  assert.ok(reciente('51926814546', /Descuento cliente ZÖE: \*−S\/ 15\.00\*[\s\S]*S\/ 85\.00\*, lo pagas al courier/));
+  assert.match(require('../src/bot').filaAliclik(p2).cobrar, /^85\.00$/);
+  ok('Campaña "descuento 15" → vuelve a comprar, lo reconoce, aplica −S/ 15 y el courier cobra S/ 85');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
