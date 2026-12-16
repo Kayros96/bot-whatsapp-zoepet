@@ -43,4 +43,11 @@ async function responder(wa, tel, temas) {
   }
 }
 
-module.exports = { detectar, responder, ARCHIVO };
+// Ficha técnica + modo de uso que se mandan solos al confirmar el adelanto
+async function enviarAlConfirmar(wa, tel) {
+  const c = contenido();
+  const temas = (c.enviar_al_confirmar || []).map((id) => (c.temas || []).find((t) => t.id === id)).filter(Boolean);
+  if (temas.length) await responder(wa, tel, temas);
+}
+
+module.exports = { detectar, responder, enviarAlConfirmar, ARCHIVO };

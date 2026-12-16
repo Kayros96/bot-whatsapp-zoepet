@@ -54,6 +54,7 @@ app.post('/whatsapp', async (req, res) => {
             texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || '',
             esImagen: msg.type === 'image' || msg.type === 'document',
             mediaId: msg.image?.id || msg.document?.id || null,
+            ubicacion: msg.location || null,
           });
         }
       }

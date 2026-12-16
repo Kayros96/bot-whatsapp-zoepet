@@ -34,7 +34,8 @@ function leerPedidoWhatsapp(texto) {
   }
   return {
     total, productos, unidades: unidades || 1,
-    nombre: campo(t, ['Nombre', 'Nombres']),
+    nombre: campo(t, ['Nombre completo', 'Nombres y apellidos', 'Nombre', 'Nombres']),
+    dni: (campo(t, ['DNI', 'Documento', 'C\\.?E\\.?']).match(/\d{8,9}/) || [''])[0],
     celularDeclarado: normalizarTelefono(campo(t, ['Celular', 'Tel[eé]fono', 'WhatsApp'])),
     direccion: campo(t, ['Direcci[oó]n']),
     distrito: campo(t, ['Distrito']),
@@ -44,4 +45,60 @@ function leerPedidoWhatsapp(texto) {
   };
 }
 
-module.exports = { leerPedidoWhatsapp };
+// ---------- Datos obligatorios para programar el envío ----------
+const MAPS = /(https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*)/i;
+
+const ETIQUETAS = {
+  nombre: '*Nombres y apellidos completos* (2 nombres y 2 apellidos, como en tu DNI)',
+  dni: '*DNI*',
+  celular: '*Celular* con el que recibirás el pedido',
+  direccion: '*Dirección* exacta',
+  distrito: '*Distrito*',
+  provincia: '*Provincia*',
+};
+
+function faltantes(p) {
+  const f = [];
+  if (String(p.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length < 3) f.push('nombre');
+  if (!/^\d{8,9}$/.test(p.dni || '')) f.push('dni');
+  if (!p.celularDeclarado && !p.telefono) f.push('celular');
+  if (!p.direccion) f.push('direccion');
+  if (!p.distrito) f.push('distrito');
+  if (!p.provincia) f.push('provincia');
+  return f;
+}
+
+function pedirDatos(p, faltan) {
+  return [
+    `Para programar tu pedido *#${p.numero}* me faltan estos datos 📝`,
+    '',
+    ...faltan.map((k) => `• ${ETIQUETAS[k]}`),
+    '',
+    'Puedes mandarlos así:',
+    faltan.map((k) => ({ nombre: 'Nombre: ', dni: 'DNI: ', celular: 'Celular: ', direccion: 'Dirección: ', distrito: 'Distrito: ', provincia: 'Provincia: ' }[k])).join('\n'),
+  ].join('\n');
+}
+
+// Completa el pedido con lo que respondió el cliente (con etiquetas o sueltos)
+function completarDatos(p, texto, faltan) {
+  const t = String(texto || '');
+  const cambios = {};
+  const n = campo(t, ['Nombre completo', 'Nombres y apellidos', 'Nombres?', 'Nombre']);
+  if (n) cambios.nombre = n;
+  const dni = campo(t, ['DNI', 'Documento']).match(/\d{8,9}/)?.[0] || (faltan.includes('dni') && t.match(/(?:^|\D)(\d{8})(?:\D|$)/)?.[1]);
+  if (dni) cambios.dni = dni;
+  const cel = campo(t, ['Celular', 'Tel[eé]fono']);
+  if (cel) cambios.celularDeclarado = normalizarTelefono(cel);
+  for (const [k, ns] of [['direccion', ['Direcci[oó]n']], ['distrito', ['Distrito']], ['provincia', ['Provincia']], ['departamento', ['Departamento']], ['referencia', ['Referencia']]]) {
+    const v = campo(t, ns);
+    if (v) cambios[k] = v;
+  }
+  // Si solo faltaba el nombre y escribió algo como "Juan Carlos Pérez López"
+  if (!cambios.nombre && faltan[0] === 'nombre' && !/\d/.test(t) && t.trim().split(/\s+/).length >= 3 && t.trim().split(/\n/).length === 1) {
+    cambios.nombre = t.trim();
+  }
+  Object.assign(p, cambios);
+  return Object.keys(cambios).length > 0;
+}
+
+module.exports = { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS };

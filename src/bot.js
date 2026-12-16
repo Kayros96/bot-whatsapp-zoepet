@@ -15,7 +15,7 @@ const db = require('./db');
 const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const info = require('./info');
-const { leerPedidoWhatsapp } = require('./pedidoWhatsapp');
+const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres } = require('./util');
 
 const ahora = () => new Date().toISOString();
@@ -108,6 +108,7 @@ async function aHoja(p) {
     fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.telefono,
     canal: canal(p), promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || '',
     total: p.total, adelanto: adel.monto, saldo: p.tipoEnvio === 'shalom' ? saldoShalom(p) : saldoContraentrega(p),
+    dni: p.dni || '', ubicacion: p.ubicacion || '', referencia: p.referencia || '',
     direccion: p.direccion || '', zona: [p.distrito, p.provincia, p.departamento].filter(Boolean).join(' / '),
     agencia: p.agenciaShalom || '', estado: ESTADO_HOJA[p.estado] || 'Confirmado', clave: p.guia?.clave || '', titular: adel.nombre || '',
   };
@@ -192,7 +193,10 @@ async function confirmarPagoInterno(p, pago, como) {
     if (p.tipoEnvio === 'shalom') p.pideAgencia = true;
     db.guardarPedido(p);
     shopify.etiquetar(p.shopifyId, 'adelanto-pagado').catch(() => {});
-    if (p.telefono) await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
+    if (p.telefono) {
+      await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
+      if (wa.puedeTextoLibre(p.telefono)) await info.enviarAlConfirmar(wa, p.telefono);
+    }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
       (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "aliclik ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
   } else if (etapa === 'esperando_saldo') {
@@ -324,9 +328,9 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
 
 function filaAliclik(p) {
   return {
-    pedido: p.numero, nombre: p.nombre, telefono: p.telefono, direccion: p.direccion, distrito: p.distrito,
+    pedido: p.numero, nombre: p.nombre, dni: p.dni || '', telefono: p.celularDeclarado || p.telefono, direccion: p.direccion, distrito: p.distrito,
     provincia: p.provincia, departamento: p.departamento || '', referencia: p.referencia, productos: (p.productos || []).join(' | '),
-    cobrar: saldoContraentrega(p).toFixed(2),
+    cobrar: saldoContraentrega(p).toFixed(2), ubicacion_maps: p.ubicacion || '',
   };
 }
 
@@ -338,10 +342,37 @@ async function marcarEntregadoInterno(p) {
   if (antes === 'en_aliclik' || antes === 'por_subir_aliclik') shopify.marcarPagado(p.shopifyId).catch(() => {});
 }
 
+// ---------- Datos del cliente ----------
+// Antes de cobrar la seña, nos aseguramos de tener nombres completos, DNI, celular y dirección.
+async function siguientePasoDatos(p, tel) {
+  const faltan = faltantes(p);
+  p.faltan = faltan;
+  db.guardarPedido(p);
+  if (faltan.length) return wa.enviarTexto(tel, pedirDatos(p, faltan));
+  p.instruccionesEnviadas = ahora();
+  db.guardarPedido(p);
+  await wa.enviarTexto(tel, instruccionesPago(p));
+  await enviarQR(tel, ADELANTO());
+  if (p.tipoEnvio !== 'shalom' && !p.ubicacion) {
+    await wa.enviarTexto(tel, '📍 *Extra (opcional):* si puedes, mándame tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o el link de Maps). Así el courier llega exacto y no se pierde 🛵');
+  }
+}
+
+function guardarUbicacion(p, { texto, ubicacion }) {
+  let u = null;
+  if (ubicacion?.latitude) u = `https://maps.google.com/?q=${ubicacion.latitude},${ubicacion.longitude}`;
+  else { const m = String(texto || '').match(MAPS); if (m) u = m[1]; }
+  if (!u) return false;
+  p.ubicacion = u;
+  db.guardarPedido(p);
+  aHoja(p);
+  return true;
+}
+
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = null }) {
+async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = null, ubicacion = null }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone) return comandoDueno(texto, { mediaId, esImagen });
 
@@ -353,18 +384,30 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
     const numero = String(d.siguientePedido++);
     db.guardar();
     const nuevo = await nuevoPedido({ ...web, numero, telefono: tel, origen: 'whatsapp' });
-    nuevo.instruccionesEnviadas = ahora();
-    db.guardarPedido(nuevo);
     await wa.avisarDueno(`🛒 Pedido nuevo #${numero} por WhatsApp: ${web.productos.join(', ')} – ${soles(web.total)} – ${web.nombre} (${[web.distrito, web.provincia].filter(Boolean).join(', ')}). Envío: ${nuevo.tipoEnvio || 'por definir'}.`);
     if (nuevo.estado !== 'pendiente_adelanto') return; // ya había un Yape esperando y se confirmó
-    await wa.enviarTexto(tel, instruccionesPago(nuevo));
-    return enviarQR(tel, ADELANTO());
+    return siguientePasoDatos(nuevo, tel);
   }
 
   const m = texto.match(/#?\s*(\d{4,7})\b/);
   let p = m && db.pedido(m[1]);
   if (p && p.telefono !== tel) { p.telefono = tel; db.guardarPedido(p); }
   if (!p) p = db.pedidosPorTelefono(tel)[0];
+
+  // Ubicación de Google Maps (mensaje de ubicación o link)
+  if (p && guardarUbicacion(p, { texto, ubicacion })) {
+    await wa.enviarTexto(tel, '📍 ¡Gracias! Guardamos tu ubicación para que el courier llegue exacto 🛵');
+    if (!texto || MAPS.test(texto.trim()) && texto.trim().split(/\s+/).length === 1) return;
+  }
+
+  // Si al pedido le faltan datos, lo que escriba se usa para completarlos
+  if (p && p.estado === 'pendiente_adelanto' && p.faltan?.length && !esImagen && texto) {
+    if (completarDatos(p, texto, p.faltan)) {
+      db.guardarPedido(p);
+      if (!p.tipoEnvio) { p.tipoEnvio = tipoEnvioPorDireccion(p); db.guardarPedido(p); }
+      return siguientePasoDatos(p, tel);
+    }
+  }
 
   // ¿Pide información del producto? (ficha, modo de uso, precios, síntomas de su mascota...)
   // Si escribe su número de pedido, o ya tiene pedido y pregunta por precio/envío, sigue el flujo del pedido.
@@ -412,6 +455,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
       db.guardarPedido(p);
       return wa.enviarTexto(tel, `Gracias 🙌 Estoy verificando tu pago de ${soles(monto)} directamente en nuestra cuenta. Apenas aparezca te confirmo por aquí (normalmente toma menos de un minuto).`);
     }
+    if (p.estado === 'pendiente_adelanto' && p.faltan?.length) return wa.enviarTexto(tel, pedirDatos(p, p.faltan));
     if (p.estado === 'pendiente_adelanto' && (!p.instruccionesEnviadas || m)) {
       p.instruccionesEnviadas = ahora();
       db.guardarPedido(p);

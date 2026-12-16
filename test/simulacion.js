@@ -27,12 +27,14 @@ const waMsg = (from, texto, extra = {}) => post('/whatsapp', { entry: [{ changes
 const yape = (texto) => post('/yape', { titulo: 'Confirmación de Pago', texto }, { 'x-clave': 'clave123' }).then((r) => JSON.parse(r.body));
 const espera = () => new Promise((r) => setTimeout(r, 40));
 const msgs = (to) => enviados.filter((m) => m.to === to);
-const ultimo = (to) => { const m = msgs(to).at(-1); return m?.text?.body || m?.image?.caption || ''; };
+// último mensaje con texto (ignora fotos sin descripción, como la ficha técnica)
+const ultimo = (to) => { const m = msgs(to).filter((x) => x.text?.body || x.image?.caption).at(-1); return m?.text?.body || m?.image?.caption || ''; };
 const pedido = (n, total, tel, nombre, apellido, ciudad, prov) => post('/shopify/pedido', {
   id: n, order_number: n, total_price: String(total), financial_status: 'pending', phone: tel,
   shipping_address: { first_name: nombre, last_name: apellido, address1: 'Av. Siempre Viva 123', city: ciudad, province: prov },
   line_items: [{ quantity: 1, title: 'Zöe-PeT Skin Treatment Spray', variant_title: total === 120 ? '2 unidades' : total === 150 ? '3 unidades' : '1 unidad' }],
 });
+const reciente = (to, re) => msgs(to).slice(-6).some((x) => re.test(x.text?.body || ''));
 const ok = (msg) => console.log('✔', msg);
 
 (async () => {
@@ -51,7 +53,7 @@ const ok = (msg) => console.log('✔', msg);
   ok('Lima → contraentrega: pide adelanto S/ 20 y explica que paga S/ 100 al courier');
 
   assert.strictEqual((await yape('Yape! ANA TORRES te envió un pago por S/ 20')).resultado, 'confirmado');
-  assert.match(ultimo('51912345678'), /Recibimos tu adelanto[\s\S]*Al recibirlo pagas \*S\/ 100\.00\*/);
+  assert.ok(reciente('51912345678', /Recibimos tu adelanto[\s\S]*Al recibirlo pagas \*S\/ 100\.00\*/));
   assert.strictEqual(db.pedido('1001').estado, 'por_subir_aliclik');
   ok('Adelanto real → pasa a "Por subir a Aliclik"');
 
@@ -78,7 +80,7 @@ const ok = (msg) => console.log('✔', msg);
   ok('Captura del cliente → se guarda como comprobante, pero NO confirma el pago');
 
   await yape('Yape! LUIS ROJAS te envió un pago por S/ 20');
-  assert.match(ultimo('51987651234'), /agencia Shalom/);
+  assert.ok(reciente('51987651234', /agencia Shalom/));
   await waMsg('51987651234', 'Shalom Plaza Vea Juliaca');
   await espera();
   assert.strictEqual(db.pedido('1002').agenciaShalom, 'Shalom Plaza Vea Juliaca');
@@ -108,7 +110,7 @@ const ok = (msg) => console.log('✔', msg);
   assert.match(ultimo('51944444444'), /nombre del titular/);
   await waMsg('51944444444', 'Elvis Valencia');
   await espera();
-  assert.match(ultimo('51944444444'), /Recibimos tu adelanto/);
+  assert.ok(reciente('51944444444', /Recibimos tu adelanto/));
   assert.strictEqual(db.pedido('1004').estado, 'pendiente_adelanto');
   ok('Dos pedidos esperando S/ 20 y paga otra persona → pregunta el titular y confirma el correcto');
 
@@ -185,14 +187,28 @@ Provincia: Lima
 Departamento: Lima
 Referencia: Óvalo Quiñones`);
   await espera();
+  // Faltan 2 apellidos y DNI → el bot los pide antes de cobrar
+  assert.match(msgs('51926814546')[0].text.body, /me faltan estos datos[\s\S]*Nombres y apellidos completos[\s\S]*DNI/);
+  assert.doesNotMatch(msgs('51926814546')[0].text.body, /Dirección/);
+  await waMsg('51926814546', 'Nombre: Juan Carlos Saravia Larios\nDNI: 45678912');
+  await espera();
   const pw = db.pedidosPorTelefono('51926814546')[0];
+  assert.strictEqual(pw.dni, '45678912'); assert.strictEqual(pw.nombre, 'Juan Carlos Saravia Larios');
   assert.strictEqual(pw.numero, '5001'); assert.strictEqual(pw.total, 120); assert.strictEqual(pw.unidades, 2);
   assert.strictEqual(pw.tipoEnvio, 'aliclik'); assert.strictEqual(pw.referencia, 'Óvalo Quiñones');
-  assert.match(msgs('51926814546')[0].text.body, /#5001[\s\S]*Pack 2 unidades[\s\S]*Guardia civil 881, San Isidro, Lima[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
+  assert.ok(msgs('51926814546').some((x) => x.text && /Google Maps/.test(x.text.body)));
+  assert.match(msgs('51926814546')[1].text.body, /#5001[\s\S]*Pack 2 unidades[\s\S]*Guardia civil 881, San Isidro, Lima[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
   assert.match(ultimo('51900000000'), /Pedido nuevo #5001/);
+  await post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from: '51926814546', type: 'location', location: { latitude: -12.0977, longitude: -77.0365 } }] } }] }] });
+  await espera();
+  assert.strictEqual(db.pedido('5001').ubicacion, 'https://maps.google.com/?q=-12.0977,-77.0365');
   await yape('Yape! JUAN CARLOS SARAVIA te envió un pago por S/ 20');
   assert.strictEqual(db.pedido('5001').estado, 'por_subir_aliclik');
-  ok('Mensaje de pedido de la web → crea pedido #5001 (San Isidro → contraentrega) y cobra el adelanto');
+  const tras = msgs('51926814546').slice(-5).map((x) => x.text?.body || 'IMG').join('|');
+  assert.match(tras, /Recibimos tu adelanto[\s\S]*Ficha técnica[\s\S]*IMG[\s\S]*Modo de uso/);
+  const csv2 = await (await fetch(base + '/api/aliclik.csv', { headers: { 'x-clave': 'panel123' } })).text();
+  assert.match(csv2, /5001.*45678912.*maps\.google\.com/);
+  ok('Pedido de la web → pide nombres completos y DNI, luego seña + QR + Maps; al pagar manda ficha técnica y modo de uso; Excel con DNI y ubicación');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();

@@ -152,7 +152,8 @@ function tarjeta(p){
  ((p.pagos||[]).find(x=>x.etapa==='pendiente_adelanto')?'<div class="s">🕒 Adelanto: '+new Date(p.pagos.find(x=>x.etapa==='pendiente_adelanto').confirmado).toLocaleString('es-PE',{timeZone:'America/Lima',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+'</div>':'')+
  '<div>'+esc((p.productos||[]).join(', '))+'</div>'+
  '<div class="money">Total '+S(p.total)+(p.espera!==null?' · <span style="color:var(--w)">espera '+S(p.espera)+'</span>':'')+(p.tipoEnvio==='aliclik'?' · cobra courier '+S(p.saldoContraentrega):p.tipoEnvio==='shalom'?' · saldo '+S(p.saldoShalom):'')+'</div>'+
- (dir?'<div class="s">📍 '+esc(dir)+'</div>':'')+(p.agenciaShalom?'<div class="s">🏪 Agencia: '+esc(p.agenciaShalom)+'</div>':'')+
+ (p.dni?'<div class="s">🪪 DNI '+esc(p.dni)+'</div>':'')+(p.faltan&&p.faltan.length?'<div class="s" style="color:var(--w)">Faltan datos: '+esc(p.faltan.join(', '))+'</div>':'')+
+ (dir?'<div class="s">📍 '+esc(dir)+(p.ubicacion?' · <a href="'+esc(p.ubicacion)+'" target="_blank">Ver en Maps</a>':'')+'</div>':'')+(p.agenciaShalom?'<div class="s">🏪 Agencia: '+esc(p.agenciaShalom)+'</div>':'')+
  ((p.pagos||[]).length?'<div class="s">💳 '+p.pagos.map(x=>S(x.monto)+' de '+esc(x.nombre)).join(' · ')+'</div>':'')+
  ((comp||guia)?'<div class="thumbs">'+comp+guia+'</div>':'')+
  '<div class="row">'+b+'</div>'+form+'</div>';

@@ -17,9 +17,9 @@
 const CLAVE = 'CAMBIA_ESTA_CLAVE';
 const HOJA = 'Pedidos';
 const FILA_INICIO = 5;
-// Columnas A..Q de la pestaña Pedidos (R = Observaciones, solo tuya)
+// Columnas A..S de la pestaña Pedidos (T = Observaciones, solo tuya)
 const CAMPOS = ['fecha', 'hora', 'pedido', 'cliente', 'celular', 'canal', 'promo', 'unidades', 'total', 'adelanto',
-  'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular'];
+  'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular', 'dni', 'ubicacion'];
 const COL_ESTADO = CAMPOS.indexOf('estado');
 const ORDEN = ['Confirmado', 'Cargado', 'Enviado', 'Recogido', 'Devuelto', 'Cancelado'];
 
@@ -47,6 +47,7 @@ function doPost(e) {
     }
     h.getRange(r, 1, 1, CAMPOS.length).setValues([valores]);
     h.getRange(r, 5).setNumberFormat('@');
+    h.getRange(r, 18).setNumberFormat('@');
     return salida({ ok: true, fila: r });
   } finally {
     lock.releaseLock();

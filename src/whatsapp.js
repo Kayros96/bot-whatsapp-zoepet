@@ -66,4 +66,6 @@ function firmaValida(req) {
   return firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));
 }
 
-module.exports = { descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+const puedeTextoLibre = (to) => db.dentroDe24h(to);
+
+module.exports = { puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

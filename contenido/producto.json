@@ -4,44 +4,164 @@
   "temas": [
     {
       "id": "info",
-      "palabras": ["info", "informacion", "información", "que es", "qué es", "para que sirve", "para qué sirve", "sirve", "funciona", "detalles", "producto", "spray"],
+      "palabras": [
+        "info",
+        "informacion",
+        "información",
+        "que es",
+        "qué es",
+        "para que sirve",
+        "para qué sirve",
+        "sirve",
+        "funciona",
+        "detalles",
+        "producto",
+        "spray"
+      ],
       "texto": "🐾 *ZÖE-PET™ Skin Treatment Spray* es un spray de uso veterinario creado especialmente para el *cuidado de la piel de perros y gatos* 🐶🐱\n\n✅ Ayuda a aliviar la *picazón* y la *irritación*\n✅ Mantiene la piel limpia, hidratada y protegida\n✅ Se absorbe rápido y *no necesitas frotar* la zona sensible\n✅ Apoya el buen estado del pelaje\n\n📋 Frasco con atomizador de *60 ml*, uso tópico (externo).\n\n¿Quieres que te cuente *cómo se usa* o ver las *promociones*? 😊",
-      "imagenes": ["https://cdn.shopify.com/s/files/1/0977/0480/4667/files/932732988_122101248663570375_2260498608286922209_n.jpg?v=1797282206"]
+      "imagenes": [
+        "https://cdn.shopify.com/s/files/1/0977/0480/4667/files/932732988_122101248663570375_2260498608286922209_n.jpg?v=1797282206"
+      ]
     },
     {
       "id": "ficha",
-      "palabras": ["ficha", "tecnica", "técnica", "composicion", "composición", "ingrediente", "ingredientes", "formula", "fórmula", "contiene", "componentes", "registro"],
+      "palabras": [
+        "ficha",
+        "tecnica",
+        "técnica",
+        "composicion",
+        "composición",
+        "ingrediente",
+        "ingredientes",
+        "formula",
+        "fórmula",
+        "contiene",
+        "componentes",
+        "registro"
+      ],
       "texto": "📋 *Ficha técnica – ZÖE-PET™ Skin Treatment Spray*\n\n• Uso: veterinario, tópico y externo\n• Especies: perros y gatos\n• Presentación: frasco con atomizador de 60 ml\n• Fórmula de rápida absorción\n• Recomendado para: picazón e irritación leve, enrojecimiento, piel sensible y cuidado dermatológico habitual\n\nTe envío la ficha en imagen 👇",
-      "imagenes": ["https://cdn.shopify.com/s/files/1/0977/0480/4667/files/933164535_122099273991570375_5716724267288510076_n.jpg?v=1797282206"]
+      "imagenes": [
+        "https://cdn.shopify.com/s/files/1/0977/0480/4667/files/933164535_122099273991570375_5716724267288510076_n.jpg?v=1797282206"
+      ]
     },
     {
       "id": "uso",
-      "palabras": ["como se usa", "cómo se usa", "como usar", "cómo usar", "modo de uso", "modo de empleo", "como lo aplico", "cómo lo aplico", "aplicar", "cuantas veces", "cuántas veces", "dosis", "cada cuanto", "cada cuánto"],
+      "palabras": [
+        "como se usa",
+        "cómo se usa",
+        "como usar",
+        "cómo usar",
+        "modo de uso",
+        "modo de empleo",
+        "como lo aplico",
+        "cómo lo aplico",
+        "aplicar",
+        "cuantas veces",
+        "cuántas veces",
+        "dosis",
+        "cada cuanto",
+        "cada cuánto"
+      ],
       "texto": "📌 *Modo de uso*\n\n1️⃣ Limpia y seca la zona afectada.\n2️⃣ Agita el frasco antes de usar.\n3️⃣ Rocía directamente sobre la piel, a unos centímetros. No necesitas frotar.\n4️⃣ Repite según las instrucciones del envase o lo que indique tu veterinario.\n\n⚠️ Solo uso externo. Evita ojos y mucosas. Si notas irritación, suspende y consulta a tu veterinario.",
-      "imagenes": ["https://cdn.shopify.com/s/files/1/0977/0480/4667/files/934601029_122101251135570375_8132256896443520722_n.jpg?v=1797282206"]
+      "imagenes": [
+        "https://cdn.shopify.com/s/files/1/0977/0480/4667/files/934601029_122101251135570375_8132256896443520722_n.jpg?v=1797282206"
+      ]
     },
     {
       "id": "seguro",
-      "palabras": ["es seguro", "seguro", "cachorro", "cachorrito", "bebe", "bebé", "gato", "gata", "gatito", "lame", "lamer", "se lo come", "efectos", "contraindicaciones", "alergia", "alergico", "alérgico"],
+      "palabras": [
+        "es seguro",
+        "seguro",
+        "cachorro",
+        "cachorrito",
+        "bebe",
+        "bebé",
+        "gato",
+        "gata",
+        "gatito",
+        "lame",
+        "lamer",
+        "se lo come",
+        "efectos",
+        "contraindicaciones",
+        "alergia",
+        "alergico",
+        "alérgico"
+      ],
       "texto": "💜 Tranquil@, *ZÖE-PET™* está formulado específicamente para la piel de *perros y gatos*. Es de uso externo y su atomizador permite aplicarlo sin frotar, así no molestas la zona sensible.\n\nRecomendaciones:\n• Evita ojos, boca y mucosas.\n• Si tu mascota es muy pequeña, tiene heridas abiertas o una condición fuerte, consulta primero con tu veterinario.\n• Si notas irritación, suspende el uso.\n\n¿Me cuentas qué tiene tu peludito? Así te oriento mejor 🐾",
       "imagenes": []
     },
     {
       "id": "precios",
-      "palabras": ["precio", "precios", "cuanto cuesta", "cuánto cuesta", "cuanto vale", "cuánto vale", "promo", "promocion", "promoción", "oferta", "costo"],
+      "palabras": [
+        "precio",
+        "precios",
+        "cuanto cuesta",
+        "cuánto cuesta",
+        "cuanto vale",
+        "cuánto vale",
+        "promo",
+        "promocion",
+        "promoción",
+        "oferta",
+        "costo"
+      ],
       "texto": "🔥 *Promociones ZÖE-PET™*\n\n• 1 unidad: *S/ 100*\n• 2 unidades: *S/ 120* (¡ahorras S/ 80!)\n• 3 unidades: *S/ 149* (¡ahorras S/ 151!)\n\n🚚 *Envío gratis.* Separas con *S/ 20* de adelanto y el resto lo pagas al recibir (contraentrega) o al recoger en Shalom.\n\nPide aquí 👉 {tienda_url}",
       "imagenes": []
     },
     {
       "id": "envio",
-      "palabras": ["envio", "envío", "envian", "envían", "delivery", "contraentrega", "contra entrega", "provincia", "llega", "demora", "cuanto tarda", "cuánto tarda", "shalom"],
+      "palabras": [
+        "envio",
+        "envío",
+        "envian",
+        "envían",
+        "delivery",
+        "contraentrega",
+        "contra entrega",
+        "provincia",
+        "llega",
+        "demora",
+        "cuanto tarda",
+        "cuánto tarda",
+        "shalom"
+      ],
       "texto": "🚚 *Envío gratis a todo el Perú*\n\n• *Contraentrega* (zonas con cobertura): te lo llevamos a casa. Separas con S/ 20 y el resto lo pagas al courier.\n• *Shalom* (resto del país): separas con S/ 20, te descontamos S/ 8 para el flete y el saldo lo pagas cuando el pedido esté en tu agencia. Ahí te damos la clave para recogerlo.\n\nPide aquí 👉 {tienda_url}",
       "imagenes": []
     }
   ],
   "sintomas": {
-    "palabras": ["pica", "picazon", "picazón", "rasca", "se rasca", "irritacion", "irritación", "roja", "rojiza", "enrojecida", "granitos", "caspa", "seca", "se le cae el pelo", "caida de pelo", "caída de pelo", "sarna", "hongos", "dermatitis", "herida", "costra", "costras", "lamido"],
+    "palabras": [
+      "pica",
+      "picazon",
+      "picazón",
+      "rasca",
+      "se rasca",
+      "irritacion",
+      "irritación",
+      "roja",
+      "rojiza",
+      "enrojecida",
+      "granitos",
+      "caspa",
+      "seca",
+      "se le cae el pelo",
+      "caida de pelo",
+      "caída de pelo",
+      "sarna",
+      "hongos",
+      "dermatitis",
+      "herida",
+      "costra",
+      "costras",
+      "lamido"
+    ],
     "texto": "Entiendo, eso le pasa a muchos peluditos 🐾 *ZÖE-PET™* fue creado justamente para el *cuidado de la piel*: ayuda a aliviar la *picazón y la irritación*, hidrata y protege la piel para que se sienta mejor.\n\nMuchos clientes lo usan para picazón, enrojecimiento y piel sensible 💜\n\n⚠️ Si tiene heridas abiertas, mucha caída de pelo o lleva tiempo así, te recomiendo que también lo vea un veterinario; el spray es un gran apoyo para su cuidado diario.\n\n¿Te paso las *promociones*?",
     "imagenes": []
-  }
+  },
+  "_nota_confirmar": "Temas que el bot manda SOLO (sin que el cliente pregunte) apenas confirma su adelanto. Pon [] para no mandar nada.",
+  "enviar_al_confirmar": [
+    "ficha",
+    "uso"
+  ]
 }
