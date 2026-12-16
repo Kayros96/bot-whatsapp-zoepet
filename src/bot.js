@@ -160,6 +160,7 @@ function resumen(desde) {
 
 // Resumen automático a las horas de RESUMEN_HORAS (hora de Lima)
 function iniciarResumenAutomatico() {
+  setInterval(() => recordatoriosReparto().catch((e) => console.error('recordatorios:', e.message)), 10 * 60e3).unref();
   if (!config.resumenHoras.length) return;
   setInterval(async () => {
     const lima = new Date(Date.now() - 5 * 3600e3);
@@ -391,15 +392,47 @@ function resumenGuia(p, r) {
 async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
   p.tipoEnvio = 'aliclik';
   p.estado = 'en_aliclik';
-  p.aliclik = { codigo: codigo || p.aliclik?.codigo, url: url || p.aliclik?.url, subido: p.aliclik?.subido || ahora() };
+  p.aliclik = { ...(p.aliclik || {}), codigo: codigo || p.aliclik?.codigo, url: url || p.aliclik?.url, subido: p.aliclik?.subido || ahora() };
+  // Lima: al día siguiente le recordamos que el motorizado pasa en la tarde
+  if (esLima(p) && !p.aliclik.recordarEl) p.aliclik.recordarEl = fechaLima(Date.now() + 24 * 3600e3);
+  const yaAvisado = p.aliclik.avisado;
+  p.aliclik.avisado = p.aliclik.avisado || ahora();
   db.guardarPedido(p);
-  if (!p.telefono) return;
+  if (!p.telefono || yaAvisado) return;
   await wa.avisar(p.telefono, [
-    `📦 ¡Tu pedido *#${p.numero}* ya está con el courier!`,
+    `🚚 ¡Tu pedido *#${p.numero}* ya está programado para envío! 🐾`,
+    esLima(p) ? '⏱️ Te llega en un plazo de *24 horas*.' : '⏱️ Te llega en *2 a 3 días*.',
     p.aliclik.codigo ? `Código de seguimiento: *${p.aliclik.codigo}*` : '',
     p.aliclik.url ? `Rastréalo aquí: ${p.aliclik.url}` : '',
-    `\nCuando te llegue, pagas *${soles(saldoContraentrega(p))}* al courier 💵`,
+    `\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al motorizado.`,
+    esLima(p) ? '📲 Mañana te avisamos la hora aproximada de entrega. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜' : '📲 El courier te escribirá por WhatsApp antes de llegar. 🐶💜',
   ].filter(Boolean).join('\n'));
+}
+
+// Fecha (AAAA-MM-DD) en hora de Lima
+const fechaLima = (ms = Date.now()) => new Date(ms - 5 * 3600e3).toISOString().slice(0, 10);
+
+// Día de reparto: "el motorizado está en camino entre las 3 y 7 pm, te escribirá por WhatsApp"
+async function recordatoriosRepartoInterno(ms = Date.now()) {
+  const hoy = fechaLima(ms);
+  const horaLimaAhora = new Date(ms - 5 * 3600e3).getUTCHours();
+  if (horaLimaAhora < config.recordatorioHora) return 0;
+  let n = 0;
+  for (const p of Object.values(db.get().pedidos || {})) {
+    const a = p.aliclik;
+    if (p.estado !== 'en_aliclik' || !a?.recordarEl || a.recordado || a.recordarEl > hoy || !p.telefono) continue;
+    a.recordado = ahora();
+    db.guardarPedido(p);
+    await wa.avisar(p.telefono, [
+      `🛵 ¡Hola ${(p.nombre || '').split(' ')[0]}! Hoy llega tu pedido *#${p.numero}* de ZÖE-PET 🐾`,
+      `El *motorizado autorizado* estará en camino entre las *${config.franjaReparto}*.`,
+      '📲 Se comunicará contigo por WhatsApp antes de llegar, así que mantente atento(a) para recibir tu producto.',
+      `💵 Ten listo tu pago de *${soles(saldoContraentrega(p))}*.`,
+      '¡Gracias por confiar en nosotros! 🐶💜',
+    ].join('\n'));
+    n++;
+  }
+  return n;
 }
 
 function filaAliclik(p) {
@@ -700,12 +733,13 @@ const conHoja = (fn) => async (p, ...args) => { const r = await fn(p, ...args); 
 const elegirEnvio = conHoja(elegirEnvioInterno);
 const enviarGuia = conHoja(enviarGuiaInterno);
 const marcarEnAliclik = conHoja(marcarEnAliclikInterno);
+const recordatoriosReparto = (ms) => recordatoriosRepartoInterno(ms);
 const marcarEntregado = conHoja(marcarEntregadoInterno);
 const confirmarPago = conHoja(confirmarPagoInterno);
 const cambiarFlete = conHoja(cambiarFleteInterno);
 
 module.exports = {
-  resumen, iniciarResumenAutomatico, horaLima,
+  resumen, iniciarResumenAutomatico, horaLima, recordatoriosReparto,
   ESTADOS, montoEsperado, saldoShalom, fleteShalom, saldoContraentrega, filaAliclik,
   nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,
   mensajeCliente, comandoDueno,

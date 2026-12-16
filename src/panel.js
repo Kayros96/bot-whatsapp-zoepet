@@ -77,7 +77,8 @@ module.exports = function panel(app) {
         await bot.elegirEnvio(p, tipo);
       }
       if (Number(flete) > 0 && Number(flete) !== Number(p.flete)) await bot.cambiarFlete(p, Number(flete));
-      if (estado === 'Cargado' && p.estado === 'por_subir_aliclik') await bot.marcarEnAliclik(p);
+      // "Cargado" (subido a Aliclik) o "Enviado" en un pedido contraentrega → aviso de 24 h (una sola vez)
+      if (['Cargado', 'Enviado'].includes(estado) && (p.estado === 'por_subir_aliclik' || (p.estado === 'en_aliclik' && !p.aliclik?.avisado))) await bot.marcarEnAliclik(p);
       if (estado === 'Recogido' && !['entregado', 'cancelado'].includes(p.estado)) await bot.marcarEntregado(p);
       if (estado === 'Cancelado') { p.estado = 'cancelado'; db.guardarPedido(p); }
       res.json({ ok: true, estado: p.estado });

@@ -74,7 +74,14 @@ const ok = (msg) => console.log('✔', msg);
 
   await waMsg('51900000000', 'subido 1001');
   await espera();
-  assert.match(ultimo('51912345678'), /ya está con el courier[\s\S]*pagas \*S\/ 100\.00\*/);
+  assert.match(ultimo('51912345678'), /programado para envío[\s\S]*24 horas[\s\S]*pagas \*S\/ 100\.00\*/);
+  const bot = require('../src/bot');
+  assert.strictEqual(await bot.recordatoriosReparto(Date.now()), 0);
+  const manana10 = Date.parse(new Date(Date.now() + 19 * 3600e3).toISOString().slice(0, 10) + 'T15:00:00Z'); // 10 am Lima del día siguiente
+  assert.strictEqual(await bot.recordatoriosReparto(manana10), 1);
+  assert.match(ultimo('51912345678'), /motorizado autorizado[\s\S]*3:00 pm y 7:00 pm[\s\S]*WhatsApp[\s\S]*S\/ 100\.00/);
+  assert.strictEqual(await bot.recordatoriosReparto(manana10), 0);
+  ok('Al día siguiente (10 am) le recuerda: motorizado entre 3 y 7 pm, te escribirá por WhatsApp (una sola vez)');
   ok('"subido 1001" → cliente avisado (sin guía, Aliclik se encarga)');
 
   // ===== SHALOM (provincia sin cobertura) =====
@@ -299,7 +306,8 @@ Referencia: Óvalo Quiñones`);
   await post('/api/hoja', { pedido: '1021', canal: 'Tarde – Provincia', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
   rh = await post('/api/hoja', { pedido: '1021', canal: 'Tarde – Provincia', estado: 'Cargado' }, { 'x-clave': 'panel123' });
   assert.strictEqual(JSON.parse(rh.body).estado, 'en_aliclik');
-  assert.ok(reciente('51911122244', /ya está con el courier/));
+  assert.ok(reciente('51911122244', /programado para envío[\s\S]*2 a 3 días/));
+  assert.ok(!db.pedido('1021').aliclik.recordarEl);
   assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /separación de S\/ 20\.00 como seña\*[\s\S]*salga del almacén/);
   ok('Tu personal cambia Canal/Estado/Flete en la hoja → el bot avisa al cliente (Shalom o courier)');
 

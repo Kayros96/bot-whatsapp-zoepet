@@ -29,6 +29,9 @@ module.exports = {
   // Reglas de venta
   adelanto: Number(e.ADELANTO || 20),
   descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),
+  // Recordatorio del día de reparto (contraentrega Lima): hora en que se envía y franja del motorizado
+  recordatorioHora: Number(e.RECORDATORIO_HORA || 9),
+  franjaReparto: e.FRANJA_REPARTO || '3:00 pm y 7:00 pm',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || '',
   modeloGuia: e.MODELO_GUIA || 'claude-opus-5-5',
