@@ -1,14 +1,21 @@
-# Bot de WhatsApp: verifica Yapes y envía el tracking solo
+# Bot de WhatsApp de ZÖE-PET: cobra adelantos, verifica Yapes y envía guías
 
-Hace lo mismo que el bot del video:
+## Cómo funciona
 
-1. **Pedido en Shopify** → el bot lo guarda.
-2. **El cliente escribe al WhatsApp** con su número de pedido → el bot le responde con el monto y tu número de Yape.
-3. **Llega el Yape** → tu celular Android reenvía la notificación *real* de Yape al bot. El bot la empareja con el pedido (por monto y nombre), lo marca como pagado en Shopify y le confirma al cliente. Una captura de pantalla **nunca** confirma un pago, así que las capturas falsas no funcionan.
-4. **Despachas** → el bot le manda al cliente el código de seguimiento:
-   - **Aliclik**: automático, si Aliclik pone el tracking en el pedido de Shopify.
-   - **Shalom**: le escribes al bot desde tu WhatsApp `shalom 1001 CODIGO CLAVE` y él se lo manda al cliente.
-5. Si llega un Yape que no cuadra con ningún pedido, **te avisa a ti** para que lo asignes.
+1. **El cliente compra en Shopify** y la página lo manda al WhatsApp. Escribe su número de pedido.
+2. **El bot le pide el adelanto de S/ 20** (se descuenta del total) y le manda el QR. Según su dirección le explica el envío:
+   - **Contraentrega (Aliclik)** si su zona está en `COBERTURA_CONTRAENTREGA`: el resto lo paga al courier.
+   - **Shalom** si no hay cobertura: tiene S/ 8 de descuento por el flete, que paga en la agencia.
+3. **Llega el Yape**: tu Android reenvía la notificación *real* al bot y el bot confirma el adelanto. Una captura sola **nunca** confirma un pago, pero se guarda como comprobante y la ves en el panel.
+4. **Contraentrega:** el pedido aparece en *Subir a Aliclik*. Descargas el Excel, lo subes a Aliclik y tocas "Ya lo subí". El bot avisa al cliente cuánto pagará al courier. No hay guía; Aliclik hace el resto.
+5. **Shalom:** el bot pregunta la agencia. Cuando despachas, le mandas al bot la **foto de la guía** con el número de pedido (o la subes en el panel). El cliente recibe la guía y el saldo a pagar (total − 20 − 8). Cuando llega a la agencia y yapea el saldo, el bot le manda la **clave de recojo** (por defecto, los 4 últimos dígitos de su celular).
+6. Si dos personas pagan el mismo monto y el nombre no coincide, el bot pregunta el **titular del Yape**. Si no cuadra, te avisa a ti.
+
+**Saldos Shalom:** promo 1 (S/ 100) → S/ 72 · promo 2 (S/ 120) → S/ 92 · promo 3 (S/ 150) → S/ 122.
+
+## Panel web
+
+`https://TU-SERVIDOR/panel?clave=PANEL_CLAVE`, pensado para usarlo desde el celular. Tiene pestañas: Por cobrar · Elegir envío · Subir a Aliclik (con Excel) · Enviar Shalom (subir guía) · Esperando saldo · En camino · Yapes sin asignar · Todos.
 
 ## Lo que necesitas
 
@@ -73,19 +80,22 @@ npm start
 
 | Escribe | Qué hace |
 |---|---|
-| `pendientes` | Pedidos esperando Yape |
-| `pagos` | Yapes que el bot no supo a qué pedido van |
-| `asignar 1 1005` | Asigna el Yape nº 1 de esa lista al pedido #1005 |
-| `pagado 1005` | Confirmas a mano un pago |
-| `shalom 1005 CODIGO CLAVE` | Manda el tracking de Shalom al cliente |
-| `aliclik 1005 CODIGO URL` | Manda el tracking de Aliclik a mano |
-| `pedido 1005` | Ver estado del pedido |
+| 📷 foto de la guía con texto `1002` | Envía la guía Shalom al cliente y le cobra el saldo |
+| `pendientes` | Quién debe un Yape (adelanto o saldo) |
+| `pagos` / `asignar 1 1005` | Yapes sin dueño / asignarlos |
+| `pagado 1005` | Confirmas a mano el pago que espera el pedido |
+| `aliclik 1005` / `shalom 1005` | Eliges el tipo de envío |
+| `subir` / `subido 1005 1006` | Lista para Aliclik / marcar como subidos |
+| `clave 1005 4521` | Cambiar la clave de recojo |
+| `entregado 1005` | Pedido entregado |
+| `pedido 1005` | Ver un pedido |
 
 ## Archivos
 
 - `src/bot.js` — toda la lógica (mensajes, pagos, tracking, comandos)
 - `src/yape.js` — lee la notificación de Yape
 - `src/whatsapp.js` — envía mensajes por WhatsApp
-- `src/shopify.js` — pedidos y "marcar pagado" en Shopify
+- `src/shopify.js` — pedidos, etiquetas y "marcar pagado" en Shopify
+- `src/panel.js` — el panel web
 - `src/index.js` — el servidor (webhooks)
 - `test/simulacion.js` — prueba todo el flujo sin WhatsApp real

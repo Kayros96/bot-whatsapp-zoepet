@@ -19,25 +19,39 @@ function pedidoDesdeShopify(o) {
     total: Number(o.total_price || 0),
     telefono: normalizarTelefono(o.phone || dir.phone || o.customer?.phone || o.billing_address?.phone),
     nombre,
+    direccion: [dir.address1, dir.address2].filter(Boolean).join(' '),
+    distrito: dir.city || '',
+    provincia: dir.province || '',
+    referencia: o.note || '',
     productos: (o.line_items || []).map((l) => `${l.quantity} x ${l.title}${l.variant_title ? ' (' + l.variant_title + ')' : ''}`),
     metodoPago: (o.payment_gateway_names || []).join(', '),
     estadoShopify: o.financial_status,
   };
 }
 
-async function marcarPagado(shopifyId) {
-  if (!config.shopify.marcarPagado || !shopifyId || !config.shopify.token || config.dryRun) return;
+async function graphql(query, variables) {
+  if (!config.shopify.token || config.dryRun) return null;
   const r = await fetch(`https://${config.shopify.tienda}/admin/api/2025-10/graphql.json`, {
     method: 'POST',
     headers: { 'X-Shopify-Access-Token': config.shopify.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      query: 'mutation($input: OrderMarkAsPaidInput!){ orderMarkAsPaid(input:$input){ userErrors{ message } } }',
-      variables: { input: { id: shopifyId } },
-    }),
+    body: JSON.stringify({ query, variables }),
   });
   const j = await r.json().catch(() => ({}));
-  const err = j.errors || j.data?.orderMarkAsPaid?.userErrors?.length && j.data.orderMarkAsPaid.userErrors;
-  if (err) console.error('Shopify no marcó pagado:', JSON.stringify(err));
+  if (j.errors) console.error('Shopify:', JSON.stringify(j.errors));
+  return j.data;
 }
 
-module.exports = { firmaValida, pedidoDesdeShopify, marcarPagado };
+async function marcarPagado(shopifyId) {
+  if (!config.shopify.marcarPagado || !shopifyId) return;
+  const d = await graphql('mutation($input: OrderMarkAsPaidInput!){ orderMarkAsPaid(input:$input){ userErrors{ message } } }', { input: { id: shopifyId } });
+  const err = d?.orderMarkAsPaid?.userErrors;
+  if (err?.length) console.error('Shopify no marcó pagado:', JSON.stringify(err));
+}
+
+// Pone una etiqueta en el pedido de Shopify (ej. "adelanto-pagado", "shalom", "aliclik")
+async function etiquetar(shopifyId, tags) {
+  if (!shopifyId) return;
+  await graphql('mutation($id: ID!, $tags: [String!]!){ tagsAdd(id:$id, tags:$tags){ userErrors{ message } } }', { id: shopifyId, tags: [].concat(tags) });
+}
+
+module.exports = { firmaValida, pedidoDesdeShopify, marcarPagado, etiquetar };

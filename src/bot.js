@@ -1,4 +1,15 @@
-// Lógica principal: pedidos, pagos Yape, tracking y conversación
+// Lógica principal del bot de ZÖE-PET
+//
+// Flujo de un pedido:
+//   1. pendiente_adelanto  → el cliente yapea S/ 20 de adelanto (se descuenta del total)
+//   2a. CONTRAENTREGA (Aliclik, zonas con cobertura):
+//        por_subir_aliclik → en_aliclik → entregado   (el cliente paga el resto al courier)
+//   2b. SHALOM (zonas sin cobertura):
+//        por_enviar_shalom → esperando_saldo (guía enviada) → saldo_pagado (clave enviada) → entregado
+//        saldo = total − adelanto − descuento Shalom (S/ 8, porque el cliente paga el flete)
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const config = require('./config');
 const db = require('./db');
 const wa = require('./whatsapp');
@@ -6,199 +17,373 @@ const shopify = require('./shopify');
 const { soles, parecidoNombres } = require('./util');
 
 const ahora = () => new Date().toISOString();
+const ADELANTO = () => config.adelanto;
+
+const ESTADOS = {
+  pendiente_adelanto: 'Esperando adelanto',
+  por_definir_envio: 'Adelanto pagado · elegir envío',
+  por_subir_aliclik: 'Por subir a Aliclik',
+  en_aliclik: 'En camino (Aliclik)',
+  por_enviar_shalom: 'Por enviar por Shalom',
+  esperando_saldo: 'Guía enviada · esperando saldo',
+  saldo_pagado: 'Saldo pagado · listo para recoger',
+  entregado: 'Entregado',
+  cancelado: 'Cancelado',
+};
+
+const saldoShalom = (p) => Math.max(0, p.total - ADELANTO() - config.descuentoShalom);
+const saldoContraentrega = (p) => Math.max(0, p.total - ADELANTO());
+
+// Cuánto esperamos que nos yapee el cliente ahora mismo (o null si no esperamos pago)
+function montoEsperado(p) {
+  if (p.estado === 'pendiente_adelanto') return ADELANTO();
+  if (p.estado === 'esperando_saldo') return saldoShalom(p);
+  return null;
+}
+function esperandoPago() {
+  const limite = Date.now() - config.yape.horasPendiente * 3600e3;
+  return db.todos().filter((p) => montoEsperado(p) !== null && Date.parse(p.esperaDesde || p.creado) > limite);
+}
+
+// ¿La dirección tiene contraentrega? null = no sabemos (decides tú)
+function tipoEnvioPorDireccion(p) {
+  if (!config.cobertura.length) return null;
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const zonas = [p.distrito, p.provincia].map(norm).filter(Boolean);
+  return config.cobertura.map(norm).some((c) => zonas.includes(c)) ? 'aliclik' : 'shalom';
+}
+
+function explicarEnvio(p) {
+  if (p.tipoEnvio === 'aliclik') {
+    return `🚚 *Envío gratis a tu domicilio (contraentrega).* Separas tu pedido con un adelanto de *${soles(ADELANTO())}* y el resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue.`;
+  }
+  if (p.tipoEnvio === 'shalom') {
+    return `🚚 *Tu zona va por Shalom.* Separas tu pedido con un adelanto de *${soles(ADELANTO())}*. Te descontamos *${soles(config.descuentoShalom)}* para el flete, así que después solo yapeas *${soles(saldoShalom(p))}* cuando te mandemos la guía.`;
+  }
+  return `🚚 *Envío gratis.* Separas tu pedido con un adelanto de *${soles(ADELANTO())}* (se descuenta del total).\n• Si tenemos cobertura en tu zona: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier.\n• Si no: va por Shalom con *${soles(config.descuentoShalom)}* de descuento para el flete, y yapeas *${soles(saldoShalom(p))}* al recibir la guía.`;
+}
 
 function instruccionesPago(p) {
   return [
     `¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! 👋 Gracias por tu pedido *#${p.numero}* en ${config.tienda}.`,
     p.productos?.length ? '\n' + p.productos.map((x) => '• ' + x).join('\n') : '',
-    `\nTotal a pagar: *${soles(p.total)}*`,
-    `\nYapea al *${config.yape.numero}*${config.yape.titular ? ` (${config.yape.titular})` : ''} el monto exacto.`,
+    `\nTotal: *${soles(p.total)}*`,
+    '\n' + explicarEnvio(p),
+    `\n👉 Yapea el adelanto de *${soles(ADELANTO())}* al *${config.yape.numero}*.`,
     config.yape.otrosDatos ? '\n' + config.yape.otrosDatos + '\n' : '',
-    'Apenas nos llegue el Yape te confirmo aquí automáticamente ✅',
+    'Apenas nos llegue te confirmo aquí automáticamente ✅',
   ].join('\n');
+}
+
+async function enviarQR(tel, monto) {
+  if (config.qrImagen && config.publicUrl) {
+    await wa.enviarImagen(tel, `${config.publicUrl}/qr.png`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}`);
+  }
 }
 
 // ---------- Pedidos ----------
 async function nuevoPedido(datos) {
   if (db.pedido(datos.numero)) return db.pedido(datos.numero);
-  const pagado = datos.estadoShopify === 'paid';
-  const p = db.guardarPedido({ ...datos, estado: pagado ? 'pagado' : 'pendiente_pago', creado: ahora(), historial: [] });
-  if (!pagado) await buscarPagoSuelto(p);  // si ya llegó un Yape con ese monto
+  const p = { ...datos, estado: 'pendiente_adelanto', creado: ahora(), esperaDesde: ahora(), pagos: [] };
+  p.tipoEnvio = tipoEnvioPorDireccion(p);
+  db.guardarPedido(p);
+  if (p.tipoEnvio) shopify.etiquetar(p.shopifyId, p.tipoEnvio).catch(() => {});
+  await buscarPagoSuelto(p);
   return p;
 }
 
-async function confirmarPago(p, pago, como) {
-  p.estado = 'pagado';
-  p.pago = { ...pago, confirmado: ahora(), como };
-  db.guardarPedido(p);
-  await shopify.marcarPagado(p.shopifyId);
-  if (p.telefono) {
-    await wa.avisar(p.telefono, `✅ ¡Recibimos tu Yape de ${soles(p.pago.monto)}! Tu pedido *#${p.numero}* está confirmado. Te enviaremos el código de seguimiento cuando salga el envío 📦`);
+async function elegirEnvio(p, tipo) {
+  p.tipoEnvio = tipo;
+  shopify.etiquetar(p.shopifyId, tipo).catch(() => {});
+  if (p.estado === 'por_definir_envio') {
+    p.estado = tipo === 'aliclik' ? 'por_subir_aliclik' : 'por_enviar_shalom';
+    db.guardarPedido(p);
+    if (p.telefono) await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
+    if (tipo === 'shalom') p.pideAgencia = true;
   }
-  await wa.avisarDueno(`Pago confirmado: pedido #${p.numero} – ${soles(p.pago.monto)} de ${pago.nombre || '¿?'} (${como}).`);
+  db.guardarPedido(p);
 }
 
-// Si un Yape llegó antes que el pedido (o el cliente dice que ya pagó), lo emparejamos aquí.
-// Con un solo Yape suelto de ese monto, reciente, se confirma. Si hay varios, NO adivinamos:
-// se usa el nombre del titular del Yape que nos da el cliente (o el código de seguridad,
-// si tu notificación lo trae).
-async function buscarPagoSuelto(p, { codigo, nombre } = {}) {
+function mensajeTrasAdelanto(p) {
+  const base = `✅ ¡Recibimos tu adelanto de ${soles(ADELANTO())}! Tu pedido *#${p.numero}* está separado.`;
+  if (p.tipoEnvio === 'aliclik') {
+    return `${base}\n\n🚚 Te lo llevamos a tu dirección:\n${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\nAl recibirlo pagas *${soles(saldoContraentrega(p))}* al courier. Te avisaremos cuando salga 📦`;
+  }
+  if (p.tipoEnvio === 'shalom') {
+    return `${base}\n\n🚚 Lo enviamos por *Shalom*. ¿A qué *agencia Shalom* te lo mandamos? (distrito y agencia, por ejemplo: "Shalom Av. Arequipa, Lince")\n\nCuando salga te mando la guía para que le hagas seguimiento. Cuando esté en la agencia, yapeas el saldo de *${soles(saldoShalom(p))}* y te doy la clave para recogerlo.`;
+  }
+  return `${base} En breve te confirmamos cómo te lo enviamos 🚚`;
+}
+
+// Un pago REAL (leído de la notificación de Yape) se asigna a un pedido
+async function confirmarPago(p, pago, como) {
+  const etapa = p.estado;
+  p.pagos = [...(p.pagos || []), { ...pago, etapa, confirmado: ahora(), como }];
+  p.pideNombre = false;
+  if (etapa === 'pendiente_adelanto') {
+    p.estado = p.tipoEnvio === 'aliclik' ? 'por_subir_aliclik' : p.tipoEnvio === 'shalom' ? 'por_enviar_shalom' : 'por_definir_envio';
+    if (p.tipoEnvio === 'shalom') p.pideAgencia = true;
+    db.guardarPedido(p);
+    shopify.etiquetar(p.shopifyId, 'adelanto-pagado').catch(() => {});
+    if (p.telefono) await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
+    await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
+      (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "aliclik ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
+  } else if (etapa === 'esperando_saldo') {
+    p.estado = 'saldo_pagado';
+    db.guardarPedido(p);
+    shopify.marcarPagado(p.shopifyId).catch(() => {});
+    if (p.telefono) {
+      await wa.avisar(p.telefono, p.guia?.clave
+        ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*\nCódigo de la orden: *${p.guia.codigo || 'ver guía'}*\n\nRecuerda pagar el flete en la agencia. ¡Gracias por tu compra! 🐾`
+        : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
+    }
+    await wa.avisarDueno(`Saldo Shalom recibido: pedido #${p.numero} – ${soles(pago.monto)}.${p.guia?.clave ? ' Clave enviada al cliente.' : ' ⚠️ No tengo la clave: envíala con "clave ' + p.numero + ' XXXX".'}`);
+  } else {
+    db.guardarPedido(p);
+    await wa.avisarDueno(`Pago de ${soles(pago.monto)} asignado al pedido #${p.numero} (estado: ${ESTADOS[p.estado]}).`);
+  }
+}
+
+// Busca un Yape que llegó y quedó sin asignar.
+// Un solo pago suelto del monto esperado y reciente → se asigna. Si hay varios (típico: muchos adelantos de S/ 20),
+// NO adivinamos: usamos el nombre del titular del Yape que nos da el cliente.
+async function buscarPagoSuelto(p, { nombre } = {}) {
+  const monto = montoEsperado(p);
+  if (monto === null) return false;
   const d = db.get();
-  const mismos = d.pagosSinPedido.map((x, i) => ({ x, i })).filter(({ x }) => Math.abs(x.monto - p.total) < 0.01);
+  const mismos = d.pagosSinPedido.map((x, i) => ({ x, i })).filter(({ x }) => Math.abs(x.monto - monto) < 0.01);
   let i = -1;
-  if (codigo && mismos.some(({ x }) => x.codigo)) {
-    i = (mismos.find(({ x }) => x.codigo === codigo) || { i: -1 }).i;
-  } else if (nombre) {
+  if (nombre) {
     const ok = mismos.filter(({ x }) => parecidoNombres(nombre, x.nombre) >= 0.5);
     if (ok.length === 1) i = ok[0].i;
-  } else if (mismos.length === 1 && Date.now() - Date.parse(mismos[0].x.recibido) < 6 * 3600e3) {
-    i = mismos[0].i;
+  } else {
+    const porNombre = mismos.filter(({ x }) => parecidoNombres(p.nombre, x.nombre) >= 0.5);
+    if (porNombre.length === 1) i = porNombre[0].i;
+    else if (mismos.length === 1 && Date.now() - Date.parse(mismos[0].x.recibido) < 2 * 3600e3) i = mismos[0].i;
   }
-  if (i === -1) {
-    if (!mismos.length) return false;
-    return mismos.some(({ x }) => x.codigo) ? 'pedir_codigo' : 'pedir_nombre';
-  }
+  if (i === -1) return mismos.length ? 'pedir_nombre' : false;
   const [pago] = d.pagosSinPedido.splice(i, 1);
   db.guardar();
   await confirmarPago(p, pago, 'automático');
   return true;
 }
 
-const PIDE_NOMBRE = (total) => `Nos llegaron varios pagos de ${soles(total)} 🙌 Para ubicar el tuyo, escríbeme el *nombre del titular del Yape* con el que pagaste (nombre y apellido, como sale en tu Yape).`;
-const PIDE_CODIGO = () => `Para ubicar tu pago, escríbeme los *3 dígitos del código de seguridad* que aparece en tu comprobante de Yape 🔢`;
+const PIDE_NOMBRE = (monto) => `Nos llegaron varios pagos de ${soles(monto)} 🙌 Para ubicar el tuyo, escríbeme el *nombre del titular del Yape* con el que pagaste (nombre y apellido, como sale en tu Yape).`;
 
 // ---------- Yape ----------
-// Recibe un pago leído de la notificación real de Yape (no de una captura del cliente)
 async function pagoYapeRecibido(pago) {
   pago = { ...pago, recibido: ahora() };
-  const candidatos = db.pedidosPendientes().filter((p) => Math.abs(p.total - pago.monto) < 0.01);
+  const candidatos = esperandoPago().filter((p) => Math.abs(montoEsperado(p) - pago.monto) < 0.01);
 
   let elegido = null;
-  const porCodigo = pago.codigo && candidatos.filter((p) => p.codigoCliente === pago.codigo);
-  if (porCodigo && porCodigo.length === 1) elegido = porCodigo[0];
-  else if (candidatos.length === 1) elegido = candidatos[0];
+  if (candidatos.length === 1) elegido = candidatos[0];
   else if (candidatos.length > 1) {
     const puntajes = candidatos
       .map((p) => ({ p, s: Math.max(parecidoNombres(pago.nombre, p.nombre), parecidoNombres(pago.nombre, p.nombreYape)) }))
       .sort((a, b) => b.s - a.s);
     if (puntajes[0].s >= 0.5 && puntajes[0].s > (puntajes[1]?.s || 0)) elegido = puntajes[0].p;
   }
-
   if (elegido) {
     await confirmarPago(elegido, pago, 'automático');
     return { resultado: 'confirmado', pedido: elegido.numero };
   }
+
   const d = db.get();
   d.pagosSinPedido.push(pago);
   db.guardar();
-  // A los clientes que dijeron "ya pagué" con este monto, les pedimos el nombre (o código) para saber cuál es cuál
   for (const p of candidatos.filter((c) => c.clienteDiceQuePago && c.telefono)) {
-    p.esperando = pago.codigo ? 'codigo' : 'nombre';
+    p.pideNombre = true;
     db.guardarPedido(p);
-    await wa.enviarTexto(p.telefono, pago.codigo ? PIDE_CODIGO() : PIDE_NOMBRE(p.total));
+    await wa.enviarTexto(p.telefono, PIDE_NOMBRE(pago.monto));
   }
-  const msg = candidatos.length
-    ? `Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre}, pero hay ${candidatos.length} pedidos con ese monto (${candidatos.map((p) => '#' + p.numero).join(', ')}). Respóndeme "asignar ${d.pagosSinPedido.length} NUMERO_PEDIDO".`
-    : `Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre} que no coincide con ningún pedido pendiente. Si es de un pedido, respóndeme "asignar ${d.pagosSinPedido.length} NUMERO_PEDIDO".`;
-  await wa.avisarDueno(msg);
+  const n = d.pagosSinPedido.length;
+  await wa.avisarDueno(candidatos.length
+    ? `Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre}. Hay ${candidatos.length} pedidos esperando ese monto (${candidatos.map((p) => '#' + p.numero).join(', ')}); le pregunté el titular a quienes dijeron que pagaron. Si sabes cuál es: "asignar ${n} NUMERO".`
+    : `Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre} que no coincide con ningún pedido. Si es de un pedido: "asignar ${n} NUMERO".`);
   return { resultado: candidatos.length ? 'ambiguo' : 'sin_pedido' };
 }
 
-// ---------- Tracking ----------
-async function enviarTracking(p, { empresa, codigo, url, clave }) {
-  p.estado = 'enviado';
-  p.envio = { empresa, codigo, url, clave, enviado: ahora() };
+// ---------- Guía de Shalom ----------
+function guardarFoto(buffer, ext = 'jpg') {
+  fs.mkdirSync(config.guiasDir, { recursive: true });
+  const nombre = crypto.randomBytes(12).toString('hex') + '.' + ext;
+  fs.writeFileSync(path.join(config.guiasDir, nombre), buffer);
+  return nombre;
+}
+
+// Clave de recojo Shalom: por defecto, los 4 últimos dígitos del WhatsApp del cliente
+const claveDefecto = (p) => (p.telefono ? String(p.telefono).slice(-4) : null);
+
+async function enviarGuia(p, { foto, codigo, clave }) {
+  p.tipoEnvio = 'shalom';
+  p.guia = { foto: foto || p.guia?.foto, codigo: codigo || p.guia?.codigo, clave: clave || p.guia?.clave || claveDefecto(p), enviada: ahora() };
+  const saldo = saldoShalom(p);
+  const yaPagoSaldo = p.estado === 'saldo_pagado';
+  if (!yaPagoSaldo) { p.estado = saldo > 0 ? 'esperando_saldo' : 'saldo_pagado'; p.esperaDesde = ahora(); }
   db.guardarPedido(p);
-  if (!p.telefono) return wa.avisarDueno(`El pedido #${p.numero} no tiene teléfono; no pude enviar el tracking.`);
-  const lineas = [
-    `📦 ¡Tu pedido *#${p.numero}* ya fue enviado!`,
-    empresa ? `Empresa: *${empresa}*` : '',
-    codigo ? `Código de seguimiento: *${codigo}*` : '',
-    clave ? `Clave para recoger: *${clave}*` : '',
-    url ? `Rastréalo aquí: ${url}` : '',
-    '\nCualquier duda, escríbenos por aquí 😊',
-  ].filter(Boolean);
+  if (!p.telefono) return wa.avisarDueno(`El pedido #${p.numero} no tiene teléfono; no pude enviar la guía.`);
+
+  if (p.guia.foto && config.publicUrl) {
+    await wa.enviarImagen(p.telefono, `${config.publicUrl}/guias/${p.guia.foto}`, `📄 Guía Shalom de tu pedido #${p.numero}`);
+  }
+  const lineas = [`📦 ¡Tu pedido *#${p.numero}* ya fue enviado por *Shalom*!`];
+  if (p.guia.codigo) lineas.push(`Código de la orden: *${p.guia.codigo}*`);
+  if (p.estado === 'esperando_saldo') {
+    lineas.push(`\n💰 Para recibir tu *clave de recojo*, yapea el saldo de *${soles(saldo)}* al *${config.yape.numero}*.`,
+      `(Total ${soles(p.total)} − adelanto ${soles(ADELANTO())} − descuento flete ${soles(config.descuentoShalom)})`,
+      '\nCon el código puedes seguir tu envío. Cuando ya esté en la agencia, yapeas el saldo, me mandas tu comprobante y te doy la clave al instante 🔑',
+      'El flete de Shalom figura en la guía y se paga en la agencia.');
+  } else if (p.guia.clave) {
+    lineas.push(`🔑 Clave para recoger: *${p.guia.clave}*`);
+  }
   await wa.avisar(p.telefono, lineas.join('\n'));
+  if (p.estado === 'esperando_saldo') await enviarQR(p.telefono, saldo);
+}
+
+// ---------- Aliclik ----------
+async function marcarEnAliclik(p, { codigo, url } = {}) {
+  p.tipoEnvio = 'aliclik';
+  p.estado = 'en_aliclik';
+  p.aliclik = { codigo: codigo || p.aliclik?.codigo, url: url || p.aliclik?.url, subido: p.aliclik?.subido || ahora() };
+  db.guardarPedido(p);
+  if (!p.telefono) return;
+  await wa.avisar(p.telefono, [
+    `📦 ¡Tu pedido *#${p.numero}* ya está con el courier!`,
+    p.aliclik.codigo ? `Código de seguimiento: *${p.aliclik.codigo}*` : '',
+    p.aliclik.url ? `Rastréalo aquí: ${p.aliclik.url}` : '',
+    `\nCuando te llegue, pagas *${soles(saldoContraentrega(p))}* al courier 💵`,
+  ].filter(Boolean).join('\n'));
+}
+
+function filaAliclik(p) {
+  return {
+    pedido: p.numero, nombre: p.nombre, telefono: p.telefono, direccion: p.direccion, distrito: p.distrito,
+    provincia: p.provincia, referencia: p.referencia, productos: (p.productos || []).join(' | '),
+    cobrar: saldoContraentrega(p).toFixed(2),
+  };
+}
+
+async function marcarEntregado(p) {
+  const antes = p.estado;
+  p.estado = 'entregado';
+  p.entregado = ahora();
+  db.guardarPedido(p);
+  if (antes === 'en_aliclik' || antes === 'por_subir_aliclik') shopify.marcarPagado(p.shopifyId).catch(() => {});
 }
 
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false }) {
+async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = null }) {
   db.registrarMensajeEntrante(tel);
-  if (tel === config.ownerPhone) return comandoDueno(texto);
+  if (tel === config.ownerPhone) return comandoDueno(texto, { mediaId, esImagen });
 
-  // ¿Menciona un número de pedido? Lo vinculamos a este WhatsApp
   const m = texto.match(/#?\s*(\d{4,7})\b/);
   let p = m && db.pedido(m[1]);
   if (p && p.telefono !== tel) { p.telefono = tel; db.guardarPedido(p); }
   if (!p) p = db.pedidosPorTelefono(tel)[0];
 
   if (!p) {
-    return wa.enviarTexto(tel, `¡Hola! 👋 Bienvenido a ${config.tienda}. Si ya hiciste tu pedido en la web, envíame tu número de pedido (por ejemplo: #1001) y te ayudo con el pago y el envío.`);
+    return wa.enviarTexto(tel, `¡Hola! 👋 Bienvenido a ${config.tienda} 🐾 Si ya hiciste tu pedido en la web, envíame tu número de pedido (por ejemplo: #1001) y te ayudo con el pago y el envío.`);
   }
 
-  if (p.estado === 'pendiente_pago') {
-    const codigo = (texto.match(/(?:^|\D)(\d{3})(?:\D|$)/) || [])[1];
-    // Si le pedimos el nombre del titular, lo que escriba (con letras) es ese nombre
-    const nombre = p.esperando === 'nombre' && /[a-záéíóúñ]{2,}.*\s+[a-záéíóúñ]{2,}/i.test(texto) && !RE_PAGUE.test(texto)
-      ? texto.replace(/^(es|soy|a nombre de|el titular es|titular:?)\s+/i, '').trim() : null;
-    if (esImagen || RE_PAGUE.test(texto) || codigo || nombre) {
-      const r = await buscarPagoSuelto(p, { codigo, nombre });
+  // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)
+  if (esImagen && mediaId) {
+    try {
+      const foto = guardarFoto(await wa.descargarMedia(mediaId));
+      p.comprobantes = [...(p.comprobantes || []), { foto, etapa: p.estado, recibido: ahora() }];
+      db.guardarPedido(p);
+    } catch (e) { console.error('No pude guardar el comprobante', e.message); }
+  }
+
+  const monto = montoEsperado(p);
+  if (monto !== null) {
+    const nombre = p.pideNombre && /[a-záéíóúñ]{2,}.*\s+[a-záéíóúñ]{2,}/i.test(texto) && !RE_PAGUE.test(texto)
+      ? texto.replace(/^(perd[oó]n,?\s*)?(es|soy|a nombre de|el titular es|titular:?)\s+/i, '').trim() : null;
+    if (esImagen || RE_PAGUE.test(texto) || nombre) {
+      const r = await buscarPagoSuelto(p, { nombre });
       if (r === true) return;
-      p.clienteDiceQuePago = p.clienteDiceQuePago || ahora();
-      if (codigo) p.codigoCliente = codigo;
+      p.clienteDiceQuePago = ahora();
       if (nombre) p.nombreYape = nombre;
-      if (r === 'pedir_codigo' || r === 'pedir_nombre') {
-        const yaDio = (r === 'pedir_codigo' && codigo) || (r === 'pedir_nombre' && nombre);
-        p.esperando = r === 'pedir_codigo' ? 'codigo' : 'nombre';
+      if (r === 'pedir_nombre') {
+        p.pideNombre = true;
         db.guardarPedido(p);
-        if (yaDio) {
-          await wa.avisarDueno(`El cliente del pedido #${p.numero} (${soles(p.total)}) dice que pagó${nombre ? ' con el Yape de "' + nombre + '"' : ''}, pero no lo pude emparejar. Revisa con "pagos" y usa "asignar".`);
-          return wa.enviarTexto(tel, `No encuentro un pago de ${soles(p.total)} con esos datos 🤔 Ya le avisé a un asesor para que lo revise a mano; te escribimos en breve.`);
+        if (nombre) {
+          await wa.avisarDueno(`El cliente del pedido #${p.numero} dice que pagó ${soles(monto)} con el Yape de "${nombre}", pero no lo encuentro. Revisa con "pagos" y usa "asignar".`);
+          return wa.enviarTexto(tel, `No encuentro un pago de ${soles(monto)} con ese nombre 🤔 Ya le avisé a un asesor para que lo revise; te escribimos en breve.`);
         }
-        return wa.enviarTexto(tel, r === 'pedir_codigo' ? PIDE_CODIGO() : PIDE_NOMBRE(p.total));
+        return wa.enviarTexto(tel, PIDE_NOMBRE(monto));
       }
       db.guardarPedido(p);
-      return wa.enviarTexto(tel, `Gracias 🙌 Estoy verificando tu pago de ${soles(p.total)} directamente en nuestra cuenta. Apenas aparezca te confirmo por aquí (normalmente toma menos de un minuto).`);
+      return wa.enviarTexto(tel, `Gracias 🙌 Estoy verificando tu pago de ${soles(monto)} directamente en nuestra cuenta. Apenas aparezca te confirmo por aquí (normalmente toma menos de un minuto).`);
     }
-    if (!p.instruccionesEnviadas || m) {
+    if (p.estado === 'pendiente_adelanto' && (!p.instruccionesEnviadas || m)) {
       p.instruccionesEnviadas = ahora();
       db.guardarPedido(p);
       await wa.enviarTexto(tel, instruccionesPago(p));
-      if (config.qrImagen && config.publicUrl) {
-        await wa.enviarImagen(tel, `${config.publicUrl}/qr.png`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(p.total)}`);
-      }
-      return;
+      return enviarQR(tel, ADELANTO());
     }
-    return wa.enviarTexto(tel, `Tu pedido *#${p.numero}* está esperando el Yape de *${soles(p.total)}* al ${config.yape.numero}. Si ya pagaste, escríbeme "ya pagué".`);
+    return wa.enviarTexto(tel, `Tu pedido *#${p.numero}* está esperando un Yape de *${soles(monto)}* al ${config.yape.numero}. Si ya pagaste, escríbeme "ya pagué".`);
   }
-  if (p.estado === 'pagado') {
-    return wa.enviarTexto(tel, `Tu pago del pedido *#${p.numero}* ya está confirmado ✅ Estamos preparando tu envío; te mandaré el código de seguimiento por aquí.`);
+
+  if (p.pideAgencia && texto.trim().length > 3) {
+    p.agenciaShalom = texto.trim();
+    p.pideAgencia = false;
+    db.guardarPedido(p);
+    await wa.avisarDueno(`Pedido #${p.numero} (Shalom): agencia elegida → ${p.agenciaShalom}`);
+    return wa.enviarTexto(tel, `¡Perfecto! Lo enviamos a: *${p.agenciaShalom}* 👍 Te mando la guía apenas salga.`);
   }
-  if (p.estado === 'enviado') return enviarTracking(p, p.envio);
+
+  const respuestas = {
+    por_definir_envio: `Tu adelanto del pedido *#${p.numero}* ya está confirmado ✅ En breve te decimos cómo te lo enviamos.`,
+    por_subir_aliclik: `Tu pedido *#${p.numero}* está confirmado ✅ Lo estamos preparando para enviarlo a tu domicilio. Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.`,
+    en_aliclik: `Tu pedido *#${p.numero}* ya está con el courier 🚚${p.aliclik?.codigo ? ' Código: *' + p.aliclik.codigo + '*.' : ''} Al recibirlo pagas *${soles(saldoContraentrega(p))}*.`,
+    por_enviar_shalom: `Tu pedido *#${p.numero}* está confirmado ✅ Lo estamos preparando para enviarlo por Shalom${p.agenciaShalom ? ' a ' + p.agenciaShalom : ''}. Te mando la guía apenas salga 📦`,
+    saldo_pagado: p.guia?.clave ? `Tu clave para recoger en Shalom es *${p.guia.clave}* 🔑${p.guia.codigo ? ' (orden ' + p.guia.codigo + ')' : ''}` : 'Tu pago está completo ✅ En breve te enviamos la clave de recojo.',
+    entregado: `¡Gracias por tu compra en ${config.tienda}! 🐾 Si necesitas algo más, escríbenos por aquí.`,
+  };
+  return wa.enviarTexto(tel, respuestas[p.estado] || `Tu pedido *#${p.numero}* está en estado: ${ESTADOS[p.estado] || p.estado}.`);
 }
 
 // ---------- Comandos del dueño (desde OWNER_PHONE) ----------
 const AYUDA = `Comandos:
-• pendientes — pedidos esperando Yape
-• pagos — Yapes que no encontré a qué pedido van
-• asignar N 1001 — asigna el Yape N de la lista al pedido #1001
-• pagado 1001 — confirma a mano el pago del pedido
-• shalom 1001 CODIGO [CLAVE] — envía el tracking de Shalom
-• aliclik 1001 CODIGO [URL] — envía el tracking de Aliclik
-• pedido 1001 — ver el estado de un pedido`;
+• pendientes — pedidos esperando un Yape
+• pagos — Yapes que no supe a qué pedido van
+• asignar N 1001 — asigna el Yape N de la lista al pedido
+• pagado 1001 — confirmas a mano el pago que espera el pedido
+• aliclik 1001 — el pedido va por contraentrega
+• shalom 1001 — el pedido va por Shalom
+• subir — lista de pedidos para subir a Aliclik
+• subido 1001 1002 … — ya los subiste a Aliclik (avisa al cliente)
+• 📷 FOTO de la guía con texto "1001" — envía la guía al cliente y le cobra el saldo (clave = 4 últimos dígitos de su celular). Otra clave: "1001 CLAVE" o "1001 CODIGO CLAVE"
+• guia 1001 CODIGO CLAVE — lo mismo, sin foto
+• clave 1001 XXXX — mandar/corregir la clave de recojo
+• entregado 1001 — pedido entregado
+• pedido 1001 — ver un pedido
+Panel web: ${config.publicUrl || 'TU-SERVIDOR'}/panel`;
 
-async function comandoDueno(texto) {
-  const [cmd, ...args] = texto.trim().split(/\s+/);
+async function comandoDueno(texto, { mediaId, esImagen } = {}) {
+  const responder = (t) => wa.enviarTexto(config.ownerPhone, t);
+  const tokens = texto.trim().split(/\s+/).filter(Boolean);
+
+  // Foto de guía: la descripción empieza con el número de pedido
+  if (esImagen && mediaId) {
+    const [num, a, b] = tokens.map((t) => t.replace('#', ''));
+    const p = num && db.pedido(num);
+    if (!p) return responder('Para enviar una guía, manda la FOTO con el número de pedido en el texto. Ej: "1001".');
+    const foto = guardarFoto(await wa.descargarMedia(mediaId));
+    await enviarGuia(p, b ? { foto, codigo: a, clave: b } : a ? { foto, clave: a } : { foto });
+    return responder(`Guía enviada al cliente del pedido #${p.numero} ✅${p.estado === 'esperando_saldo' ? ` Le pedí el saldo de ${soles(saldoShalom(p))}.` : ''}`);
+  }
+
+  const [cmd, ...args] = tokens;
   const c = (cmd || '').toLowerCase();
   const num = (args[0] || '').replace('#', '');
-  const responder = (t) => wa.enviarTexto(config.ownerPhone, t);
   const buscar = (n) => db.pedido(n) || (responder(`No encuentro el pedido #${n}.`), null);
 
   if (c === 'pendientes') {
-    const l = db.pedidosPendientes();
-    return responder(l.length ? l.map((p) => `#${p.numero} ${soles(p.total)} ${p.nombre}${p.clienteDiceQuePago ? ' (dice que pagó)' : ''}`).join('\n') : 'No hay pedidos pendientes de pago 🎉');
+    const l = esperandoPago();
+    return responder(l.length ? l.map((p) => `#${p.numero} espera ${soles(montoEsperado(p))} (${p.estado === 'pendiente_adelanto' ? 'adelanto' : 'saldo'}) – ${p.nombre}${p.clienteDiceQuePago ? ' · dice que pagó' : ''}`).join('\n') : 'Nadie está debiendo un Yape ahora 🎉');
   }
   if (c === 'pagos') {
     const l = db.get().pagosSinPedido;
@@ -216,21 +401,67 @@ async function comandoDueno(texto) {
   }
   if (c === 'pagado') {
     const p = buscar(num);
-    return p && confirmarPago(p, { monto: p.total, nombre: 'confirmado a mano' }, 'manual');
+    if (!p) return;
+    if (montoEsperado(p) === null) return responder(`El pedido #${num} no está esperando pagos (${ESTADOS[p.estado]}).`);
+    return confirmarPago(p, { monto: montoEsperado(p), nombre: 'confirmado a mano' }, 'manual');
   }
-  if (c === 'shalom' || c === 'aliclik' || c === 'envio' || c === 'tracking') {
+  if (c === 'aliclik' || c === 'shalom') {
     const p = buscar(num);
-    if (!p || !args[1]) return p && responder(`Falta el código. Ej: ${c} ${num} ABC123`);
-    const extra = args[2] || '';
-    const esUrl = /^https?:\/\//.test(extra);
-    await enviarTracking(p, { empresa: c === 'aliclik' ? 'Aliclik' : c === 'shalom' ? 'Shalom' : '', codigo: args[1], url: esUrl ? extra : '', clave: esUrl ? '' : extra });
-    return responder(`Tracking enviado al cliente del pedido #${p.numero} ✅`);
+    if (!p) return;
+    if (c === 'shalom' && args[1]) { // compatibilidad: shalom 1001 CODIGO CLAVE
+      await enviarGuia(p, { codigo: args[1], clave: args[2] });
+      return responder(`Guía enviada al cliente del pedido #${p.numero} ✅`);
+    }
+    if (c === 'aliclik' && args[1]) {
+      await marcarEnAliclik(p, { codigo: args[1], url: args[2] });
+      return responder(`Pedido #${p.numero} marcado en Aliclik y cliente avisado ✅`);
+    }
+    await elegirEnvio(p, c);
+    return responder(`Pedido #${p.numero} irá por ${c === 'aliclik' ? 'contraentrega (Aliclik)' : 'Shalom'} ✅`);
+  }
+  if (c === 'subir') {
+    const l = db.todos().filter((p) => p.estado === 'por_subir_aliclik');
+    if (!l.length) return responder('No hay pedidos por subir a Aliclik.');
+    return responder(l.map((p) => { const f = filaAliclik(p); return `#${f.pedido} · ${f.nombre} · ${f.telefono}\n${f.direccion}, ${f.distrito}, ${f.provincia}\n${f.productos}\nCobrar: S/ ${f.cobrar}`; }).join('\n\n') +
+      `\n\nCuando los subas: "subido ${l.map((p) => p.numero).join(' ')}"\nExcel: ${config.publicUrl}/panel`);
+  }
+  if (c === 'subido') {
+    const hechos = [];
+    for (const n of args.map((x) => x.replace('#', ''))) {
+      const p = db.pedido(n);
+      if (p) { await marcarEnAliclik(p); hechos.push('#' + n); }
+    }
+    return responder(hechos.length ? `Marcados en Aliclik y clientes avisados: ${hechos.join(', ')} ✅` : 'No encontré esos pedidos.');
+  }
+  if (c === 'guia') {
+    const p = buscar(num);
+    if (!p) return;
+    await enviarGuia(p, { codigo: args[1], clave: args[2] });
+    return responder(`Guía enviada al cliente del pedido #${p.numero} ✅`);
+  }
+  if (c === 'clave') {
+    const p = buscar(num);
+    if (!p || !args[1]) return p && responder('Ej: clave 1001 4521');
+    p.guia = { ...(p.guia || {}), clave: args[1] };
+    db.guardarPedido(p);
+    if (p.estado === 'saldo_pagado' && p.telefono) await wa.avisar(p.telefono, `🔑 Tu clave para recoger en Shalom es: *${args[1]}*`);
+    return responder(`Clave guardada para #${p.numero}${p.estado === 'saldo_pagado' ? ' y enviada al cliente' : ' (se enviará cuando pague el saldo)'} ✅`);
+  }
+  if (c === 'entregado') {
+    const p = buscar(num);
+    if (!p) return;
+    await marcarEntregado(p);
+    return responder(`Pedido #${p.numero} marcado como entregado ✅`);
   }
   if (c === 'pedido') {
     const p = buscar(num);
-    return p && responder(`#${p.numero} – ${p.estado} – ${soles(p.total)} – ${p.nombre} – ${p.telefono}`);
+    return p && responder(`#${p.numero} · ${ESTADOS[p.estado]}\n${p.nombre} · ${p.telefono}\nTotal ${soles(p.total)} · envío: ${p.tipoEnvio || 'por definir'}\n${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}${p.agenciaShalom ? '\nAgencia: ' + p.agenciaShalom : ''}`);
   }
   return responder(AYUDA);
 }
 
-module.exports = { nuevoPedido, pagoYapeRecibido, enviarTracking, mensajeCliente, comandoDueno };
+module.exports = {
+  ESTADOS, montoEsperado, saldoShalom, saldoContraentrega, filaAliclik,
+  nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, guardarFoto, marcarEnAliclik, marcarEntregado,
+  mensajeCliente, comandoDueno,
+};

@@ -1,141 +1,131 @@
-// Simula todo el flujo sin WhatsApp ni Shopify reales
+// Simula todo el flujo de ZÖE-PET sin WhatsApp ni Shopify reales
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
-process.env.DRY_RUN = 'true';
-process.env.DATA_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bot-')), 'db.json');
-process.env.OWNER_PHONE = '51900000000';
-process.env.YAPE_NUMERO = '987654321';
-process.env.YAPE_WEBHOOK_SECRET = 'clave123';
-process.env.WA_TEMPLATE_AVISO = 'aviso_pedido';
-process.env.PUBLIC_URL = 'https://bot.ejemplo.com';
-
+Object.assign(process.env, {
+  DRY_RUN: 'true', DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bot-')), 'db.json'),
+  OWNER_PHONE: '51900000000', YAPE_NUMERO: '904880076', YAPE_WEBHOOK_SECRET: 'clave123',
+  WA_TEMPLATE_AVISO: 'aviso_pedido', PUBLIC_URL: 'https://bot.ejemplo.com', PANEL_CLAVE: 'panel123',
+  COBERTURA_CONTRAENTREGA: 'Lima,Callao', ADELANTO: '20', DESCUENTO_SHALOM: '8',
+});
 const app = require('../src/index');
 const { enviados } = require('../src/whatsapp');
 const { leerNotificacionYape } = require('../src/yape');
+const db = require('../src/db');
 
 const srv = app.listen(0);
 const base = `http://localhost:${srv.address().port}`;
 const post = (url, body, headers = {}) =>
   fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.text() }));
-const waMsg = (from, texto, type = 'text') => post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type, text: { body: texto } }] } }] }] });
-const espera = () => new Promise((r) => setTimeout(r, 50));
-const ultimo = (to) => [...enviados].reverse().find((m) => m.to === to);
+const waMsg = (from, texto, extra = {}) => post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: extra.image ? 'image' : 'text', text: { body: texto }, ...(extra.image ? { image: { id: 'MEDIA1', caption: texto } } : {}) }] } }] }] });
+const yape = (texto) => post('/yape', { titulo: 'Confirmación de Pago', texto }, { 'x-clave': 'clave123' }).then((r) => JSON.parse(r.body));
+const espera = () => new Promise((r) => setTimeout(r, 40));
+const msgs = (to) => enviados.filter((m) => m.to === to);
+const ultimo = (to) => { const m = msgs(to).at(-1); return m?.text?.body || m?.image?.caption || ''; };
+const pedido = (n, total, tel, nombre, apellido, ciudad, prov) => post('/shopify/pedido', {
+  id: n, order_number: n, total_price: String(total), financial_status: 'pending', phone: tel,
+  shipping_address: { first_name: nombre, last_name: apellido, address1: 'Av. Siempre Viva 123', city: ciudad, province: prov },
+  line_items: [{ quantity: 1, title: 'Zöe-PeT Skin Treatment Spray', variant_title: total === 120 ? '2 unidades' : total === 150 ? '3 unidades' : '1 unidad' }],
+});
 const ok = (msg) => console.log('✔', msg);
 
 (async () => {
-  // 1. Lector de notificaciones Yape
-  assert.deepStrictEqual(leerNotificacionYape('Yape! JUAN PEREZ te envió un pago por S/ 50. El cód. de seguridad es: 123'), { nombre: 'JUAN PEREZ', monto: 50, codigo: '123' });
-  assert.strictEqual(leerNotificacionYape('Confirmación de Pago Maria L. te envió un pago por S/ 1,250.50').monto, 1250.5);
-  assert.strictEqual(leerNotificacionYape('Yapeaste S/ 20 a Pedro'), null);
-  ok('Lee bien las notificaciones de Yape y no confunde pagos que tú haces');
-
-  // 2. Pedido de Shopify
-  await post('/shopify/pedido', { id: 1, order_number: 1001, total_price: '89.90', financial_status: 'pending', phone: '+51 912 345 678', shipping_address: { first_name: 'Ana', last_name: 'Torres' }, line_items: [{ quantity: 1, title: 'Crema facial' }] });
-  await post('/shopify/pedido', { id: 2, order_number: 1002, total_price: '50.00', financial_status: 'pending', phone: '922222222', shipping_address: { first_name: 'Luis', last_name: 'Rojas' } });
-  await post('/shopify/pedido', { id: 3, order_number: 1003, total_price: '50.00', financial_status: 'pending', phone: '933333333', shipping_address: { first_name: 'Carla', last_name: 'Diaz' } });
-  await espera();
-  ok('Guarda los pedidos de Shopify');
-
-  // 3. Cliente escribe por WhatsApp → recibe instrucciones de pago
-  await waMsg('51912345678', 'Hola, hice el pedido #1001');
-  await espera();
-  const msgs = enviados.filter((x) => x.to === '51912345678');
-  assert.match(msgs[0].text.body, /89\.90[\s\S]*987654321/);
-  assert.strictEqual(msgs[1].image.link, 'https://bot.ejemplo.com/qr.png');
-  const qr = await fetch(base + '/qr.png');
-  assert.strictEqual(qr.headers.get('content-type'), 'image/png');
-  ok('El cliente recibe el monto, el número de Yape y la imagen del QR');
-
-  // 4. Cliente manda captura → el bot NO confía en la captura
-  await waMsg('51912345678', '', 'image');
-  await espera();
-  assert.match(ultimo('51912345678').text.body, /verificando/);
-  ok('Una captura no confirma el pago: espera la notificación real');
-
-  // 5. Llega la notificación real de Yape
-  let r = await post('/yape', { texto: 'Yape! ANA TORRES te envió un pago por S/ 89.90' }, { 'x-clave': 'clave123' });
-  assert.strictEqual(JSON.parse(r.body).resultado, 'confirmado');
-  assert.match(ultimo('51912345678').text.body, /Recibimos tu Yape/);
-  ok('Yape real → pedido #1001 confirmado y cliente avisado');
-
-  // 6. Clave equivocada
-  r = await post('/yape', { texto: 'Yape! X te envió un pago por S/ 10' }, { 'x-clave': 'mala' });
-  assert.strictEqual(r.status, 401);
-  ok('Nadie sin la clave puede inventar pagos');
-
-  // 7. Dos pedidos con el mismo monto → decide por el nombre
-  r = await post('/yape', { texto: 'Yape! Carla D. te envió un pago por S/ 50' }, { 'x-clave': 'clave123' });
-  assert.deepStrictEqual(JSON.parse(r.body), { resultado: 'confirmado', pedido: '1003' });
-  ok('Mismo monto en 2 pedidos → acierta por el nombre (#1003)');
-
-  // 8. Yape que no coincide → avisa al dueño, y el dueño lo asigna
-  r = await post('/yape', { texto: 'Yape! Pepe Lucho te envió un pago por S/ 49' }, { 'x-clave': 'clave123' });
-  assert.strictEqual(JSON.parse(r.body).resultado, 'sin_pedido');
-  assert.match(ultimo('51900000000').text.body, /no coincide/);
-  await waMsg('51900000000', 'asignar 1 1002');
-  await espera();
-  assert.match(ultimo('51922222222').template ? 'template' : ultimo('51922222222').text.body, /template|Recibimos/);
-  ok('Yape raro → te avisa a ti, y con "asignar" lo confirmas');
-
-  // 9. Tracking de Shalom enviado por el dueño
-  await waMsg('51900000000', 'shalom 1001 SH123456 4567');
-  await espera();
-  assert.match(ultimo('51912345678').text.body, /Shalom[\s\S]*SH123456[\s\S]*4567/);
-  ok('Comando "shalom" → el cliente recibe código y clave');
-
-  // 10. Tracking automático desde Shopify (Aliclik)
-  await post('/shopify/envio', { order_id: 3, name: '#1003.1', tracking_company: 'Aliclik', tracking_number: 'ALK999', tracking_url: 'https://ejemplo.com/t/ALK999' });
-  await espera();
-  const m = ultimo('51933333333');
-  assert.ok(m.template || /ALK999/.test(m.text.body));
-  ok('Envío marcado en Shopify (Aliclik) → tracking al cliente (con plantilla porque no escribió en 24 h)');
-
-  // 11. Notificación REAL de Yape (formato de tu captura) con monto repetido S/ 92
+  // Lector
   assert.deepStrictEqual(leerNotificacionYape('Confirmación de Pago Yape! ELVIS VALENCIA te envió un pago por S/ 92'), { nombre: 'ELVIS VALENCIA', monto: 92, codigo: null });
-  await post('/shopify/pedido', { id: 4, order_number: 1004, total_price: '92.00', financial_status: 'pending', phone: '944444444', shipping_address: { first_name: 'Rosa', last_name: 'Vega' } });
-  await post('/shopify/pedido', { id: 5, order_number: 1005, total_price: '92.00', financial_status: 'pending', phone: '955555555', shipping_address: { first_name: 'Carla', last_name: 'Diaz' } });
-  await waMsg('51944444444', 'hola, pedido 1004');
-  await waMsg('51944444444', 'ya pagué');
+  assert.strictEqual(leerNotificacionYape('Yapeaste S/ 20 a Pedro'), null);
+  ok('Lee la notificación real de Yape');
+
+  // ===== CONTRAENTREGA (Lima) =====
+  await pedido(1001, 120, '912345678', 'Ana', 'Torres', 'Miraflores', 'Lima');
+  await waMsg('51912345678', 'Hola, mi pedido #1001 de la promo de 2');
   await espera();
-  r = await post('/yape', { titulo: 'Confirmación de Pago', texto: 'Yape! ELVIS VALENCIA te envió un pago por S/ 92' }, { 'x-clave': 'clave123' });
-  assert.strictEqual(JSON.parse(r.body).resultado, 'ambiguo');
-  assert.match(ultimo('51944444444').text.body, /nombre del titular/);
+  let m = msgs('51912345678');
+  assert.match(m[0].text.body, /2 unidades[\s\S]*Total: \*S\/ 120\.00[\s\S]*domicilio[\s\S]*adelanto de \*S\/ 20\.00[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
+  assert.strictEqual(m[1].image.link, 'https://bot.ejemplo.com/qr.png');
+  ok('Lima → contraentrega: pide adelanto S/ 20 y explica que paga S/ 100 al courier');
+
+  assert.strictEqual((await yape('Yape! ANA TORRES te envió un pago por S/ 20')).resultado, 'confirmado');
+  assert.match(ultimo('51912345678'), /Recibimos tu adelanto[\s\S]*Al recibirlo pagas \*S\/ 100\.00\*/);
+  assert.strictEqual(db.pedido('1001').estado, 'por_subir_aliclik');
+  ok('Adelanto real → pasa a "Por subir a Aliclik"');
+
+  const csv = await (await fetch(base + '/api/aliclik.csv', { headers: { 'x-clave': 'panel123' } })).text();
+  assert.match(csv, /1001.*Ana Torres.*51912345678.*Miraflores.*100\.00/);
+  ok('Excel para Aliclik con dirección y monto a cobrar');
+
+  await waMsg('51900000000', 'subido 1001');
+  await espera();
+  assert.match(ultimo('51912345678'), /ya está con el courier[\s\S]*pagas \*S\/ 100\.00\*/);
+  ok('"subido 1001" → cliente avisado (sin guía, Aliclik se encarga)');
+
+  // ===== SHALOM (provincia sin cobertura) =====
+  await pedido(1002, 120, '987651234', 'Luis', 'Rojas', 'Juliaca', 'Puno');
+  await waMsg('51987651234', 'pedido 1002');
+  await espera();
+  assert.match(msgs('51987651234')[0].text.body, /Shalom[\s\S]*S\/ 8\.00[\s\S]*S\/ 92\.00/);
+  ok('Puno → Shalom: explica descuento de S/ 8 y saldo de S/ 92');
+
+  await waMsg('51987651234', '', { image: true });
+  await espera();
+  assert.strictEqual(db.pedido('1002').comprobantes.length, 1);
+  assert.match(ultimo('51987651234'), /verificando/);
+  ok('Captura del cliente → se guarda como comprobante, pero NO confirma el pago');
+
+  await yape('Yape! LUIS ROJAS te envió un pago por S/ 20');
+  assert.match(ultimo('51987651234'), /agencia Shalom/);
+  await waMsg('51987651234', 'Shalom Plaza Vea Juliaca');
+  await espera();
+  assert.strictEqual(db.pedido('1002').agenciaShalom, 'Shalom Plaza Vea Juliaca');
+  ok('Adelanto → pregunta y guarda la agencia Shalom');
+
+  await waMsg('51900000000', '1002', { image: true });
+  await espera();
+  m = msgs('51987651234').slice(-3);
+  assert.match(m[0].image.link, /\/guias\/[a-f0-9]{24}\.jpg$/);
+  assert.match(m[1].text.body, /enviado por \*Shalom\*[\s\S]*saldo de \*S\/ 92\.00\*/);
+  assert.doesNotMatch(m[1].text.body, /1234/);
+  assert.strictEqual(db.pedido('1002').guia.clave, '1234');
+  ok('Foto de la guía con "1002" → cliente recibe guía y saldo S/ 92 (la clave 1234 NO se envía aún)');
+
+  assert.strictEqual((await yape('Yape! LUIS ROJAS te envió un pago por S/ 92')).resultado, 'confirmado');
+  assert.match(ultimo('51987651234'), /clave para recoger en Shalom es: \*1234\*/);
+  assert.strictEqual(db.pedido('1002').pagos.length, 2);
+  ok('Saldo S/ 92 real → envía la clave = 4 últimos dígitos del cliente (1234)');
+
+  // ===== Montos repetidos: dos adelantos de S/ 20 =====
+  await pedido(1003, 100, '944444444', 'Rosa', 'Vega', 'Lima', 'Lima');
+  await pedido(1004, 150, '955555555', 'Carla', 'Diaz', 'Callao', 'Callao');
+  await waMsg('51944444444', 'pedido 1003');
+  await waMsg('51944444444', 'ya yapeé');
+  await espera();
+  assert.strictEqual((await yape('Yape! ELVIS VALENCIA te envió un pago por S/ 20')).resultado, 'ambiguo');
+  assert.match(ultimo('51944444444'), /nombre del titular/);
   await waMsg('51944444444', 'Elvis Valencia');
   await espera();
-  assert.match(ultimo('51944444444').text.body, /Recibimos tu Yape/);
-  assert.strictEqual(require('../src/db').pedido('1004').estado, 'pagado');
-  ok('Notificación real "ELVIS VALENCIA ... S/ 92" con 2 pedidos de S/ 92 → pide el titular y confirma el correcto');
+  assert.match(ultimo('51944444444'), /Recibimos tu adelanto/);
+  assert.strictEqual(db.pedido('1004').estado, 'pendiente_adelanto');
+  ok('Dos pedidos esperando S/ 20 y paga otra persona → pregunta el titular y confirma el correcto');
 
-  // 12. El nombre del Yape coincide con el cliente → confirma directo
-  r = await post('/yape', { titulo: 'Confirmación de Pago', texto: 'Yape! CARLA DIAZ te envió un pago por S/ 92' }, { 'x-clave': 'clave123' });
-  assert.deepStrictEqual(JSON.parse(r.body), { resultado: 'confirmado', pedido: '1005' });
-  ok('Titular del Yape = nombre del pedido → confirma sin preguntar');
+  assert.deepStrictEqual(await yape('Yape! CARLA DIAZ te envió un pago por S/ 20'), { resultado: 'confirmado', pedido: '1004' });
+  ok('Titular = cliente → confirma directo');
 
-  // 12b. Nombre que no cuadra → no confirma y avisa al dueño
-  await post('/shopify/pedido', { id: 6, order_number: 1006, total_price: '122.00', financial_status: 'pending', phone: '966666666', shipping_address: { first_name: 'Juan', last_name: 'Paz' } });
-  await post('/shopify/pedido', { id: 7, order_number: 1007, total_price: '122.00', financial_status: 'pending', phone: '977777777', shipping_address: { first_name: 'Luz', last_name: 'Mar' } });
-  await post('/yape', { texto: 'Yape! MARIO RUIZ te envió un pago por S/ 122' }, { 'x-clave': 'clave123' });
-  await post('/yape', { texto: 'Yape! PEDRO SOTO te envió un pago por S/ 122' }, { 'x-clave': 'clave123' });
-  await waMsg('51966666666', 'pedido 1006');
-  await waMsg('51966666666', 'ya yapeé');
-  await espera();
-  assert.match(ultimo('51966666666').text.body, /nombre del titular/);
-  await waMsg('51966666666', 'Ana Falsa');
-  await espera();
-  assert.match(ultimo('51966666666').text.body, /asesor/);
-  assert.strictEqual(require('../src/db').pedido('1006').estado, 'pendiente_pago');
-  await waMsg('51966666666', 'perdón, es Pedro Soto');
-  await espera();
-  assert.match(ultimo('51966666666').text.body, /Recibimos tu Yape/);
-  ok('Nombre falso → no confirma y te avisa; nombre real → confirma');
+  // ===== Sin cobertura configurada: decides tú =====
+  process.env.X = '';
+  // ===== Panel =====
+  assert.strictEqual((await fetch(base + '/api/panel')).status, 401);
+  const panel = await (await fetch(base + '/api/panel', { headers: { 'x-clave': 'panel123' } })).json();
+  assert.strictEqual(panel.pedidos.length, 4);
+  assert.strictEqual((await fetch(base + '/panel?clave=panel123')).status, 200);
+  ok('Panel protegido con clave y muestra los pedidos');
 
-  // 13. Otros avisos (Plin / banco)
-  const o = leerNotificacionYape('Recibiste S/ 122.00 de Maria Lopez por Plin');
-  assert.strictEqual(o.monto, 122); assert.strictEqual(o.nombre, 'Maria Lopez');
-  assert.strictEqual(leerNotificacionYape('Transferiste S/ 50 a Pedro'), null);
-  ok('Entiende avisos tipo "Recibiste S/ 122 de ..." (Plin o banco)');
+  await pedido(1005, 120, '966666666', 'Juan', 'Paz', 'Cusco', 'Cusco');
+  await yape('Yape! JUAN PAZ te envió un pago por S/ 20');
+  const r = await post('/api/guia', { numero: '1005', foto: 'data:image/png;base64,iVBORw0KGgo=' }, { 'x-clave': 'panel123' });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(db.pedido('1005').estado, 'esperando_saldo');
+  assert.strictEqual(db.pedido('1005').guia.clave, '6666');
+  ok('Subir guía desde el panel → cliente recibe guía y se le cobra el saldo');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close();

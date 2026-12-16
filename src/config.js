@@ -17,6 +17,7 @@ module.exports = {
   qrImagen: e.QR_IMAGEN === undefined ? 'assets/qr-yape.png' : e.QR_IMAGEN,
   dryRun: e.DRY_RUN === 'true',
   dataFile: e.DATA_FILE || path.join(__dirname, '..', 'data', 'db.json'),
+  get guiasDir() { return path.join(path.dirname(this.dataFile), 'guias'); },
   wa: {
     token: e.WA_TOKEN || '',
     phoneNumberId: e.WA_PHONE_NUMBER_ID || '',
@@ -25,6 +26,12 @@ module.exports = {
     template: e.WA_TEMPLATE_AVISO || '',
     templateLang: e.WA_TEMPLATE_IDIOMA || 'es',
   },
+  // Reglas de venta
+  adelanto: Number(e.ADELANTO || 20),
+  descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),
+  // Ciudades/provincias/distritos con contraentrega (Aliclik), separados por coma. Vacío = decides tú por pedido.
+  cobertura: (e.COBERTURA_CONTRAENTREGA || '').split(',').map((x) => x.trim()).filter(Boolean),
+  panelClave: e.PANEL_CLAVE || '',
   ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
   tienda: e.NOMBRE_TIENDA || 'la tienda',
   yape: {

@@ -25,10 +25,7 @@ module.exports = {
   guardarPedido(p) { data.pedidos[String(p.numero)] = p; guardar(); return p; },
   pedidosPorTelefono: (tel) =>
     Object.values(data.pedidos).filter((p) => p.telefono === tel).sort((a, b) => b.creado.localeCompare(a.creado)),
-  pedidosPendientes() {
-    const limite = Date.now() - config.yape.horasPendiente * 3600e3;
-    return Object.values(data.pedidos).filter((p) => p.estado === 'pendiente_pago' && Date.parse(p.creado) > limite);
-  },
+  todos: () => Object.values(data.pedidos).sort((a, b) => b.creado.localeCompare(a.creado)),
   registrarMensajeEntrante(tel) { data.ultimoMensaje[tel] = new Date().toISOString(); guardar(); },
   dentroDe24h(tel) {
     const t = data.ultimoMensaje[tel];

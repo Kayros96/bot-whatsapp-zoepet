@@ -22,6 +22,15 @@ async function llamar(body) {
   return j;
 }
 
+// Descarga una foto que te mandaron por WhatsApp (ej. la guía de Shalom) → Buffer
+async function descargarMedia(mediaId) {
+  if (config.dryRun) return Buffer.from('foto-de-prueba');
+  const h = { Authorization: `Bearer ${config.wa.token}` };
+  const info = await (await fetch(`${API}/${mediaId}`, { headers: h })).json();
+  if (!info.url) throw new Error('No pude obtener la foto: ' + JSON.stringify(info));
+  return Buffer.from(await (await fetch(info.url, { headers: h })).arrayBuffer());
+}
+
 function enviarImagen(to, link, caption) {
   return llamar({ to, type: 'image', image: { link, caption } });
 }
@@ -57,4 +66,4 @@ function firmaValida(req) {
   return firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));
 }
 
-module.exports = { enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

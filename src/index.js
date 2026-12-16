@@ -9,7 +9,7 @@ const db = require('./db');
 
 const app = express();
 const guardarRaw = (req, _res, buf) => { req.rawBody = buf; };
-app.use(express.json({ verify: guardarRaw, limit: '2mb' }));
+app.use(express.json({ verify: guardarRaw, limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, verify: guardarRaw }));
 app.use(express.text({ type: 'text/*', verify: guardarRaw }));
 
@@ -18,6 +18,15 @@ app.get('/qr.png', (_req, res) => {
   if (!config.qrImagen) return res.sendStatus(404);
   res.sendFile(require('path').resolve(__dirname, '..', config.qrImagen));
 });
+
+// Fotos de guías y comprobantes (nombres aleatorios imposibles de adivinar)
+app.get('/guias/:archivo', (req, res) => {
+  if (!/^[a-f0-9]{24}\.(jpg|png)$/.test(req.params.archivo)) return res.sendStatus(404);
+  res.sendFile(require('path').join(config.guiasDir, req.params.archivo), (err) => err && res.sendStatus(404));
+});
+
+// Panel web para ti
+require('./panel')(app);
 
 // ---- WhatsApp: verificación del webhook (Meta lo llama una vez) ----
 app.get('/whatsapp', (req, res) => {
@@ -38,6 +47,7 @@ app.post('/whatsapp', async (req, res) => {
           await bot.mensajeCliente(msg.from, {
             texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || '',
             esImagen: msg.type === 'image' || msg.type === 'document',
+            mediaId: msg.image?.id || msg.document?.id || null,
           });
         }
       }
