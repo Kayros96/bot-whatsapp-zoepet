@@ -48,7 +48,7 @@ const ok = (msg) => console.log('✔', msg);
   await waMsg('51912345678', 'Hola, mi pedido #1001 de la promo de 2');
   await espera();
   let m = msgs('51912345678');
-  assert.match(m[0].text.body, /2 unidades[\s\S]*Total: \*S\/ 120\.00[\s\S]*domicilio[\s\S]*adelanto de \*S\/ 20\.00[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
+  assert.match(m[0].text.body, /2 unidades[\s\S]*Total: \*S\/ 120\.00[\s\S]*domicilio[\s\S]*Separas tu pedido con \*S\/ 20\.00[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
   assert.strictEqual(m[1].image.link, 'https://bot.ejemplo.com/qr.png');
   ok('Lima → contraentrega: pide adelanto S/ 20 y explica que paga S/ 100 al courier');
 

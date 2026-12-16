@@ -60,12 +60,12 @@ function leerPedidoWhatsapp(texto) {
 const MAPS = /(https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*)/i;
 
 const ETIQUETAS = {
-  nombre: '*Nombres y apellidos completos* (2 nombres y 2 apellidos, como en tu DNI)',
-  dni: '*DNI*',
-  celular: '*Celular* con el que recibirás el pedido',
-  direccion: '*Dirección* exacta',
-  distrito: '*Distrito*',
-  provincia: '*Provincia*',
+  nombre: '👤 *Nombres y apellidos completos* (2 nombres y 2 apellidos, como en tu DNI)',
+  dni: '🪪 *DNI*',
+  celular: '📱 *Celular* con el que recibirás el pedido',
+  direccion: '🏠 *Dirección* exacta',
+  distrito: '📍 *Distrito*',
+  provincia: '📍 *Provincia*',
 };
 
 function faltantes(p) {
@@ -81,11 +81,11 @@ function faltantes(p) {
 
 function pedirDatos(p, faltan) {
   return [
-    `Para programar tu pedido *#${p.numero}* me faltan estos datos 📝`,
+    `🐶 ¡Gracias por tu pedido *#${p.numero}*! Para programarlo me faltan estos datos 📝`,
     '',
-    ...faltan.map((k) => `• ${ETIQUETAS[k]}`),
+    ...faltan.map((k) => ETIQUETAS[k]),
     '',
-    'Puedes mandarlos así:',
+    '✍️ Puedes copiar y completar:',
     faltan.map((k) => ({ nombre: 'Nombre: ', dni: 'DNI: ', celular: 'Celular: ', direccion: 'Dirección: ', distrito: 'Distrito: ', provincia: 'Provincia: ' }[k])).join('\n'),
   ].join('\n');
 }

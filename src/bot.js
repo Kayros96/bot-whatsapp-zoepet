@@ -55,29 +55,42 @@ function tipoEnvioPorDireccion(p) {
   return config.cobertura.map(norm).some((c) => zonas.includes(c)) ? 'aliclik' : 'shalom';
 }
 
+const LINEA = '┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
+
 function explicarEnvio(p) {
   if (p.tipoEnvio === 'aliclik') {
-    return `🚚 *Envío gratis a tu domicilio (contraentrega).* Separas tu pedido con un adelanto de *${soles(ADELANTO())}* y el resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue.`;
+    return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n⏱️ Entrega aprox. en 24 horas`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🚚 *Tu zona va por Shalom.* Separas tu pedido con un adelanto de *${soles(ADELANTO())}*. Te descontamos *${soles(config.descuentoShalom)}* para el flete, así que después solo yapeas *${soles(saldoShalom(p))}* cuando te mandemos la guía.`;
+    return `🚚 *Envío por Shalom* a tu agencia\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n🎁 Te descontamos *${soles(config.descuentoShalom)}* para tu flete\n💵 Saldo de *${soles(saldoShalom(p))}* cuando tu pedido llegue a la agencia`;
   }
-  return `🚚 *Envío gratis.* Separas tu pedido con un adelanto de *${soles(ADELANTO())}* (se descuenta del total).\n• Si tenemos cobertura en tu zona: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier.\n• Si no: va por Shalom con *${soles(config.descuentoShalom)}* de descuento para el flete, y yapeas *${soles(saldoShalom(p))}* al recibir la guía.`;
+  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va por Shalom con *${soles(config.descuentoShalom)}* de descuento y pagas *${soles(saldoShalom(p))}* al llegar a la agencia`;
 }
 
 function instruccionesPago(p) {
+  const dir = [p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ');
   return [
-    `¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! 👋 Gracias por tu pedido en ${config.tienda}. Tu número de pedido es *#${p.numero}*.`,
-    p.productos?.length ? '\n' + p.productos.map((x) => '• ' + x).join('\n') : '',
-    p.origen === 'whatsapp' && p.direccion ? `📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}` : '',
-    `\nTotal: *${soles(p.total)}*`,
-    '\n' + explicarEnvio(p),
-    `\n👉 Paga el adelanto de *${soles(ADELANTO())}* como prefieras:`,
-    `• *Yape:* ${config.yape.numero}${config.yape.titular ? ` (a nombre de ${config.yape.titular})` : ''}`,
-    '• *QR:* te lo envío abajo 👇',
-    config.yape.otrosDatos ? config.yape.otrosDatos + '\n' : '',
-    'Apenas nos llegue te confirmo aquí automáticamente ✅',
-  ].join('\n');
+    `🐶 ¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! Gracias por confiar en *${config.tienda}* 💜`,
+    `Tu engreído está en buenas manos 🐾`,
+    '',
+    `🧾 *RESUMEN DE TU PEDIDO #${p.numero}*`,
+    LINEA,
+    ...(p.productos || []).map((x) => `🛍️ ${x}`),
+    `💰 Total: *${soles(p.total)}*`,
+    p.dni ? `🪪 DNI: ${p.dni}` : '',
+    dir ? `📍 ${dir}` : '',
+    LINEA,
+    '',
+    explicarEnvio(p),
+    '',
+    `💳 *Para programar tu envío, realiza tu seña de ${soles(ADELANTO())}:*`,
+    `📲 *Yape:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
+    '🔳 *QR:* te lo envío abajo 👇',
+    config.yape.otrosDatos ? config.yape.otrosDatos : '',
+    '',
+    '✅ Apenas recibamos tu pago te confirmo por aquí automáticamente.',
+    '🔒 Compra 100% segura · ¡Gracias por cuidar a tu peludito! 🐕',
+  ].filter((x, i, arr) => x !== '' || arr[i - 1] !== '').join('\n');
 }
 
 async function enviarQR(tel, monto) {
@@ -173,14 +186,14 @@ async function elegirEnvioInterno(p, tipo) {
 }
 
 function mensajeTrasAdelanto(p) {
-  const base = `✅ ¡Recibimos tu adelanto de ${soles(ADELANTO())}! Tu pedido *#${p.numero}* está separado.`;
+  const base = `🎉 *¡Pago recibido!* Recibimos tu adelanto de *${soles(ADELANTO())}* ✅\n🐾 Tu pedido *#${p.numero}* ya está separado y en preparación.`;
   if (p.tipoEnvio === 'aliclik') {
-    return `${base}\n\n🚚 Te lo llevamos a tu dirección:\n${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\nAl recibirlo pagas *${soles(saldoContraentrega(p))}* al courier. Te avisaremos cuando salga 📦`;
+    return `${base}\n\n🚚 *Te lo llevamos a:*\n📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.\n📦 Te avisaremos cuando salga. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `${base}\n\n🚚 Lo enviamos por *Shalom*. ¿A qué *agencia Shalom* te lo mandamos? (distrito y agencia, por ejemplo: "Shalom Av. Arequipa, Lince")\n\nCuando salga te mando la guía para que le hagas seguimiento. Cuando esté en la agencia, yapeas el saldo de *${soles(saldoShalom(p))}* y te doy la clave para recogerlo.`;
+    return `${base}\n\n🏪 Lo enviamos por *Shalom*. ¿A qué *agencia Shalom* te lo mandamos?\n✍️ Escribe distrito y agencia, por ejemplo: "Shalom Av. Arequipa, Lince"\n\n📄 Esta tarde te mando tu *guía* para que hagas el seguimiento.\n💵 Cuando llegue a la agencia, yapeas el saldo de *${soles(saldoShalom(p))}* y te doy tu *clave de recojo* 🔑`;
   }
-  return `${base} En breve te confirmamos cómo te lo enviamos 🚚`;
+  return `${base}\n\n🚚 En breve te confirmamos cómo te lo enviamos. ¡Gracias por cuidar a tu peludito! 🐶💜`;
 }
 
 // Un pago REAL (leído de la notificación de Yape) se asigna a un pedido
@@ -422,7 +435,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
   }
 
   if (!p) {
-    return wa.enviarTexto(tel, `¡Hola! 👋 Bienvenido a ${config.tienda} 🐾\n\nPuedo ayudarte con:\n• *Información* del producto y *ficha técnica*\n• *Modo de uso*\n• *Precios y promociones*\n• *Envíos*\n\nSi ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #1001) y te ayudo con el pago y el envío.`);
+    return wa.enviarTexto(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo?\n📋 *Información* y *ficha técnica*\n🧴 *Modo de uso*\n🔥 *Precios y promociones*\n🚚 *Envíos*\n\n🛒 Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #1001) y te ayudo con el pago y el envío.`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)
