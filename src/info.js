@@ -1,0 +1,46 @@
+// Respuestas de información del producto (ficha técnica, modo de uso, precios...)
+// El contenido se edita en contenido/producto.json
+const fs = require('fs');
+const path = require('path');
+const config = require('./config');
+
+const ARCHIVO = path.join(__dirname, '..', 'contenido', 'producto.json');
+let cache = null, mtime = 0;
+function contenido() {
+  try {
+    const m = fs.statSync(ARCHIVO).mtimeMs;
+    if (!cache || m !== mtime) { cache = JSON.parse(fs.readFileSync(ARCHIVO, 'utf8')); mtime = m; }
+  } catch (e) { console.error('No pude leer contenido/producto.json', e.message); cache = cache || { temas: [] }; }
+  return cache;
+}
+
+const norm = (s) => ` ${String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ')} `;
+const contiene = (texto, palabras) => palabras.some((p) => texto.includes(norm(p)));
+
+// Devuelve la lista de temas que pidió el cliente (puede pedir varios a la vez)
+function detectar(texto) {
+  const t = norm(texto);
+  const c = contenido();
+  const temas = (c.temas || []).filter((x) => contiene(t, x.palabras || []));
+  if (c.sintomas && contiene(t, c.sintomas.palabras || [])) temas.unshift({ id: 'sintomas', ...c.sintomas });
+  // "info" general solo si no pidió algo más concreto
+  return temas.length > 1 ? temas.filter((x) => x.id !== 'info') : temas;
+}
+
+function urlImagen(img) {
+  if (/^https?:\/\//.test(img)) return img;
+  return config.publicUrl ? `${config.publicUrl}/contenido/${encodeURIComponent(img)}` : null;
+}
+
+async function responder(wa, tel, temas) {
+  const c = contenido();
+  for (const t of temas.slice(0, 3)) {
+    await wa.enviarTexto(tel, String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || ''));
+    for (const img of t.imagenes || []) {
+      const u = urlImagen(img);
+      if (u) await wa.enviarImagen(tel, u, '');
+    }
+  }
+}
+
+module.exports = { detectar, responder, ARCHIVO };

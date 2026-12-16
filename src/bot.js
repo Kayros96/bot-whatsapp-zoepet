@@ -14,6 +14,7 @@ const config = require('./config');
 const db = require('./db');
 const wa = require('./whatsapp');
 const shopify = require('./shopify');
+const info = require('./info');
 const { soles, parecidoNombres } = require('./util');
 
 const ahora = () => new Date().toISOString();
@@ -347,8 +348,20 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
   if (p && p.telefono !== tel) { p.telefono = tel; db.guardarPedido(p); }
   if (!p) p = db.pedidosPorTelefono(tel)[0];
 
+  // ¿Pide información del producto? (ficha, modo de uso, precios, síntomas de su mascota...)
+  // Si escribe su número de pedido, o ya tiene pedido y pregunta por precio/envío, sigue el flujo del pedido.
+  const temas = !esImagen && !m && !(p && p.pideNombre) && !(p && p.pideAgencia)
+    ? info.detectar(texto).filter((t) => !p || !['precios', 'envio'].includes(t.id)) : [];
+  if (temas.length && !RE_PAGUE.test(texto)) {
+    await info.responder(wa, tel, temas);
+    if (!p && !temas.some((t) => t.id === 'precios')) {
+      await wa.enviarTexto(tel, `Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #1001) y te ayudo con el pago 😊`);
+    }
+    return;
+  }
+
   if (!p) {
-    return wa.enviarTexto(tel, `¡Hola! 👋 Bienvenido a ${config.tienda} 🐾 Si ya hiciste tu pedido en la web, envíame tu número de pedido (por ejemplo: #1001) y te ayudo con el pago y el envío.`);
+    return wa.enviarTexto(tel, `¡Hola! 👋 Bienvenido a ${config.tienda} 🐾\n\nPuedo ayudarte con:\n• *Información* del producto y *ficha técnica*\n• *Modo de uso*\n• *Precios y promociones*\n• *Envíos*\n\nSi ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #1001) y te ayudo con el pago y el envío.`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)

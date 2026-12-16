@@ -147,6 +147,30 @@ const ok = (msg) => console.log('✔', msg);
   assert.match(ultimo('51900000000'), /5 adelantos[\s\S]*Contraentrega \(subir a Aliclik\): 3[\s\S]*Shalom \(por enviar\): 2/);
   ok('"hoy" → resumen: 5 adelantos, 3 contraentrega y 2 Shalom');
 
+  // Información del producto
+  await waMsg('51988888888', 'Hola, mi perrito se rasca mucho, ¿cómo se usa el spray?');
+  await espera();
+  let im = msgs('51988888888');
+  assert.match(im[0].text.body, /creado justamente para el \*cuidado de la piel/);
+  assert.ok(im.some((x) => x.text && /Modo de uso/.test(x.text.body)));
+  assert.ok(im.some((x) => x.image && /cdn\.shopify\.com/.test(x.image.link)));
+  await waMsg('51988888888', 'me pasas la ficha técnica');
+  await espera();
+  assert.ok(msgs('51988888888').some((x) => x.text && /Ficha técnica/.test(x.text.body)));
+  await waMsg('51988888888', 'precio?');
+  await espera();
+  assert.match(ultimo('51988888888'), /S\/ 120[\s\S]*myshopify/);
+  ok('Cliente pregunta → síntomas, modo de uso con imagen, ficha técnica y precios');
+
+  // Durante un pago, preguntar info no rompe el flujo
+  await pedido(1010, 120, '977777777', 'Ana', 'Paz', 'Lima', 'Lima');
+  await waMsg('51977777777', 'pedido 1010');
+  await waMsg('51977777777', 'y cómo se usa?');
+  await espera();
+  assert.ok(msgs('51977777777').some((x) => x.text && /Modo de uso/.test(x.text.body)));
+  assert.strictEqual(db.pedido('1010').estado, 'pendiente_adelanto');
+  ok('Preguntar "cómo se usa" a mitad del pedido responde y mantiene el pedido');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });

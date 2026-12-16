@@ -25,6 +25,12 @@ app.get('/guias/:archivo', (req, res) => {
   res.sendFile(require('path').join(config.guiasDir, req.params.archivo), (err) => err && res.sendStatus(404));
 });
 
+// Imágenes de contenido (ficha técnica, modo de uso) guardadas en la carpeta contenido/
+app.get('/contenido/:archivo', (req, res) => {
+  if (!/^[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(req.params.archivo)) return res.sendStatus(404);
+  res.sendFile(require('path').join(__dirname, '..', 'contenido', req.params.archivo), (err) => err && res.sendStatus(404));
+});
+
 // Panel web para ti
 require('./panel')(app);
 
