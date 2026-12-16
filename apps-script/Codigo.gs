@@ -17,9 +17,9 @@
 const CLAVE = 'CAMBIA_ESTA_CLAVE';
 const HOJA = 'Pedidos';
 const FILA_INICIO = 5;
-// Columnas A..T de la pestaña Pedidos (U = Observaciones, solo tuya)
+// Columnas A..U de la pestaña Pedidos (V = Observaciones, solo tuya)
 const CAMPOS = ['fecha', 'hora', 'pedido', 'cliente', 'celular', 'canal', 'promo', 'unidades', 'total', 'adelanto',
-  'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular', 'dni', 'ubicacion', 'flete'];
+  'saldo', 'direccion', 'zona', 'agencia', 'estado', 'clave', 'titular', 'dni', 'ubicacion', 'flete', 'descuento'];
 const COL_ESTADO = CAMPOS.indexOf('estado');
 const ORDEN = ['Confirmado', 'Cargado', 'Enviado', 'Recogido', 'Devuelto', 'Cancelado'];
 

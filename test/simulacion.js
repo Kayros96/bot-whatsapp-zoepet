@@ -342,6 +342,35 @@ Referencia: Óvalo Quiñones`);
   ok('Un celular del equipo también puede mandar guías y comandos (la respuesta le llega a él)');
   ok('Aliclik provincia: al día siguiente "va en camino, llega en 2 a 3 días"');
 
+  // ===== Postventa y cliente que vuelve =====
+  // Pedido 5001 (Juan Carlos, Lima, contraentrega) → subido a Aliclik → el cliente avisa que le llegó
+  await waMsg('51900000000', 'subido 5001');
+  await espera();
+  await waMsg('51926814546', 'Ya me llegó, gracias');
+  await espera();
+  assert.strictEqual(db.pedido('5001').estado, 'entregado');
+  assert.ok(reciente('51926814546', /2 veces en la mañana y 2 veces en la tarde[\s\S]*30 días[\s\S]*facebook\.com\/share\/1GGZi7fqHF[\s\S]*foto o video/));
+  assert.ok(msgs('51926814546').slice(-3).some((m) => m.image));
+  assert.match(ultimo('51900000000'), /confirmó que recibió/);
+  ok('"Ya me llegó" → entregado + guía de uso (2 mañana, 2 tarde, 30 días), Facebook y pedido de foto/video');
+
+  await waMsg('51926814546', '', { image: true });
+  await espera();
+  const codigoZoe = (ultimo('51926814546').match(/ZOE-[0-9A-F]+/) || [])[0];
+  assert.ok(codigoZoe, 'debe darle un código');
+  assert.match(ultimo('51926814546'), /S\/ 10\.00 de descuento/);
+  ok('Foto de su perrito → código de cliente ZÖE con S/ 10 de descuento');
+
+  await waMsg('51926814546', ['🐶 ¡Hola ZÖE-PET! Quiero hacer este pedido 🐾', '', '🛍️ 1 x Pack 2 unidades: S/ 120', '💰 Total: S/ 120', '', '👤 Nombre: Juan Carlos Saravia Paz',
+    '🪪 DNI / C.E.: 45678912', '📱 Celular: 926814546', '🏠 Dirección: Guardia civil 881', '📍 Distrito: San Isidro', '📍 Provincia: Lima', '📍 Departamento: Lima', '📌 Referencia: Óvalo'].join('\n'));
+  await espera();
+  const p2 = db.todos().find((x) => x.telefono === '51926814546' && x.numero !== '5001');
+  assert.strictEqual(p2.descuento, 10);
+  assert.ok(reciente('51926814546', /gusto tenerte de vuelta[\s\S]*−S\/ 10\.00/));
+  assert.ok(reciente('51926814546', /Descuento cliente ZÖE: \*−S\/ 10\.00\*[\s\S]*S\/ 90\.00\*, lo pagas al courier/));
+  assert.match(require('../src/bot').filaAliclik(p2).cobrar, /^90\.00$/);
+  ok('Vuelve a comprar → lo reconoce, aplica −S/ 10 y el courier cobra S/ 90');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); claudeSrv.close(); process.exit(1); });

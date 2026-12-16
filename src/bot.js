@@ -36,8 +36,9 @@ const ESTADOS = {
 
 // Flete Shalom: el de la guía de ese pedido (S/ 8, 10…). Mientras no hay guía, se usa el estimado DESCUENTO_SHALOM.
 const fleteShalom = (p) => (Number(p.flete) > 0 ? Number(p.flete) : config.descuentoShalom);
-const saldoShalom = (p) => Math.max(0, p.total - ADELANTO() - fleteShalom(p));
-const saldoContraentrega = (p) => Math.max(0, p.total - ADELANTO());
+const descuentoDe = (p) => Number(p.descuento) || 0;
+const saldoShalom = (p) => Math.max(0, p.total - ADELANTO() - descuentoDe(p) - fleteShalom(p));
+const saldoContraentrega = (p) => Math.max(0, p.total - ADELANTO() - descuentoDe(p));
 
 // Cuánto esperamos que nos yapee el cliente ahora mismo (o null si no esperamos pago)
 function montoEsperado(p) {
@@ -86,6 +87,7 @@ function instruccionesPago(p) {
     LINEA,
     ...(p.productos || []).map((x) => `🛍️ ${x}`),
     `💰 Total: *${soles(p.total)}*`,
+    ...(descuentoDe(p) ? [`🎁 Descuento cliente ZÖE: *−${soles(descuentoDe(p))}*`] : []),
     p.dni ? `🪪 DNI: ${p.dni}` : '',
     dir ? `📍 ${dir}` : '',
     LINEA,
@@ -132,7 +134,7 @@ async function aHoja(p) {
     fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.telefono,
     canal: canal(p), promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || '',
     total: p.total, adelanto: adel.monto, saldo: p.tipoEnvio === 'shalom' ? saldoShalom(p) : saldoContraentrega(p),
-    dni: p.dni || '', ubicacion: p.ubicacion || '', flete: p.tipoEnvio === 'shalom' ? (p.flete || '') : '', referencia: p.referencia || '',
+    dni: p.dni || '', ubicacion: p.ubicacion || '', descuento: descuentoDe(p) || '', flete: p.tipoEnvio === 'shalom' ? (p.flete || '') : '', referencia: p.referencia || '',
     direccion: p.direccion || '', zona: [p.distrito, p.provincia, p.departamento].filter(Boolean).join(' / '),
     agencia: p.agenciaShalom || '', estado: ESTADO_HOJA[p.estado] || 'Confirmado', clave: p.guia?.clave || '', titular: adel.nombre || '',
   };
@@ -233,6 +235,7 @@ async function confirmarPagoInterno(p, pago, como) {
       (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "aliclik ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
   } else if (etapa === 'esperando_saldo') {
     p.estado = 'saldo_pagado';
+    p.saldoPagado = ahora();
     db.guardarPedido(p);
     shopify.marcarPagado(p.shopifyId).catch(() => {});
     if (p.telefono) {
@@ -437,6 +440,13 @@ async function seguimientos(ms) {
       if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar llegando a tu agencia Shalom.\n💰 Yapea tu saldo de *${soles(saldoShalom(p))}* al *${config.yape.numero}*, mándame el comprobante y te doy tu *clave de recojo* al instante 🔑\n⏰ Recuerda que Shalom da *48 horas* para recogerlo desde que llega.`);
       else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n🔎 Puedes seguirlo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\nApenas llegue a la agencia, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave 💜`);
     }
+    const horaAhora = new Date(ms - 5 * HORA).getUTCHours();
+    if (p.estado === 'en_aliclik' && esLima(p) && p.aliclik?.recordado && fechaLima(Date.parse(p.aliclik.recordado)) === fechaLima(ms) && horaAhora >= 19) {
+      await enviar('preguntaEntrega', `🐾 ${nombre(p)}, ¿ya recibiste tu pedido *#${p.numero}*? Respóndeme *SÍ* y te envío la guía para aplicarlo 💜\nSi aún no llegó, cuéntame y lo coordinamos con el courier 🛵`);
+    }
+    if (p.estado === 'saldo_pagado' && p.saldoPagado && diasLima(p.saldoPagado, ms) >= 1) {
+      await enviar('preguntaEntrega', `🐾 ${nombre(p)}, ¿pudiste recoger tu pedido *#${p.numero}* en Shalom? Respóndeme *SÍ* y te envío la guía para aplicarlo 💜`);
+    }
     if (p.estado === 'en_aliclik' && !esLima(p) && p.aliclik?.avisado && diasLima(p.aliclik.avisado, ms) >= 1) {
       await enviar('aliclik1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino a ${p.provincia || 'tu ciudad'} 🐾\nLlega en 2 a 3 días y el courier te escribirá por WhatsApp antes de entregarlo. Ten listo tu pago de *${soles(saldoContraentrega(p))}* 💜`);
     }
@@ -484,6 +494,70 @@ async function marcarEntregadoInterno(p) {
   p.entregado = ahora();
   db.guardarPedido(p);
   if (antes === 'en_aliclik' || antes === 'por_subir_aliclik') shopify.marcarPagado(p.shopifyId).catch(() => {});
+  if (p.telefono && !p.postventa && antes !== 'entregado') {
+    p.postventa = ahora();
+    db.guardarPedido(p);
+    await postventa(p);
+  }
+}
+
+// ---------- Postventa y clientes que vuelven ----------
+const RE_VIDEO_FOTO = 'foto o video';
+async function postventa(p) {
+  const nombre = (p.nombre || '').split(' ')[0];
+  await wa.avisar(p.telefono, [
+    `🎉 ¡${nombre}, qué alegría que tu engreído ya tenga su *ZÖE-PET*! 🐶💜`,
+    '',
+    '📌 *Para mejores resultados:* aplica *2 veces en la mañana y 2 veces en la tarde*, durante *30 días* (tratamiento completo). Te dejo la guía de uso 👇',
+    '',
+    config.facebookUrl ? `👍 *Síguenos en Facebook:* ${config.facebookUrl}\nLanzamos campañas y descuentos especiales para nuestros clientes 🎁` : '👍 *Síguenos en nuestra página de Facebook* ZÖE-PET: lanzamos campañas y descuentos especiales para nuestros clientes 🎁',
+    '',
+    `📸 *¡Regalo para ti!* Mándanos una ${RE_VIDEO_FOTO} de tu engreído usando el producto y te damos *${soles(config.descuentoRecompra)} de descuento* en tu próxima compra 🐾`,
+  ].join('\n'));
+  await info.responder(wa, p.telefono, info.detectar('modo de uso'));
+}
+
+const clientes = () => { const d = db.get(); d.clientes = d.clientes || {}; return d.clientes; };
+const claveCliente = (p) => (p.dni ? 'dni:' + p.dni : 'tel:' + p.telefono);
+function buscarCliente({ telefono, dni, codigo }) {
+  const c = clientes();
+  return Object.values(c).find((x) => (codigo && x.codigo === codigo) || (dni && x.dni === dni) || (telefono && x.telefonos?.includes(telefono))) || null;
+}
+
+// Foto o video del cliente después de recibir su pedido → código de descuento para la próxima compra
+async function premioFotoVideo(p, tel) {
+  const c = clientes();
+  const k = claveCliente(p);
+  const ya = c[k];
+  if (ya?.codigo && !ya.usado) {
+    await wa.enviarTexto(tel, `💜 ¡Gracias por compartir! Tu código *${ya.codigo}* sigue activo: ${soles(config.descuentoRecompra)} de descuento en tu próxima compra 🐾`);
+    return;
+  }
+  const codigo = 'ZOE-' + String(p.telefono || p.dni || '').slice(-4) + crypto.randomBytes(1).toString('hex').toUpperCase();
+  c[k] = { ...(ya || {}), nombre: p.nombre, dni: p.dni || ya?.dni, telefonos: [...new Set([...(ya?.telefonos || []), p.telefono, tel].filter(Boolean))], codigo, usado: false, desde: ahora(), pedido: p.numero };
+  db.guardar();
+  await wa.enviarTexto(tel, [
+    `😍 ¡Gracias por compartir a tu engreído con nosotros! 🐶💜`,
+    `🎁 Tu código de cliente ZÖE es *${codigo}*: *${soles(config.descuentoRecompra)} de descuento* en tu próxima compra.`,
+    'Ya quedas registrado(a) como cliente ZÖE: cuando vuelvas a pedir, te reconocemos y te aplicamos el descuento automáticamente ✨',
+  ].join('\n'));
+  await wa.avisarDueno(`📸 ${p.nombre} (#${p.numero}) mandó foto/video de su engreído. Código ${codigo} (${soles(config.descuentoRecompra)}).`);
+}
+
+// Pedido nuevo de alguien que ya compró: lo reconocemos por celular, DNI o código
+function reconocerCliente(p, texto = '') {
+  const codigo = (String(texto).toUpperCase().match(/ZOE-[0-9A-F]{4,8}/) || [])[0];
+  const previo = db.todos().find((x) => x.numero !== p.numero && x.estado === 'entregado' && ((p.dni && x.dni === p.dni) || x.telefono === p.telefono));
+  const c = buscarCliente({ telefono: p.telefono, dni: p.dni, codigo });
+  if (!previo && !c) return null;
+  p.recurrente = true;
+  if (c?.codigo && !c.usado) {
+    p.descuento = config.descuentoRecompra;
+    p.codigoDescuento = c.codigo;
+    c.usado = p.numero;
+    db.guardar();
+  }
+  return c || {};
 }
 
 // ---------- Datos del cliente ----------
@@ -513,7 +587,7 @@ function guardarUbicacion(p, { texto, ubicacion }) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = null, ubicacion = null }) {
+async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, mediaId = null, ubicacion = null }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
 
@@ -524,7 +598,13 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
     d.siguientePedido = Math.max(d.siguientePedido || 5001, 5001);
     const numero = String(d.siguientePedido++);
     db.guardar();
-    const nuevo = await nuevoPedido({ ...web, numero, telefono: tel, origen: 'whatsapp' });
+    const datosPedido = { ...web, numero, telefono: tel, origen: 'whatsapp' };
+    const conocido = reconocerCliente(datosPedido, texto);
+    const nuevo = await nuevoPedido(datosPedido);
+    if (conocido) {
+      await wa.enviarTexto(tel, `💜 ¡Qué gusto tenerte de vuelta, ${(web.nombre || '').split(' ')[0]}! 🐶${nuevo.descuento ? `\n🎁 Te aplicamos tu descuento de cliente ZÖE: *−${soles(nuevo.descuento)}*` : ''}`);
+      await wa.avisarDueno(`⭐ #${numero} es de un cliente que vuelve${nuevo.descuento ? ` (descuento ${soles(nuevo.descuento)}, código ${nuevo.codigoDescuento})` : ''}.`);
+    }
     await wa.avisarDueno(`🛒 Pedido nuevo #${numero} por WhatsApp: ${web.productos.join(', ')} – ${soles(web.total)} – ${web.nombre} (${[web.distrito, web.provincia].filter(Boolean).join(', ')}). Envío: ${nuevo.tipoEnvio || 'por definir'}.`);
     if (nuevo.estado !== 'pendiente_adelanto') return; // ya había un Yape esperando y se confirmó
     return siguientePasoDatos(nuevo, tel);
@@ -534,6 +614,20 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = nul
   let p = m && db.pedido(m[1]);
   if (p && p.telefono !== tel) { p.telefono = tel; db.guardarPedido(p); }
   if (!p) p = db.pedidosPorTelefono(tel)[0];
+
+  // "Ya recibí mi pedido" → entregado (y postventa)
+  if (p && ['en_aliclik', 'saldo_pagado'].includes(p.estado) && !esImagen && !esVideo
+      && (/\b(ya\s+)?(lo\s+|la\s+)?(recib[ií]|recog[ií]|lleg[oó]|me\s+lleg[oó])/i.test(texto) || (p.seguimientos?.preguntaEntrega && /^\s*(s[ií]|si+|ok|listo|ya)\b/i.test(texto)))
+      && !/no\s+(me\s+)?(ha\s+)?(lleg|recib|recog)|clave|gu[ií]a|c[oó]digo|comprobante|yape/i.test(texto)) {
+    await marcarEntregado(p);
+    await wa.avisarDueno(`✅ El cliente de #${p.numero} confirmó que recibió su pedido. Lo marqué como entregado.`);
+    return;
+  }
+
+  // Foto o video de su engreído después de recibir el pedido → código de descuento
+  if (p && p.estado === 'entregado' && (esVideo || esImagen) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
+    return premioFotoVideo(p, tel);
+  }
 
   // Ubicación de Google Maps (mensaje de ubicación o link)
   if (p && guardarUbicacion(p, { texto, ubicacion })) {
@@ -775,6 +869,7 @@ const confirmarPago = conHoja(confirmarPagoInterno);
 const cambiarFlete = conHoja(cambiarFleteInterno);
 
 module.exports = {
+  reconocerCliente, buscarCliente,
   resumen, iniciarResumenAutomatico, horaLima, recordatoriosReparto,
   ESTADOS, montoEsperado, saldoShalom, fleteShalom, saldoContraentrega, filaAliclik,
   nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,
