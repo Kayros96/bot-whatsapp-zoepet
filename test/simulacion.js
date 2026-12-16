@@ -200,7 +200,7 @@ const ok = (msg) => console.log('✔', msg);
   let im = msgs('51988888888');
   assert.match(im[0].text.body, /creado justamente para el \*cuidado de la piel/);
   assert.ok(im.some((x) => x.text && /Modo de uso/.test(x.text.body)));
-  assert.ok(im.some((x) => x.image && /cdn\.shopify\.com/.test(x.image.link)));
+  assert.ok(im.some((x) => x.image && /bot\.ejemplo\.com\/contenido\/modo-de-uso\.jpg/.test(x.image.link)));
   await waMsg('51988888888', 'me pasas la ficha técnica');
   await espera();
   assert.ok(msgs('51988888888').some((x) => x.text && /Ficha técnica/.test(x.text.body)));
