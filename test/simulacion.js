@@ -171,6 +171,29 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(db.pedido('1010').estado, 'pendiente_adelanto');
   ok('Preguntar "cómo se usa" a mitad del pedido responde y mantiene el pedido');
 
+  // Pedido que llega desde la página como mensaje de WhatsApp (formato real)
+  await waMsg('51926814546', `Hola ZÖE-PET, quiero hacer este pedido:
+
+1 x Pack 2 unidades: S/ 120
+Total: S/ 120 (envío gratis, pago contra entrega)
+
+Nombre: Juan Carlos
+Celular: 926814546
+Dirección: Guardia civil 881
+Distrito: San Isidro
+Provincia: Lima
+Departamento: Lima
+Referencia: Óvalo Quiñones`);
+  await espera();
+  const pw = db.pedidosPorTelefono('51926814546')[0];
+  assert.strictEqual(pw.numero, '5001'); assert.strictEqual(pw.total, 120); assert.strictEqual(pw.unidades, 2);
+  assert.strictEqual(pw.tipoEnvio, 'aliclik'); assert.strictEqual(pw.referencia, 'Óvalo Quiñones');
+  assert.match(msgs('51926814546')[0].text.body, /#5001[\s\S]*Pack 2 unidades[\s\S]*Guardia civil 881, San Isidro, Lima[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
+  assert.match(ultimo('51900000000'), /Pedido nuevo #5001/);
+  await yape('Yape! JUAN CARLOS SARAVIA te envió un pago por S/ 20');
+  assert.strictEqual(db.pedido('5001').estado, 'por_subir_aliclik');
+  ok('Mensaje de pedido de la web → crea pedido #5001 (San Isidro → contraentrega) y cobra el adelanto');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });

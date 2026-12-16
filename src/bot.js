@@ -15,6 +15,7 @@ const db = require('./db');
 const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const info = require('./info');
+const { leerPedidoWhatsapp } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres } = require('./util');
 
 const ahora = () => new Date().toISOString();
@@ -50,7 +51,7 @@ function esperandoPago() {
 function tipoEnvioPorDireccion(p) {
   if (!config.cobertura.length) return null;
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const zonas = [p.distrito, p.provincia].map(norm).filter(Boolean);
+  const zonas = [p.distrito, p.provincia, p.departamento].map(norm).filter(Boolean);
   return config.cobertura.map(norm).some((c) => zonas.includes(c)) ? 'aliclik' : 'shalom';
 }
 
@@ -66,8 +67,9 @@ function explicarEnvio(p) {
 
 function instruccionesPago(p) {
   return [
-    `¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! 👋 Gracias por tu pedido *#${p.numero}* en ${config.tienda}.`,
+    `¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! 👋 Gracias por tu pedido en ${config.tienda}. Tu número de pedido es *#${p.numero}*.`,
     p.productos?.length ? '\n' + p.productos.map((x) => '• ' + x).join('\n') : '',
+    p.origen === 'whatsapp' && p.direccion ? `📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}` : '',
     `\nTotal: *${soles(p.total)}*`,
     '\n' + explicarEnvio(p),
     `\n👉 Paga el adelanto de *${soles(ADELANTO())}* como prefieras:`,
@@ -106,7 +108,7 @@ async function aHoja(p) {
     fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.telefono,
     canal: canal(p), promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || '',
     total: p.total, adelanto: adel.monto, saldo: p.tipoEnvio === 'shalom' ? saldoShalom(p) : saldoContraentrega(p),
-    direccion: p.direccion || '', zona: [p.distrito, p.provincia].filter(Boolean).join(' / '),
+    direccion: p.direccion || '', zona: [p.distrito, p.provincia, p.departamento].filter(Boolean).join(' / '),
     agencia: p.agenciaShalom || '', estado: ESTADO_HOJA[p.estado] || 'Confirmado', clave: p.guia?.clave || '', titular: adel.nombre || '',
   };
   try {
@@ -323,7 +325,7 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
 function filaAliclik(p) {
   return {
     pedido: p.numero, nombre: p.nombre, telefono: p.telefono, direccion: p.direccion, distrito: p.distrito,
-    provincia: p.provincia, referencia: p.referencia, productos: (p.productos || []).join(' | '),
+    provincia: p.provincia, departamento: p.departamento || '', referencia: p.referencia, productos: (p.productos || []).join(' | '),
     cobrar: saldoContraentrega(p).toFixed(2),
   };
 }
@@ -342,6 +344,22 @@ const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií
 async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = null }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone) return comandoDueno(texto, { mediaId, esImagen });
+
+  // ¿Es el mensaje de pedido que manda la página web? → creamos el pedido aquí mismo
+  const web = leerPedidoWhatsapp(texto);
+  if (web) {
+    const d = db.get();
+    d.siguientePedido = Math.max(d.siguientePedido || 5001, 5001);
+    const numero = String(d.siguientePedido++);
+    db.guardar();
+    const nuevo = await nuevoPedido({ ...web, numero, telefono: tel, origen: 'whatsapp' });
+    nuevo.instruccionesEnviadas = ahora();
+    db.guardarPedido(nuevo);
+    await wa.avisarDueno(`🛒 Pedido nuevo #${numero} por WhatsApp: ${web.productos.join(', ')} – ${soles(web.total)} – ${web.nombre} (${[web.distrito, web.provincia].filter(Boolean).join(', ')}). Envío: ${nuevo.tipoEnvio || 'por definir'}.`);
+    if (nuevo.estado !== 'pendiente_adelanto') return; // ya había un Yape esperando y se confirmó
+    await wa.enviarTexto(tel, instruccionesPago(nuevo));
+    return enviarQR(tel, ADELANTO());
+  }
 
   const m = texto.match(/#?\s*(\d{4,7})\b/);
   let p = m && db.pedido(m[1]);
