@@ -28,7 +28,7 @@ function leerPedidoWhatsapp(texto) {
   if (!total) return null;
   const productos = [];
   let unidades = 0;
-  for (const m of t.matchAll(/^\s*(\d+)\s*x\s*(.+?)(?::\s*S\/\.?\s*[\d.,]+)?\s*$/gim)) {
+  for (const m of t.matchAll(/^[^\p{L}\d\n]*(\d+)\s*x\s*(.+?)(?::\s*S\/\.?\s*[\d.,]+)?\s*$/gimu)) {
     productos.push(`${m[1]} x ${m[2].trim()}`);
     const u = Number((m[2].match(/(\d+)\s*unidad/i) || [])[1] || 1);
     unidades += Number(m[1]) * u;

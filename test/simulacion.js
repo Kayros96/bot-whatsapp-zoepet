@@ -233,6 +233,14 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(w2.nombre, 'Juan Carlos');
   ok('Entiende el otro formato (emojis, DNI / C.E., Producto/Cantidad, "Lima (provincia)")');
 
+  // Formato nuevo de la página (con emojis y DNI)
+  const w3 = leerPedidoWhatsapp(['🐶 ¡Hola ZÖE-PET! Quiero hacer este pedido 🐾', '', '🛍️ 1 x Pack 2 unidades: S/\u00a0120', '🛍️ 1 x Pack 1 unidad: S/\u00a0100', '💰 Total: S/\u00a0220',
+    '🚚 Envío gratis · separo mi pedido con S/ 20 y el resto lo pago al recibir', '', '👤 Nombre: Ana María Torres Paz', '🪪 DNI / C.E.: 45678912', '📱 Celular: 912345678',
+    '🏠 Dirección: Av. Lima 123', '📍 Distrito: Miraflores', '📍 Provincia: Lima', '📍 Departamento: Lima', '📌 Referencia: frente al parque', '', '✅ Deseo confirmar mi pedido 💜'].join('\n'));
+  assert.strictEqual(w3.total, 220); assert.strictEqual(w3.unidades, 3); assert.strictEqual(w3.dni, '45678912');
+  assert.strictEqual(w3.nombre, 'Ana María Torres Paz'); assert.strictEqual(w3.referencia, 'frente al parque'); assert.strictEqual(w3.productos.length, 2);
+  ok('Entiende el mensaje nuevo de la página (emojis + DNI)');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });
