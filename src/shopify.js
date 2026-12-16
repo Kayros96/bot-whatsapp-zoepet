@@ -23,6 +23,8 @@ function pedidoDesdeShopify(o) {
     distrito: dir.city || '',
     provincia: dir.province || '',
     referencia: o.note || '',
+    // Unidades: "2 unidades" en la variante = promo X2
+    unidades: (o.line_items || []).reduce((t, l) => t + (Number(l.quantity) || 1) * (Number(String(l.variant_title || '').match(/(\d+)\s*unidad/i)?.[1]) || 1), 0),
     productos: (o.line_items || []).map((l) => `${l.quantity} x ${l.title}${l.variant_title ? ' (' + l.variant_title + ')' : ''}`),
     metodoPago: (o.payment_gateway_names || []).join(', '),
     estadoShopify: o.financial_status,

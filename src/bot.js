@@ -85,19 +85,31 @@ async function enviarQR(tel, monto) {
 
 // ---------- Google Sheets (opcional) ----------
 // Cada cambio importante se manda a la hoja: pestañas "Contraentrega" y "Shalom"
+const ESTADO_HOJA = {
+  por_definir_envio: 'Confirmado', por_subir_aliclik: 'Confirmado', por_enviar_shalom: 'Confirmado',
+  en_aliclik: 'Cargado', esperando_saldo: 'Enviado', saldo_pagado: 'Enviado', entregado: 'Recogido', cancelado: 'Cancelado',
+};
+function canal(p) {
+  if (p.tipoEnvio === 'shalom') return 'Shalom';
+  if (p.tipoEnvio !== 'aliclik') return '';
+  const zona = `${p.provincia} ${p.distrito}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return config.zonasManana.some((z) => zona.includes(z)) ? 'Mañana – Lima' : 'Tarde – Provincia';
+}
+
 async function aHoja(p) {
   if (!config.sheetsUrl) return;
   const adel = (p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto');
+  if (!adel) return; // solo pedidos con adelanto pagado
+  const lima = new Date(Date.parse(adel.confirmado) - 5 * 3600e3).toISOString();
   const fila = {
-    pedido: p.numero, adelanto_hora: adel ? horaLima(adel.confirmado) : '', estado: ESTADOS[p.estado],
-    nombre: p.nombre, celular: p.telefono, productos: (p.productos || []).join(' | '), total: p.total,
-    direccion: p.direccion || '', distrito: p.distrito || '', provincia: p.provincia || '', referencia: p.referencia || '',
-    agencia_shalom: p.agenciaShalom || '', cobrar: p.tipoEnvio === 'aliclik' ? saldoContraentrega(p) : saldoShalom(p),
-    clave: p.guia?.clave || '', titular_yape: adel?.nombre || '',
+    fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.telefono,
+    canal: canal(p), promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || '',
+    total: p.total, adelanto: adel.monto, saldo: p.tipoEnvio === 'shalom' ? saldoShalom(p) : saldoContraentrega(p),
+    direccion: p.direccion || '', zona: [p.distrito, p.provincia].filter(Boolean).join(' / '),
+    agencia: p.agenciaShalom || '', estado: ESTADO_HOJA[p.estado] || 'Confirmado', clave: p.guia?.clave || '', titular: adel.nombre || '',
   };
-  const hoja = p.tipoEnvio === 'aliclik' ? 'Contraentrega' : p.tipoEnvio === 'shalom' ? 'Shalom' : 'Por definir';
   try {
-    await fetch(config.sheetsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hoja, fila }) });
+    await fetch(config.sheetsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fila }) });
   } catch (e) { console.error('No pude escribir en la hoja:', e.message); }
 }
 

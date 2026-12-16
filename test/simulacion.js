@@ -134,11 +134,13 @@ const ok = (msg) => console.log('✔', msg);
 
   // Hoja de Google y resumen
   await espera();
-  const filas1001 = hoja.filter((x) => x.fila.pedido === '1001');
-  assert.ok(filas1001.length && filas1001.every((x) => x.hoja === 'Contraentrega'));
-  assert.strictEqual(filas1001.at(-1).fila.cobrar, 100);
-  assert.ok(hoja.some((x) => x.hoja === 'Shalom' && x.fila.pedido === '1002' && x.fila.agencia_shalom === '' || x.fila.pedido === '1002'));
-  ok('Cada adelanto se registra en la hoja de Google (pestañas Contraentrega / Shalom)');
+  const f1001 = hoja.filter((x) => x.fila.pedido === '1001').at(-1).fila;
+  assert.strictEqual(f1001.canal, 'Mañana – Lima'); assert.strictEqual(f1001.promo, 'X2'); assert.strictEqual(f1001.unidades, 2);
+  assert.strictEqual(f1001.estado, 'Cargado'); assert.strictEqual(f1001.saldo, 100); assert.match(f1001.fecha, /^\d{4}-\d{2}-\d{2}$/);
+  const f1002 = hoja.filter((x) => x.fila.pedido === '1002').at(-1).fila;
+  assert.strictEqual(f1002.canal, 'Shalom'); assert.strictEqual(f1002.estado, 'Enviado'); assert.strictEqual(f1002.clave, '1234');
+  assert.ok(!hoja.some((x) => x.fila.pedido === '1006'));
+  ok('Hoja de Google: canal (Mañana/Tarde/Shalom), promo X2, estado y clave correctos');
 
   await waMsg('51900000000', 'hoy');
   await espera();
