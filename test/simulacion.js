@@ -190,7 +190,11 @@ Referencia: Óvalo Quiñones`);
   // Faltan 2 apellidos y DNI → el bot los pide antes de cobrar
   assert.match(msgs('51926814546')[0].text.body, /me faltan estos datos[\s\S]*Nombres y apellidos completos[\s\S]*DNI/);
   assert.doesNotMatch(msgs('51926814546')[0].text.body, /Dirección/);
-  await waMsg('51926814546', 'Nombre: Juan Carlos Saravia Larios\nDNI: 45678912');
+  await waMsg('51926814546', 'Nombre: Juan Carlos Saravia\nDNI: 45678912');
+  await espera();
+  assert.match(ultimo('51926814546'), /Nombres y apellidos completos/);
+  assert.doesNotMatch(ultimo('51926814546'), /DNI\*/);
+  await waMsg('51926814546', 'Juan Carlos Saravia Larios');
   await espera();
   const pw = db.pedidosPorTelefono('51926814546')[0];
   assert.strictEqual(pw.dni, '45678912'); assert.strictEqual(pw.nombre, 'Juan Carlos Saravia Larios');

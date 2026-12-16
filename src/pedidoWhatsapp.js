@@ -70,7 +70,9 @@ const ETIQUETAS = {
 
 function faltantes(p) {
   const f = [];
-  if (String(p.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length < 3) f.push('nombre');
+  // 2 nombres + 2 apellidos (4 palabras). Si el cliente ya lo corrigió dos veces y tiene 3 (ej. un solo nombre), lo aceptamos.
+  const palabras = String(p.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length;
+  if (palabras < 4 && !(palabras >= 3 && p.intentosNombre >= 2)) f.push('nombre');
   if (!/^\d{8,9}$/.test(p.dni || '')) f.push('dni');
   if (!p.celularDeclarado && !p.telefono) f.push('celular');
   if (!p.direccion) f.push('direccion');
@@ -105,9 +107,10 @@ function completarDatos(p, texto, faltan) {
     if (v) cambios[k] = v;
   }
   // Si solo faltaba el nombre y escribió algo como "Juan Carlos Pérez López"
-  if (!cambios.nombre && faltan[0] === 'nombre' && !/\d/.test(t) && t.trim().split(/\s+/).length >= 3 && t.trim().split(/\n/).length === 1) {
+  if (!cambios.nombre && faltan[0] === 'nombre' && !/\d/.test(t) && t.trim().split(/\s+/).length >= 2 && t.trim().split(/\n/).length === 1) {
     cambios.nombre = t.trim();
   }
+  if (cambios.nombre) p.intentosNombre = (p.intentosNombre || 0) + 1;
   Object.assign(p, cambios);
   return Object.keys(cambios).length > 0;
 }
