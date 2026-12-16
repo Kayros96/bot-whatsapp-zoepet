@@ -65,3 +65,35 @@ function buscarFila(h, pedido) {
 function salida(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
+
+/**
+ * Cuando tu personal cambia el CANAL (Shalom / Mañana – Lima / Tarde – Provincia) o el ESTADO
+ * de un pedido en la pestaña "Pedidos", se le avisa al bot para que escriba al cliente.
+ *
+ * Instalación (una vez): en Apps Script → Activadores (reloj ⏰) → Añadir activador →
+ *   función: alEditar · evento: De una hoja de cálculo → Al editar → Guardar → Autorizar.
+ * Y pon aquí la dirección de tu bot y la misma clave del panel (PANEL_CLAVE):
+ */
+const BOT_URL = 'https://TU-BOT.up.railway.app';
+const BOT_CLAVE = 'LA_MISMA_PANEL_CLAVE_DEL_BOT';
+
+function alEditar(e) {
+  const h = e.range.getSheet();
+  if (h.getName() !== HOJA || e.range.getRow() < FILA_INICIO) return;
+  const col = e.range.getColumn();
+  const COL_CANAL = CAMPOS.indexOf('canal') + 1;
+  if (col !== COL_CANAL && col !== COL_ESTADO + 1) return;
+  for (let r = e.range.getRow(); r <= e.range.getLastRow(); r++) {
+    const pedido = h.getRange(r, 3).getValue();
+    if (!pedido) continue;
+    UrlFetchApp.fetch(BOT_URL + '/api/hoja', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-clave': BOT_CLAVE },
+      payload: JSON.stringify({
+        pedido: String(pedido),
+        canal: h.getRange(r, COL_CANAL).getValue(),
+        estado: h.getRange(r, COL_ESTADO + 1).getValue(),
+      }),
+    });
+  }
+}

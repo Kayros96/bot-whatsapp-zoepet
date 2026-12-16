@@ -253,6 +253,25 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(w3.nombre, 'Ana María Torres Paz'); assert.strictEqual(w3.referencia, 'frente al parque'); assert.strictEqual(w3.productos.length, 2);
   ok('Entiende el mensaje nuevo de la página (emojis + DNI)');
 
+  // Tu personal elige "Shalom" en la hoja de Google → el bot le escribe al cliente
+  await pedido(1020, 120, '911122233', 'Rosa', 'Quispe', 'Juliaca', 'Puno');
+  await waMsg('51911122233', 'pedido 1020');
+  await yape('Yape! ROSA QUISPE te envió un pago por S/ 20');
+  assert.strictEqual(db.pedido('1020').estado, 'por_definir_envio');
+  let rh = await post('/api/hoja', { pedido: '1020', canal: 'Shalom', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
+  assert.strictEqual(JSON.parse(rh.body).estado, 'por_enviar_shalom');
+  assert.ok(reciente('51911122233', /¿A qué \*agencia Shalom\*/));
+  await pedido(1021, 100, '911122244', 'Juan', 'Rios', 'Arequipa', 'Arequipa');
+  await waMsg('51911122244', 'pedido 1021');
+  await espera();
+  await yape('Yape! JUAN RIOS te envió un pago por S/ 20');
+  await post('/api/hoja', { pedido: '1021', canal: 'Tarde – Provincia', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
+  rh = await post('/api/hoja', { pedido: '1021', canal: 'Tarde – Provincia', estado: 'Cargado' }, { 'x-clave': 'panel123' });
+  assert.strictEqual(JSON.parse(rh.body).estado, 'en_aliclik');
+  assert.ok(reciente('51911122244', /ya está con el courier/));
+  assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /separación de S\/ 20\.00 como seña\*[\s\S]*salga del almacén/);
+  ok('Tu personal cambia Canal/Estado en la hoja → el bot avisa al cliente (Shalom o courier)');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });

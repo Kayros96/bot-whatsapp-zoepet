@@ -65,6 +65,24 @@ module.exports = function panel(app) {
     } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
   });
 
+  // La hoja de Google avisa cuando tu personal cambia Canal o Estado
+  app.post('/api/hoja', proteger, async (req, res) => {
+    const { pedido, canal, estado } = req.body || {};
+    const p = db.pedido(pedido);
+    if (!p) return res.status(404).json({ error: 'Pedido no encontrado' });
+    try {
+      const tipo = /shalom/i.test(canal || '') ? 'shalom' : /lima|provincia/i.test(canal || '') ? 'aliclik' : null;
+      if (tipo && tipo !== p.tipoEnvio && ['por_definir_envio', 'por_subir_aliclik', 'por_enviar_shalom'].includes(p.estado)) {
+        if (p.estado !== 'por_definir_envio') p.estado = 'por_definir_envio';
+        await bot.elegirEnvio(p, tipo);
+      }
+      if (estado === 'Cargado' && p.estado === 'por_subir_aliclik') await bot.marcarEnAliclik(p);
+      if (estado === 'Recogido' && !['entregado', 'cancelado'].includes(p.estado)) await bot.marcarEntregado(p);
+      if (estado === 'Cancelado') { p.estado = 'cancelado'; db.guardarPedido(p); }
+      res.json({ ok: true, estado: p.estado });
+    } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
+  });
+
   app.post('/api/guia', proteger, async (req, res) => {
     const { numero, codigo, clave, foto } = req.body || {};
     const p = db.pedido(numero);
