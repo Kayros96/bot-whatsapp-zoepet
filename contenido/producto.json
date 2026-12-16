@@ -18,7 +18,7 @@
         "producto",
         "spray"
       ],
-      "texto": "🐾 *ZÖE-PET™ Pet Skin Treatment Spray*\nSpray de uso externo para el cuidado de la piel de *perros y gatos* 🐶🐱\n\n✅ *Antifúngico:* ayuda a combatir hongos y bacterias\n✅ *Alivio de la picazón:* calma la irritación y el enrojecimiento\n✅ *Hidrata y protege:* apoya la recuperación natural de la piel\n✅ *Fácil de aplicar en casa*, sin frotar\n\n📋 Frasco spray de *60 ml* con caja.\n\n¿Quieres que te cuente *cómo se usa*, ver la *ficha técnica* o las *promociones*? 😊",
+      "texto": "🐾 *ZÖE-PET™ Pet Skin Treatment Spray*\nSpray de uso externo para el cuidado de la piel de *perros y gatos* 🐶🐱\n\n✅ *Antifúngico:* ayuda a combatir hongos y bacterias\n✅ *Alivio de la picazón:* calma la irritación y el enrojecimiento\n✅ *Hidrata y protege:* apoya la recuperación natural de la piel\n✅ *Fácil de aplicar en casa*, sin frotar\n\n📋 Frasco spray de *60 ml* con caja.\n\n🌎 *Un producto con trayectoria:* ZÖE-PET tiene *más de 2 años en el Perú* dando buenos resultados, y también lo usan familias en *Uruguay, Chile, Bolivia* y otros países de Sudamérica.\n🩺 Es *recomendado y respaldado por veterinarios en el Perú*.\n\n¿Quieres que te cuente *cómo se usa*, ver la *ficha técnica* o las *promociones*? 😊",
       "imagenes": [
         "presentacion.jpg"
       ]
@@ -88,7 +88,7 @@
         "alergico",
         "alérgico"
       ],
-      "texto": "💜 Tranquil@, *ZÖE-PET™* está formulado específicamente para la piel de *perros y gatos*. Es de uso externo y su atomizador permite aplicarlo sin frotar, así no molestas la zona sensible.\n\nRecomendaciones:\n• Evita ojos, boca y mucosas.\n• Si tu mascota es muy pequeña, tiene heridas abiertas o una condición fuerte, consulta primero con tu veterinario.\n• Si notas irritación, suspende el uso.\n\n¿Me cuentas qué tiene tu peludito? Así te oriento mejor 🐾\n\n⚠️ No usar en hembras gestantes o lactando.",
+      "texto": "💜 Tranquil@, *ZÖE-PET™* está formulado específicamente para la piel de *perros y gatos*. Es de uso externo y su atomizador permite aplicarlo sin frotar, así no molestas la zona sensible.\n\n🌎 *Un producto con trayectoria:* ZÖE-PET tiene *más de 2 años en el Perú* dando buenos resultados, y también lo usan familias en *Uruguay, Chile, Bolivia* y otros países de Sudamérica.\n🩺 Es *recomendado y respaldado por veterinarios en el Perú*.\n\nRecomendaciones:\n• Evita ojos, boca y mucosas.\n• Si tu mascota es muy pequeña, tiene heridas abiertas o una condición fuerte, consulta primero con tu veterinario.\n• Si notas irritación, suspende el uso.\n\n¿Me cuentas qué tiene tu peludito? Así te oriento mejor 🐾\n\n⚠️ No usar en hembras gestantes o lactando.",
       "imagenes": []
     },
     {
@@ -128,6 +128,30 @@
       ],
       "texto": "🚚 *Envío gratis a todo el Perú*\n\n• *Contraentrega* (zonas con cobertura): te lo llevamos a casa. Separas con S/ 20 y el resto lo pagas al courier.\n• *Shalom* (resto del país): separas con S/ 20, te descontamos S/ 8 para el flete y el saldo lo pagas cuando el pedido esté en tu agencia. Ahí te damos la clave para recogerlo.\n\nPide aquí 👉 {tienda_url}",
       "imagenes": []
+    },
+    {
+      "id": "confianza",
+      "palabras": [
+        "original",
+        "confiable",
+        "confianza",
+        "funciona de verdad",
+        "de verdad funciona",
+        "resultados",
+        "estafa",
+        "es real",
+        "garantia",
+        "garantía",
+        "veterinario",
+        "veterinarios",
+        "recomendado",
+        "opiniones",
+        "testimonios"
+      ],
+      "texto": "💜 Entendemos tu preocupación, tu engreído es parte de la familia 🐶🐱\n\n🌎 *Un producto con trayectoria:* ZÖE-PET tiene *más de 2 años en el Perú* dando buenos resultados, y también lo usan familias en *Uruguay, Chile, Bolivia* y otros países de Sudamérica.\n🩺 Es *recomendado y respaldado por veterinarios en el Perú*.\n\n🌿 Su fórmula usa ingredientes como aceite de coco, lavanda, aloe vera y plata coloidal, de *uso externo* y pensada para la piel de perros y gatos.\n🚚 Además, *pagas el resto cuando lo recibes* (contraentrega) o en la agencia Shalom, y te enviamos tu guía para que sigas tu envío.\n\n¿Me cuentas qué tiene tu peludito? Así te oriento mejor 🐾",
+      "imagenes": [
+        "ficha-tecnica.jpg"
+      ]
     }
   ],
   "sintomas": {
