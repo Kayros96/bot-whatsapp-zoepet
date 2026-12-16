@@ -1,0 +1,43 @@
+// Carga variables desde .env (sin dependencias extra)
+const fs = require('fs');
+const path = require('path');
+
+const envPath = path.join(__dirname, '..', '.env');
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+const e = process.env;
+module.exports = {
+  port: Number(e.PORT || 3000),
+  publicUrl: (e.PUBLIC_URL || '').replace(/\/$/, ''),
+  qrImagen: e.QR_IMAGEN === undefined ? 'assets/qr-yape.png' : e.QR_IMAGEN,
+  dryRun: e.DRY_RUN === 'true',
+  dataFile: e.DATA_FILE || path.join(__dirname, '..', 'data', 'db.json'),
+  wa: {
+    token: e.WA_TOKEN || '',
+    phoneNumberId: e.WA_PHONE_NUMBER_ID || '',
+    verifyToken: e.WA_VERIFY_TOKEN || '',
+    appSecret: e.WA_APP_SECRET || '',
+    template: e.WA_TEMPLATE_AVISO || '',
+    templateLang: e.WA_TEMPLATE_IDIOMA || 'es',
+  },
+  ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
+  tienda: e.NOMBRE_TIENDA || 'la tienda',
+  yape: {
+    numero: e.YAPE_NUMERO || '',
+    titular: e.YAPE_TITULAR || '',
+    otrosDatos: (e.DATOS_TRANSFERENCIA || '').replace(/\\n/g, '\n'),
+    secret: e.YAPE_WEBHOOK_SECRET || '',
+    horasPendiente: Number(e.HORAS_PEDIDO_PENDIENTE || 72),
+  },
+  shopify: {
+    tienda: e.SHOPIFY_TIENDA || '',
+    token: e.SHOPIFY_ADMIN_TOKEN || '',
+    webhookSecret: e.SHOPIFY_WEBHOOK_SECRET || '',
+    marcarPagado: e.SHOPIFY_MARCAR_PAGADO !== 'false',
+  },
+};

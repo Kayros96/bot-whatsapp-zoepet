@@ -1,0 +1,15 @@
+{
+  "name": "bot-whatsapp-yape",
+  "version": "1.0.0",
+  "description": "Bot de WhatsApp para tienda Shopify: verifica pagos Yape y envía tracking automáticamente",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node test/simulacion.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

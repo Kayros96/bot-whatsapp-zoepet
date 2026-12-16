@@ -1,0 +1,90 @@
+const express = require('express');
+const crypto = require('crypto');
+const config = require('./config');
+const bot = require('./bot');
+const wa = require('./whatsapp');
+const shopify = require('./shopify');
+const { leerNotificacionYape } = require('./yape');
+const db = require('./db');
+
+const app = express();
+const guardarRaw = (req, _res, buf) => { req.rawBody = buf; };
+app.use(express.json({ verify: guardarRaw, limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, verify: guardarRaw }));
+app.use(express.text({ type: 'text/*', verify: guardarRaw }));
+
+app.get('/', (_req, res) => res.send('Bot de WhatsApp funcionando ✅'));
+app.get('/qr.png', (_req, res) => {
+  if (!config.qrImagen) return res.sendStatus(404);
+  res.sendFile(require('path').resolve(__dirname, '..', config.qrImagen));
+});
+
+// ---- WhatsApp: verificación del webhook (Meta lo llama una vez) ----
+app.get('/whatsapp', (req, res) => {
+  if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === config.wa.verifyToken) {
+    return res.send(req.query['hub.challenge']);
+  }
+  res.sendStatus(403);
+});
+
+// ---- WhatsApp: mensajes de clientes ----
+app.post('/whatsapp', async (req, res) => {
+  if (!wa.firmaValida(req)) return res.sendStatus(401);
+  res.sendStatus(200); // responder rápido a Meta
+  try {
+    for (const entry of req.body.entry || []) {
+      for (const ch of entry.changes || []) {
+        for (const msg of ch.value?.messages || []) {
+          await bot.mensajeCliente(msg.from, {
+            texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || '',
+            esImagen: msg.type === 'image' || msg.type === 'document',
+          });
+        }
+      }
+    }
+  } catch (e) { console.error('Error procesando mensaje', e); }
+});
+
+// ---- Shopify: pedido nuevo ----
+app.post('/shopify/pedido', async (req, res) => {
+  if (!shopify.firmaValida(req)) return res.sendStatus(401);
+  res.sendStatus(200);
+  try {
+    const p = await bot.nuevoPedido(shopify.pedidoDesdeShopify(req.body));
+    console.log('Pedido recibido', p.numero, p.total, p.telefono);
+  } catch (e) { console.error('Error pedido Shopify', e); }
+});
+
+// ---- Shopify: pedido despachado (Aliclik u otra app que ponga el tracking en Shopify) ----
+app.post('/shopify/envio', async (req, res) => {
+  if (!shopify.firmaValida(req)) return res.sendStatus(401);
+  res.sendStatus(200);
+  try {
+    const f = req.body;
+    const numero = String(f.order_number || f.name || '').replace('#', '').split('.')[0];
+    const p = db.pedido(numero) || Object.values(db.get().pedidos).find((x) => x.shopifyId?.endsWith('/' + f.order_id));
+    const codigo = f.tracking_number || (f.tracking_numbers || [])[0];
+    if (p && codigo) {
+      await bot.enviarTracking(p, { empresa: f.tracking_company || '', codigo, url: f.tracking_url || (f.tracking_urls || [])[0] || '' });
+    }
+  } catch (e) { console.error('Error envío Shopify', e); }
+});
+
+// ---- Yape: tu Android reenvía aquí cada notificación de Yape ----
+function claveCorrecta(c) {
+  const a = Buffer.from(String(c || '')), b = Buffer.from(config.yape.secret);
+  return config.yape.secret && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+app.post('/yape', async (req, res) => {
+  if (!claveCorrecta(req.get('x-clave') || req.query.clave)) return res.sendStatus(401);
+  const b = typeof req.body === 'string' ? { texto: req.body } : req.body || {};
+  const texto = [b.titulo, b.texto, b.title, b.text].filter(Boolean).join(' ');
+  const pago = leerNotificacionYape(texto);
+  if (!pago) return res.json({ resultado: 'no_es_pago', texto });
+  res.json(await bot.pagoYapeRecibido(pago));
+});
+
+if (require.main === module) {
+  app.listen(config.port, () => console.log(`Bot escuchando en el puerto ${config.port}${config.dryRun ? ' (modo prueba)' : ''}`));
+}
+module.exports = app;
