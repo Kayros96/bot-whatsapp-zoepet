@@ -409,6 +409,41 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
   ].filter(Boolean).join('\n'));
 }
 
+// Seguimiento automático: seña pendiente, Shalom en camino / en agencia, Aliclik provincia en camino.
+// Cada mensaje se manda una sola vez por pedido (p.seguimientos[clave]).
+const HORA = 3600e3;
+const diasLima = (desdeIso, ms) => Math.round((Date.parse(fechaLima(ms)) - Date.parse(fechaLima(Date.parse(desdeIso)))) / (24 * HORA));
+async function seguimientos(ms) {
+  let n = 0;
+  const nombre = (p) => (p.nombre || '').split(' ')[0];
+  for (const p of Object.values(db.get().pedidos || {})) {
+    if (!p.telefono) continue;
+    p.seguimientos = p.seguimientos || {};
+    const enviar = async (clave, texto) => {
+      if (p.seguimientos[clave]) return;
+      p.seguimientos[clave] = ahora();
+      db.guardarPedido(p);
+      await wa.avisar(p.telefono, texto);
+      n++;
+    };
+    const horas = (iso) => (ms - Date.parse(iso)) / HORA;
+    if (p.estado === 'pendiente_adelanto') {
+      if (horas(p.creado) >= 24) await enviar('sena24', `🐶 ¡Hola ${nombre(p)}! Tu pedido *#${p.numero}* sigue reservado 🐾\nSolo falta tu seña de *${soles(ADELANTO())}* al Yape *${config.yape.numero}* para programarlo. Si tienes alguna duda, escríbeme y te ayudo 💜`);
+      else if (horas(p.creado) >= 3) await enviar('sena3', `🐾 ${nombre(p)}, tu pedido *#${p.numero}* está listo para separarse. Haz tu seña de *${soles(ADELANTO())}* al Yape *${config.yape.numero}* y lo programamos hoy mismo 🚚💜`);
+    }
+    if (p.estado === 'esperando_saldo' && p.guia?.enviada) {
+      const d = diasLima(p.guia.enviada, ms);
+      const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
+      if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar llegando a tu agencia Shalom.\n💰 Yapea tu saldo de *${soles(saldoShalom(p))}* al *${config.yape.numero}*, mándame el comprobante y te doy tu *clave de recojo* al instante 🔑\n⏰ Recuerda que Shalom da *48 horas* para recogerlo desde que llega.`);
+      else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n🔎 Puedes seguirlo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\nApenas llegue a la agencia, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave 💜`);
+    }
+    if (p.estado === 'en_aliclik' && !esLima(p) && p.aliclik?.avisado && diasLima(p.aliclik.avisado, ms) >= 1) {
+      await enviar('aliclik1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino a ${p.provincia || 'tu ciudad'} 🐾\nLlega en 2 a 3 días y el courier te escribirá por WhatsApp antes de entregarlo. Ten listo tu pago de *${soles(saldoContraentrega(p))}* 💜`);
+    }
+  }
+  return n;
+}
+
 // Fecha (AAAA-MM-DD) en hora de Lima
 const fechaLima = (ms = Date.now()) => new Date(ms - 5 * 3600e3).toISOString().slice(0, 10);
 
@@ -416,8 +451,8 @@ const fechaLima = (ms = Date.now()) => new Date(ms - 5 * 3600e3).toISOString().s
 async function recordatoriosRepartoInterno(ms = Date.now()) {
   const hoy = fechaLima(ms);
   const horaLimaAhora = new Date(ms - 5 * 3600e3).getUTCHours();
-  if (horaLimaAhora < config.recordatorioHora) return 0;
-  let n = 0;
+  if (horaLimaAhora < config.recordatorioHora || horaLimaAhora >= 21) return 0;
+  let n = await seguimientos(ms);
   for (const p of Object.values(db.get().pedidos || {})) {
     const a = p.aliclik;
     if (p.estado !== 'en_aliclik' || !a?.recordarEl || a.recordado || a.recordarEl > hoy || !p.telefono) continue;
@@ -480,7 +515,7 @@ const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií
 
 async function mensajeCliente(tel, { texto = '', esImagen = false, mediaId = null, ubicacion = null }) {
   db.registrarMensajeEntrante(tel);
-  if (tel === config.ownerPhone) return comandoDueno(texto, { mediaId, esImagen });
+  if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
 
   // ¿Es el mensaje de pedido que manda la página web? → creamos el pedido aquí mismo
   const web = leerPedidoWhatsapp(texto);
@@ -610,8 +645,9 @@ const AYUDA = `Comandos:
 • pedido 1001 — ver un pedido
 Panel web: ${config.publicUrl || 'TU-SERVIDOR'}/panel`;
 
-async function comandoDueno(texto, { mediaId, esImagen } = {}) {
-  const responder = (t) => wa.enviarTexto(config.ownerPhone, t);
+async function comandoDueno(texto, opts = {}) {
+  const { mediaId, esImagen } = opts;
+  const responder = (t) => wa.enviarTexto(opts.tel || config.ownerPhone, t);
   const tokens = texto.trim().split(/\s+/).filter(Boolean);
 
   // Foto de guía: la descripción empieza con el número de pedido

@@ -21,7 +21,7 @@ process.env.ANTHROPIC_API_KEY = 'test';
 process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:4998';
 Object.assign(process.env, {
   DRY_RUN: 'true', DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bot-')), 'db.json'),
-  OWNER_PHONE: '51900000000', YAPE_NUMERO: '904880076', YAPE_WEBHOOK_SECRET: 'clave123',
+  OWNER_PHONE: '51900000000', EQUIPO_TELEFONOS: '51900000099', YAPE_NUMERO: '904880076', YAPE_WEBHOOK_SECRET: 'clave123',
   WA_TEMPLATE_AVISO: 'aviso_pedido', PUBLIC_URL: 'https://bot.ejemplo.com', PANEL_CLAVE: 'panel123',
   COBERTURA_CONTRAENTREGA: 'Lima,Callao', ADELANTO: '20', DESCUENTO_SHALOM: '8',
 });
@@ -76,12 +76,16 @@ const ok = (msg) => console.log('✔', msg);
   await espera();
   assert.match(ultimo('51912345678'), /programado para envío[\s\S]*24 horas[\s\S]*pagas \*S\/ 100\.00\*/);
   const bot = require('../src/bot');
-  assert.strictEqual(await bot.recordatoriosReparto(Date.now()), 0);
+  const enviadosAntes = msgs('51912345678').length;
+  await bot.recordatoriosReparto(Date.now());
+  assert.ok(!msgs('51912345678').slice(enviadosAntes).some((m) => /motorizado/.test(m.text?.body || '')));
   const manana10 = Date.parse(new Date(Date.now() + 19 * 3600e3).toISOString().slice(0, 10) + 'T15:00:00Z'); // 10 am Lima del día siguiente
-  assert.strictEqual(await bot.recordatoriosReparto(manana10), 1);
-  assert.match(ultimo('51912345678'), /motorizado autorizado[\s\S]*3:00 pm y 7:00 pm[\s\S]*WhatsApp[\s\S]*S\/ 100\.00/);
-  assert.strictEqual(await bot.recordatoriosReparto(manana10), 0);
-  ok('Al día siguiente (10 am) le recuerda: motorizado entre 3 y 7 pm, te escribirá por WhatsApp (una sola vez)');
+  await bot.recordatoriosReparto(manana10);
+  assert.match(ultimo('51912345678'), /motorizado autorizado[\s\S]*11:00 am y 6:00 pm[\s\S]*WhatsApp[\s\S]*S\/ 100\.00/);
+  const n0 = msgs('51912345678').length;
+  await bot.recordatoriosReparto(manana10);
+  assert.strictEqual(msgs('51912345678').length, n0);
+  ok('Al día siguiente (10 am) le recuerda: motorizado entre 11 am y 6 pm, te escribirá por WhatsApp (una sola vez)');
   ok('"subido 1001" → cliente avisado (sin guía, Aliclik se encarga)');
 
   // ===== SHALOM (provincia sin cobertura) =====
@@ -310,6 +314,33 @@ Referencia: Óvalo Quiñones`);
   assert.ok(!db.pedido('1021').aliclik.recordarEl);
   assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /separación de S\/ 20\.00 como seña\*[\s\S]*salga del almacén/);
   ok('Tu personal cambia Canal/Estado/Flete en la hoja → el bot avisa al cliente (Shalom o courier)');
+
+  // ===== Seguimiento automático =====
+  const DIA = 24 * 3600e3;
+  const en = (dias, horaLimaN = 10) => Date.parse(new Date(Date.now() + dias * DIA - 5 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00Z') + (horaLimaN + 5) * 3600e3;
+  await pedido(1030, 100, '933300011', 'Pedro', 'Luna', 'Lima', 'Lima');
+  await waMsg('51933300011', 'pedido 1030');
+  await espera();
+  await bot.recordatoriosReparto(Math.max(Date.now() + 4 * 3600e3, en(0, 12)) < en(0, 20) ? Math.max(Date.now() + 4 * 3600e3, en(0, 12)) : en(1, 10));
+  assert.ok(reciente('51933300011', /está listo para separarse[\s\S]*S\/ 20\.00/));
+  await bot.recordatoriosReparto(en(2, 10));
+  assert.ok(reciente('51933300011', /sigue reservado/));
+  ok('Seña pendiente → recordatorio a las 3 h y al día siguiente (una vez cada uno)');
+
+  await bot.recordatoriosReparto(en(1));
+  assert.ok(reciente('51966666666', /va en camino por Shalom[\s\S]*shalom\.com\.pe con tu Nro\. de orden \*08070184\* y código \*KCMD\*[\s\S]*S\/ 90\.00/));
+  await bot.recordatoriosReparto(en(3));
+  assert.ok(reciente('51966666666', /ya debería estar llegando[\s\S]*48 horas/));
+  ok('Shalom: al día siguiente "va en camino" con orden y código; al 3er día "yapea tu saldo, tienes 48 h"');
+
+  await bot.recordatoriosReparto(en(1));
+  assert.ok(reciente('51911122244', /va en camino a Arequipa[\s\S]*2 a 3 días/));
+  await waMsg('51900000099', 'flete 1005 12');
+  await espera();
+  assert.strictEqual(db.pedido('1005').flete, 12);
+  assert.match(ultimo('51900000099'), /Flete de #1005 = S\/ 12\.00/);
+  ok('Un celular del equipo también puede mandar guías y comandos (la respuesta le llega a él)');
+  ok('Aliclik provincia: al día siguiente "va en camino, llega en 2 a 3 días"');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();

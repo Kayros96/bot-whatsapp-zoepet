@@ -31,7 +31,7 @@ module.exports = {
   descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),
   // Recordatorio del día de reparto (contraentrega Lima): hora en que se envía y franja del motorizado
   recordatorioHora: Number(e.RECORDATORIO_HORA || 9),
-  franjaReparto: e.FRANJA_REPARTO || '3:00 pm y 7:00 pm',
+  franjaReparto: e.FRANJA_REPARTO || '11:00 am y 6:00 pm',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || '',
   modeloGuia: e.MODELO_GUIA || 'claude-opus-5-5',
@@ -45,6 +45,8 @@ module.exports = {
   zonasManana: (e.ZONAS_MANANA || 'Lima,Callao').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
   panelClave: e.PANEL_CLAVE || '',
   ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
+  // Celulares del equipo que también pueden mandar guías y comandos al bot (separados por coma, con 51)
+  equipo: (e.EQUIPO_TELEFONOS || '').split(',').map((x) => x.replace(/\D/g, '')).filter(Boolean),
   tienda: e.NOMBRE_TIENDA || 'la tienda',
   yape: {
     numero: e.YAPE_NUMERO || '',
