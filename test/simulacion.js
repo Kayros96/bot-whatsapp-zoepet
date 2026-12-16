@@ -201,7 +201,7 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(pw.numero, '5001'); assert.strictEqual(pw.total, 120); assert.strictEqual(pw.unidades, 2);
   assert.strictEqual(pw.tipoEnvio, 'aliclik'); assert.strictEqual(pw.referencia, 'Óvalo Quiñones');
   assert.ok(msgs('51926814546').some((x) => x.text && /Google Maps/.test(x.text.body)));
-  assert.match(msgs('51926814546')[1].text.body, /#5001[\s\S]*Pack 2 unidades[\s\S]*Guardia civil 881, San Isidro, Lima[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
+  assert.match(msgs('51926814546').find((x) => /RESUMEN DE TU PEDIDO/.test(x.text?.body || '')).text.body, /#5001[\s\S]*Pack 2 unidades[\s\S]*Guardia civil 881, San Isidro, Lima[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
   assert.match(ultimo('51900000000'), /Pedido nuevo #5001/);
   await post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from: '51926814546', type: 'location', location: { latitude: -12.0977, longitude: -77.0365 } }] } }] }] });
   await espera();
