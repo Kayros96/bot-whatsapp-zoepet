@@ -13,7 +13,8 @@ const { normalizarTelefono } = require('./util');
 
 function campo(t, nombres) {
   for (const n of nombres) {
-    const m = t.match(new RegExp(`^\\s*${n}\\s*:\\s*(.+?)\\s*$`, 'im'));
+    // Acepta emojis o viñetas antes de la etiqueta: "📍 Distrito: Lurigancho"
+    const m = t.match(new RegExp(`^[^\\p{L}\\n]*${n}\\s*:\\s*(.+?)\\s*$`, 'imu'));
     if (m) return m[1].trim();
   }
   return '';
@@ -21,7 +22,7 @@ function campo(t, nombres) {
 
 function leerPedidoWhatsapp(texto) {
   const t = String(texto || '');
-  if (!/quiero hacer (este|el|un) pedido/i.test(t) || !/total\s*:/i.test(t)) return null;
+  if (!/(quiero hacer (este|el|un) pedido|confirmar (mi|el) pedido|realizar (una|mi) compra|acabo de (realizar|hacer) una compra)/i.test(t) || !/total\s*:/i.test(t)) return null;
   const totalTxt = campo(t, ['Total']).match(/S\/\.?\s*([\d.,]+)/);
   const total = totalTxt ? Number(totalTxt[1].replace(/,/g, '')) : 0;
   if (!total) return null;
@@ -32,14 +33,24 @@ function leerPedidoWhatsapp(texto) {
     const u = Number((m[2].match(/(\d+)\s*unidad/i) || [])[1] || 1);
     unidades += Number(m[1]) * u;
   }
+  // Formato "Producto: ... / Cantidad: ..."
+  if (!productos.length) {
+    const prod = campo(t, ['Producto', 'Productos']);
+    const cant = campo(t, ['Cantidad']);
+    if (prod) {
+      const n = Number((cant.match(/^\s*(\d+)/) || [])[1] || 1);
+      productos.push(`${n} x ${prod.replace(/\s+/g, ' ')}`);
+      unidades = n * Number((prod.match(/(\d+)\s*unidad/i) || [])[1] || 1);
+    }
+  }
   return {
     total, productos, unidades: unidades || 1,
     nombre: campo(t, ['Nombre completo', 'Nombres y apellidos', 'Nombre', 'Nombres']),
-    dni: (campo(t, ['DNI', 'Documento', 'C\\.?E\\.?']).match(/\d{8,9}/) || [''])[0],
+    dni: (campo(t, ['DNI\\s*/\\s*C\\.?\\s*E\\.?', 'DNI', 'Documento', 'C\\.?\\s*E\\.?']).match(/\d{8,9}/) || [''])[0],
     celularDeclarado: normalizarTelefono(campo(t, ['Celular', 'Tel[eé]fono', 'WhatsApp'])),
     direccion: campo(t, ['Direcci[oó]n']),
     distrito: campo(t, ['Distrito']),
-    provincia: campo(t, ['Provincia']),
+    provincia: campo(t, ['Provincia']).replace(/\s*\(provincia\)\s*$/i, ''),
     departamento: campo(t, ['Departamento']),
     referencia: campo(t, ['Referencia']),
   };

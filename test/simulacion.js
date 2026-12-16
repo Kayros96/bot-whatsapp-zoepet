@@ -210,6 +210,29 @@ Referencia: Óvalo Quiñones`);
   assert.match(csv2, /5001.*45678912.*maps\.google\.com/);
   ok('Pedido de la web → pide nombres completos y DNI, luego seña + QR + Maps; al pagar manda ficha técnica y modo de uso; Excel con DNI y ubicación');
 
+  // Otro formato de mensaje (con emojis, DNI, Producto/Cantidad)
+  const { leerPedidoWhatsapp } = require('../src/pedidoWhatsapp');
+  const w2 = leerPedidoWhatsapp(`Hola 👋 Soy Juan Carlos. Acabo de realizar una compra y deseo confirmar mi pedido.
+
+🛍️ Producto: Game Stick M15 Pro 4K  + 2 Mandos
+🔢 Cantidad: 1 Game Stick M15 Pro 4K  + 2 Mandos
+💰 Total: S/. 129.00
+
+👤 Nombre: Juan Carlos
+🪪 DNI / C.E.: 78005360
+📱 WhatsApp: +51926814546
+
+📍 Provincia: Lima (provincia)
+📍 Distrito: Lurigancho
+🏠 Dirección: Lurigancho chosica el encanto de Ñaña departamento 103 torre 8
+
+✅ Deseo confirmar mi pedido.`);
+  assert.strictEqual(w2.total, 129); assert.strictEqual(w2.dni, '78005360'); assert.strictEqual(w2.celularDeclarado, '51926814546');
+  assert.strictEqual(w2.provincia, 'Lima'); assert.strictEqual(w2.distrito, 'Lurigancho');
+  assert.match(w2.direccion, /Ñaña departamento 103 torre 8/); assert.deepStrictEqual(w2.productos, ['1 x Game Stick M15 Pro 4K + 2 Mandos']);
+  assert.strictEqual(w2.nombre, 'Juan Carlos');
+  ok('Entiende el otro formato (emojis, DNI / C.E., Producto/Cantidad, "Lima (provincia)")');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); process.exit(1); });

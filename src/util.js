@@ -3,6 +3,7 @@ function normalizarTelefono(t) {
   let d = String(t || '').replace(/\D/g, '');
   if (d.length === 9 && d.startsWith('9')) d = '51' + d;
   if (d.startsWith('0051')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('51')) return d;
   return d;
 }
 
