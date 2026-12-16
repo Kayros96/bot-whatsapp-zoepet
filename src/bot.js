@@ -69,8 +69,10 @@ function instruccionesPago(p) {
     p.productos?.length ? '\n' + p.productos.map((x) => '• ' + x).join('\n') : '',
     `\nTotal: *${soles(p.total)}*`,
     '\n' + explicarEnvio(p),
-    `\n👉 Yapea el adelanto de *${soles(ADELANTO())}* al *${config.yape.numero}*.`,
-    config.yape.otrosDatos ? '\n' + config.yape.otrosDatos + '\n' : '',
+    `\n👉 Paga el adelanto de *${soles(ADELANTO())}* como prefieras:`,
+    `• *Yape:* ${config.yape.numero}${config.yape.titular ? ` (a nombre de ${config.yape.titular})` : ''}`,
+    '• *QR:* te lo envío abajo 👇',
+    config.yape.otrosDatos ? config.yape.otrosDatos + '\n' : '',
     'Apenas nos llegue te confirmo aquí automáticamente ✅',
   ].join('\n');
 }
