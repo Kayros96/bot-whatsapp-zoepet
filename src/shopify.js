@@ -19,7 +19,7 @@ function pedidoDesdeShopify(o) {
     total: Number(o.total_price || 0),
     telefono: normalizarTelefono(o.phone || dir.phone || o.customer?.phone || o.billing_address?.phone),
     nombre,
-    productos: (o.line_items || []).map((l) => `${l.quantity} x ${l.title}`),
+    productos: (o.line_items || []).map((l) => `${l.quantity} x ${l.title}${l.variant_title ? ' (' + l.variant_title + ')' : ''}`),
     metodoPago: (o.payment_gateway_names || []).join(', '),
     estadoShopify: o.financial_status,
   };
