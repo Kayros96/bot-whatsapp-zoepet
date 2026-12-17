@@ -172,7 +172,7 @@ for ws in mes_sheets + [rg, wb['Precios']]:
 CATS = ['Publicidad','Personal / despacho','Contador','Almacén','Bolsas y etiquetas','Distribución / delivery','Fabricación','Otros']
 ga = wb.create_sheet('Gastos')
 ga['A1'] = 'ZÖE-PET – GASTOS (anota aquí cada gasto: publicidad del día, personal, contador, almacén, bolsas, etc.)'; ga['A1'].font = Font(bold=True, size=14, color='6B21A8')
-ga['A2'] = 'El costo de envío de cada pedido y el costo de fabricación de lo vendido se calculan SOLOS (no los anotes aquí). La pestaña Balance suma todo por mes.'; ga['A2'].font = Font(italic=True, color='555555')
+ga['A2'] = 'Izquierda: gastos del día a día (variables). Derecha: gastos FIJOS de cada mes. El costo de envío de cada pedido (pestaña Envíos) y el costo de fabricación de lo vendido se calculan SOLOS (no los anotes aquí). La pestaña Balance suma todo por mes.'; ga['A2'].font = Font(italic=True, color='555555')
 for i,(t,w) in enumerate([('Fecha',12),('Categoría',24),('Detalle',40),('Monto S/',12)], start=1):
     c = ga.cell(row=4, column=i, value=t); c.fill = morado; c.font = blanco; c.alignment = Alignment(horizontal='center')
     ga.column_dimensions[get_column_letter(i)].width = w
@@ -183,7 +183,21 @@ ga.freeze_panes = 'A5'; ga.auto_filter.ref = 'A4:D3000'
 ejemplos = [(datetime.datetime(2026,12,16),'Publicidad','Facebook Ads del día',50),(datetime.datetime(2026,12,16),'Bolsas y etiquetas','100 bolsas',35)]
 for i,e in enumerate(ejemplos):
     for j,v in enumerate(e): ga.cell(row=5+i, column=1+j, value=v)
-ga['F4'] = '← Ejemplos: bórralos y anota tus gastos reales'; ga['F4'].font = Font(italic=True, color='B91C1C')
+ga['A3'] = '← Ejemplos: bórralos y anota tus gastos reales'; ga['A3'].font = Font(italic=True, color='B91C1C')
+# Gastos FIJOS: se anotan UNA vez y el Balance los suma solos cada mes
+ga['G3'] = 'GASTOS FIJOS DEL MES (se anotan una sola vez; el Balance los suma solos cada mes desde la fecha "Desde")'; ga['G3'].font = Font(bold=True, color='6B21A8')
+for i,(t,w) in enumerate([('Concepto fijo',28),('Categoría',22),('Monto mensual S/',14),('Desde (mes)',12),('Hasta (vacío = sigue)',14)], start=7):
+    c = ga.cell(row=4, column=i, value=t); c.fill = PatternFill('solid', fgColor='1E7B4F'); c.font = blanco; c.alignment = Alignment(horizontal='center', wrap_text=True)
+    ga.column_dimensions[get_column_letter(i)].width = w
+ga.column_dimensions['F'].width = 3
+dvf = DataValidation(type='list', formula1='"' + ','.join(CATS) + '"', allow_blank=True); ga.add_data_validation(dvf); dvf.add('H5:H40')
+for r in range(5, 41):
+    ga[f'I{r}'].number_format = '#,##0.00'; ga[f'J{r}'].number_format = 'mm/yyyy'; ga[f'K{r}'].number_format = 'mm/yyyy'
+fijos = [('Contador','Contador'),('Pago despachador','Personal / despacho'),('Alquiler almacén','Almacén')]
+for i,(cpt,cat) in enumerate(fijos):
+    ga.cell(row=5+i, column=7, value=cpt); ga.cell(row=5+i, column=8, value=cat); ga.cell(row=5+i, column=10, value=datetime.datetime(2026,12,1))
+ga['G9'] = '← Pon el monto mensual de cada uno (y agrega más filas si hay otros fijos)'; ga['G9'].font = Font(italic=True, color='B91C1C')
+
 
 # ---------- 7) Fabricación (lotes) ----------
 fa = wb.create_sheet('Fabricación')
@@ -217,12 +231,53 @@ for ws in mes_sheets:
     for col in ('AE','AF','AG'):
         c = ws[f'{col}{r}']; c.value = f'=SUM({col}6:{col}{r-1})'; c._style = copy.copy(h._style)
 
+# ---------- 8b) Envíos (SOLO envíos: courier contraentrega y Shalom) ----------
+en = wb.create_sheet('Envíos')
+en['A1'] = 'ZÖE-PET – ENVÍOS (courier contraentrega y Shalom)'; en['A1'].font = Font(bold=True, size=14, color='6B21A8')
+en['A2'] = 'Se llena SOLA desde Pedidos (no escribas aquí). Costo envío = tarifa del courier o flete de la guía Shalom. A la derecha, el resumen de cada mes, que pasa directo al Balance.'
+en['A2'].font = Font(italic=True, color='555555')
+ECOL = [('Fecha','A',12),('Pedido','C',9),('Cliente','D',22),('Canal','F',17),('Distrito / Prov.','M',18),('Agencia Shalom','N',20),('Estado','O',13),('Costo envío S/','T',12)]
+for i,(t,src,w) in enumerate(ECOL, start=1):
+    c = en.cell(row=4, column=i, value=t); c.fill = morado; c.font = blanco; c.alignment = Alignment(horizontal='center', wrap_text=True)
+    en.column_dimensions[get_column_letter(i)].width = w
+for r in range(5, 2001):
+    for i,(t,src,w) in enumerate(ECOL, start=1):
+        en.cell(row=r, column=i, value=f'=IF(OR(Pedidos!$C{r}="",Pedidos!{src}{r}=""),"",Pedidos!{src}{r})')
+    en[f'A{r}'].number_format = 'dd/mm/yyyy'; en[f'H{r}'].number_format = '#,##0.00'
+for f, col in FILA:
+    en.conditional_formatting.add('A5:H2000', FormulaRule(formula=[f.replace('$O5','$G5').replace('$F5','$D5')], fill=PatternFill('solid', fgColor=col), stopIfTrue=True))
+en.freeze_panes = 'A5'
+# Resumen mensual de envíos (columnas J en adelante)
+ER = ['Mes','Envíos contraentrega','Costo courier S/','Envíos Shalom Lima','Flete Shalom Lima S/','Envíos Shalom Prov.','Flete Shalom Prov. S/','Devueltos','TOTAL ENVÍOS S/','Promedio por envío S/']
+for i,t in enumerate(ER, start=10):
+    c = en.cell(row=4, column=i, value=t); c.fill = PatternFill('solid', fgColor='B45309'); c.font = blanco; c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    en.column_dimensions[get_column_letter(i)].width = 12 if i > 10 else 15
+en.row_dimensions[4].height = 42
+PA_, PF_, PO_, PT_ = 'Pedidos!$A$5:$A$2000', 'Pedidos!$F$5:$F$2000', 'Pedidos!$O$5:$O$2000', 'Pedidos!$T$5:$T$2000'
+ENV_FILA = {}
+for k,(y,m) in enumerate([(2026,12)] + [(2027,mm) for mm in range(1,13)]):
+    r = 5 + k; ENV_FILA[(y,m)] = r
+    ny, nm = (y+1, 1) if m == 12 else (y, m+1)
+    rg_ = f'{PA_},">="&DATE({y},{m},1),{PA_},"<"&DATE({ny},{nm},1),{PO_},"<>Cancelado"'
+    en.cell(row=r, column=10, value=f'{MESES[m-1]} {y}').font = Font(bold=True)
+    for j,cn in enumerate(['Contraentrega Lima','Shalom Lima','Shalom Provincia']):
+        en.cell(row=r, column=11+2*j, value=f'=COUNTIFS({rg_},{PF_},"{cn}")')
+        en.cell(row=r, column=12+2*j, value=f'=SUMIFS({PT_},{rg_},{PF_},"{cn}")').number_format = '#,##0.00'
+    en.cell(row=r, column=17, value=f'=COUNTIFS({PA_},">="&DATE({y},{m},1),{PA_},"<"&DATE({ny},{nm},1),{PO_},"Devuelto")')
+    c = en.cell(row=r, column=18, value=f'=SUMIFS({PT_},{rg_})'); c.number_format = '#,##0.00'; c.font = Font(bold=True)
+    en.cell(row=r, column=19, value=f'=IF(K{r}+M{r}+O{r}=0,"",R{r}/(K{r}+M{r}+O{r}))').number_format = '#,##0.00'
+r = 18
+en.cell(row=r, column=10, value='TOTAL').font = Font(bold=True)
+for ci in range(11, 19):
+    c = en.cell(row=r, column=ci, value=f'=SUM({get_column_letter(ci)}5:{get_column_letter(ci)}17)'); c.font = Font(bold=True); c.fill = PatternFill('solid', fgColor='FFEDD5')
+    if ci in (12,14,16,18): c.number_format = '#,##0.00'
+
 # ---------- 9) Balance mensual (liquidación neta) + gráfico ----------
 ba = wb.create_sheet('Balance')
 ba['A1'] = 'ZÖE-PET – BALANCE MENSUAL (liquidación neta)'; ba['A1'].font = Font(bold=True, size=14, color='6B21A8')
-ba['A2'] = 'Ventas reales de la pestaña Pedidos (sin cancelados ni devueltos) − descuentos − costo de envíos − fabricación de lo vendido − gastos de la pestaña Gastos = UTILIDAD NETA.'
+ba['A2'] = 'Se llena SOLO. Ventas (Pedidos, sin cancelados ni devueltos) − descuentos − envíos (pestaña Envíos) − fabricación (costo fijo por unidad × unidades vendidas) − gastos fijos y del día (pestaña Gastos) = UTILIDAD NETA.'
 ba['A2'].font = Font(italic=True, color='555555')
-COLB = ['Mes','Pedidos','Unidades','Ventas (S/)','Descuentos (S/)','Envíos (S/)','Fabricación (S/)'] + [c + ' (S/)' for c in CATS if c != 'Fabricación'] + ['Total gastos (S/)','UTILIDAD NETA (S/)','Margen %']
+COLB = ['Mes','Pedidos','Unidades','Ventas (S/)','Descuentos (S/)','Envío courier (S/)','Envío Shalom (S/)','Fabricación (S/)'] + [c + ' (S/)' for c in CATS if c != 'Fabricación'] + ['Total gastos (S/)','UTILIDAD NETA (S/)','Margen %','Utilidad por pedido (S/)']
 for i,t in enumerate(COLB, start=1):
     c = ba.cell(row=4, column=i, value=t); c.fill = morado; c.font = blanco; c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
     ba.column_dimensions[get_column_letter(i)].width = 13 if i > 1 else 16
@@ -242,16 +297,20 @@ for k,(y,m) in enumerate(meses):
     ba.cell(row=r, column=3, value=f'=SUMIFS(Pedidos!$H$5:$H$2000,{rango},{ok_})')
     ba.cell(row=r, column=4, value=f'=SUMIFS(Pedidos!$I$5:$I$2000,{rango},{ok_})')
     ba.cell(row=r, column=5, value=f'=SUMIFS(Pedidos!$U$5:$U$2000,{rango},{ok_})')
-    ba.cell(row=r, column=6, value=f'=SUMIFS(Pedidos!$T$5:$T$2000,{rango},{PO},"<>Cancelado")')
-    ba.cell(row=r, column=7, value=f'=C{r}*Fabricación!$D$2+SUMIFS({GD},{grango},{GB},"Fabricación")')
-    col = 8
+    er = ENV_FILA[(y,m)]
+    ba.cell(row=r, column=6, value=f"=Envíos!L{er}")
+    ba.cell(row=r, column=7, value=f"=Envíos!N{er}+Envíos!P{er}")
+    fijo = lambda cat: f'+SUMIFS(Gastos!$I$5:$I$40,Gastos!$H$5:$H$40,"{cat}",Gastos!$J$5:$J$40,"<="&DATE({y},{m},1),Gastos!$K$5:$K$40,"")+SUMIFS(Gastos!$I$5:$I$40,Gastos!$H$5:$H$40,"{cat}",Gastos!$J$5:$J$40,"<="&DATE({y},{m},1),Gastos!$K$5:$K$40,">="&DATE({y},{m},1))'
+    ba.cell(row=r, column=8, value=f'=C{r}*Fabricación!$D$2+SUMIFS({GD},{grango},{GB},"Fabricación")' + fijo('Fabricación'))
+    col = 9
     for cat in CATS:
         if cat == 'Fabricación': continue
-        ba.cell(row=r, column=col, value=f'=SUMIFS({GD},{grango},{GB},"{cat}")'); col += 1
+        ba.cell(row=r, column=col, value=f'=SUMIFS({GD},{grango},{GB},"{cat}")' + fijo(cat)); col += 1
     tg, un, mg = col, col+1, col+2
     ba.cell(row=r, column=tg, value=f'=SUM({L(5)}{r}:{L(tg-1)}{r})')
     ba.cell(row=r, column=un, value=f'=D{r}-{L(tg)}{r}').font = Font(bold=True, color='1E7B4F')
     ba.cell(row=r, column=mg, value=f'=IF(D{r}=0,"",{L(un)}{r}/D{r})')
+    ba.cell(row=r, column=mg+1, value=f'=IF(B{r}=0,"",{L(un)}{r}/B{r})').number_format = '#,##0.00'
     for ci in range(4, mg): ba.cell(row=r, column=ci).number_format = '#,##0.00'
     ba.cell(row=r, column=mg).number_format = '0%'
 tot = 5 + len(meses)
@@ -260,6 +319,7 @@ for ci in range(2, mg):
     c = ba.cell(row=tot, column=ci, value=f'=SUM({L(ci)}5:{L(ci)}{tot-1})'); c.font = Font(bold=True); c.number_format = '#,##0.00' if ci > 3 else '0'
     c.fill = PatternFill('solid', fgColor='EDE9FE')
 ba.cell(row=tot, column=mg, value=f'=IF(D{tot}=0,"",{L(un)}{tot}/D{tot})').number_format = '0%'
+ba.cell(row=tot, column=mg+1, value=f'=IF(B{tot}=0,"",{L(un)}{tot}/B{tot})').number_format = '#,##0.00'
 ba.conditional_formatting.add(f'{L(un)}5:{L(un)}{tot}', FormulaRule(formula=[f'{L(un)}5<0'], font=Font(bold=True, color='B91C1C')))
 ba.freeze_panes = 'B5'
 ch = BarChart(); ch.type = 'col'; ch.title = 'Ventas, gastos y utilidad neta por mes'; ch.y_axis.title = 'S/'
@@ -269,9 +329,13 @@ ch.add_data(Reference(ba, min_col=un, min_row=4, max_row=tot-1), titles_from_dat
 ch.set_categories(Reference(ba, min_col=1, min_row=5, max_row=tot-1))
 ch.height = 9; ch.width = 26
 ba.add_chart(ch, f'A{tot+3}')
+lc = LineChart(); lc.title = 'Utilidad neta (líquida) por mes'; lc.y_axis.title = 'S/'
+lc.add_data(Reference(ba, min_col=un, min_row=4, max_row=tot-1), titles_from_data=True)
+lc.set_categories(Reference(ba, min_col=1, min_row=5, max_row=tot-1)); lc.height = 9; lc.width = 26
+ba.add_chart(lc, f'A{tot+23}')
 
 # order sheets
-wb._sheets = [wb['Resumen general'], wb['Balance'], wb['Pedidos'], wb['Gastos'], wb['Fabricación'], wb['Precios']] + mes_sheets
+wb._sheets = [wb['Resumen general'], wb['Balance'], wb['Pedidos'], wb['Envíos'], wb['Gastos'], wb['Fabricación'], wb['Precios']] + mes_sheets
 wb.active = 1
 wb.save('/tmp/xlwork/ZoePet_Control_Bot_Dic2026-Dic2027.xlsx')
 print('ok', [ws.title for ws in wb.worksheets])
