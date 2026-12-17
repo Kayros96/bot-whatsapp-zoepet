@@ -53,19 +53,47 @@ function esperandoPago() {
 }
 
 // ¿La dirección tiene contraentrega? null = no sabemos (decides tú)
+// Cobertura: tarifario del courier por distrito (contenido/tarifas-lima.json).
+// Lima/Callao con tarifa ≤ límite → contraentrega a domicilio. Tarifa mayor o fuera de Lima/Callao → agencia Shalom.
+// Distrito de Lima que no está en la lista → lo decides tú (Canal en el Drive).
+const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-–,.]/g, ' ').replace(/\s+/g, ' ').trim();
+let tarifasCache = null;
+function tarifas() {
+  if (tarifasCache) return tarifasCache;
+  try {
+    const t = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'contenido', 'tarifas-lima.json'), 'utf8'));
+    const mapa = {};
+    for (const [d, precio] of Object.entries(t.distritos || {})) mapa[norm(d)] = { distrito: d, precio };
+    for (const [alias, d] of Object.entries(t.otros_nombres || {})) if (mapa[norm(d)]) mapa[norm(alias)] = mapa[norm(d)];
+    tarifasCache = { limite: Number(t.limite_contraentrega || 20), mapa };
+  } catch (e) { console.error('tarifas-lima.json:', e.message); tarifasCache = { limite: 20, mapa: {} }; }
+  return tarifasCache;
+}
+const enLimaCallao = (p) => [p.provincia, p.departamento].map(norm).some((z) => /\b(lima|callao)\b/.test(z));
+function tarifaDistrito(p) {
+  const { mapa } = tarifas();
+  const d = norm(p.distrito);
+  if (mapa[d]) return mapa[d];
+  // "Miraflores, Lima" / "Ate - Salamanca": buscamos el nombre más largo contenido en lo que escribió
+  const k = Object.keys(mapa).filter((x) => x.length > 3 && (` ${d} `).includes(` ${x} `)).sort((a, b) => b.length - a.length)[0];
+  return k ? mapa[k] : null;
+}
 function tipoEnvioPorDireccion(p) {
-  if (!config.cobertura.length) return null;
-  const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const zonas = [p.distrito, p.provincia, p.departamento].map(norm).filter(Boolean);
-  // En zona con cobertura → contraentrega. Fuera de ella lo decides tú revisando Aliclik (si no llega, Shalom).
-  return config.cobertura.map(norm).some((c) => zonas.includes(c)) ? 'aliclik' : null;
+  if (!p.distrito && !p.provincia && !p.departamento) return null;
+  if (!enLimaCallao(p)) { p.sinCobertura = true; return 'shalom'; }
+  const t = tarifaDistrito(p);
+  if (!t) return null;
+  p.tarifaCourier = t.precio;
+  if (t.precio <= tarifas().limite) return 'aliclik';
+  p.sinCobertura = true;
+  return 'shalom';
 }
 
 const LINEA = '┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
-const esLima = (p) => config.zonasManana.some((z) => `${p.provincia} ${p.departamento || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(z));
-const plazo = (p) => (esLima(p) && p.tipoEnvio !== 'shalom'
-  ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)'
-  : '⏱️ Entrega en *2 a 3 días* hábiles');
+const esLima = (p) => enLimaCallao(p);
+const plazo = (p) => (p.tipoEnvio === 'shalom'
+  ? (esLima(p) ? '⏱️ Llega a tu agencia Shalom en *1 a 2 días*' : '⏱️ Llega a tu agencia Shalom en *2 a 3 días*, según la distancia')
+  : esLima(p) ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)' : '⏱️ Entrega en *2 a 3 días* hábiles');
 const PIDE_MAPS = '📍 *Último paso:* envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Así el courier llega exacto y tu pedido no se pierde 🛵🐾';
 
 function explicarEnvio(p) {
@@ -73,9 +101,9 @@ function explicarEnvio(p) {
     return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🚚 *Envío por Shalom* a tu agencia\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${plazo(p)}`;
+    return `🏪 *Envío a tu agencia Shalom más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${plazo(p)}`;
   }
-  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincia: 2 a 3 días`;
+  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Shalom: 1 a 3 días según la distancia`;
 }
 
 function instruccionesPago(p) {
@@ -120,10 +148,9 @@ const ESTADO_HOJA = {
   en_aliclik: 'Cargado', esperando_saldo: 'Enviado', saldo_pagado: 'Saldo pagado', entregado: 'Recogido', devuelto: 'Devuelto', cancelado: 'Cancelado',
 };
 function canal(p) {
-  if (p.tipoEnvio === 'shalom') return 'Shalom';
+  if (p.tipoEnvio === 'shalom') return esLima(p) ? 'Shalom Lima' : 'Shalom Provincia';
   if (p.tipoEnvio !== 'aliclik') return 'Por definir';
-  const zona = `${p.provincia} ${p.distrito}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  return config.zonasManana.some((z) => zona.includes(z)) ? 'Mañana – Lima' : 'Tarde – Provincia';
+  return 'Contraentrega Lima';
 }
 
 async function aHoja(p) {
@@ -135,7 +162,7 @@ async function aHoja(p) {
     fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.telefono,
     canal: canal(p), promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || '',
     total: p.total, adelanto: adel.monto, saldo: p.tipoEnvio === 'shalom' ? saldoShalom(p) : saldoContraentrega(p),
-    dni: p.dni || '', ubicacion: p.ubicacion || '', descuento: descuentoDe(p) || '', flete: p.tipoEnvio === 'shalom' ? (p.flete || '') : '', referencia: p.referencia || '',
+    dni: p.dni || '', ubicacion: p.ubicacion || '', descuento: descuentoDe(p) || '', flete: p.tipoEnvio === 'shalom' ? (p.flete || '') : (p.tarifaCourier || tarifaDistrito(p)?.precio || ''), referencia: p.referencia || '',
     direccion: p.direccion || '', zona: [p.distrito, p.provincia, p.departamento].filter(Boolean).join(' / '),
     agencia: p.agenciaShalom || '', estado: ESTADO_HOJA[p.estado] || 'Confirmado', clave: p.guia?.clave || '', titular: adel.nombre || '',
   };
@@ -155,7 +182,7 @@ function resumen(desde) {
   const lineas = (arr) => arr.map((p) => `  • #${p.numero} ${p.nombre} – ${p.distrito || p.provincia || ''}`).join('\n');
   const ali = grupo('aliclik'), sha = grupo('shalom'), def = l.filter((p) => !p.tipoEnvio);
   return [`📊 Desde ${desdeTxt}: *${l.length} adelantos* confirmados.`,
-    ali.length ? `\n🚚 Contraentrega (subir a Aliclik): ${ali.length}\n${lineas(ali)}` : '',
+    ali.length ? `\n🚚 Contraentrega (programar con el courier): ${ali.length}\n${lineas(ali)}` : '',
     sha.length ? `\n📦 Shalom (por enviar): ${sha.length}\n${lineas(sha)}` : '',
     def.length ? `\n❓ Falta elegir envío: ${def.length}\n${lineas(def)}` : '',
     `\nPanel: ${config.publicUrl}/panel`].filter(Boolean).join('\n');
@@ -233,7 +260,7 @@ async function confirmarPagoInterno(p, pago, como) {
       }
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
-      (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "aliclik ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
+      (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "contraentrega ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
   } else if (etapa === 'esperando_saldo') {
     p.estado = 'saldo_pagado';
     p.saldoPagado = ahora();
@@ -745,10 +772,10 @@ const AYUDA = `Comandos:
 • pagos — Yapes que no supe a qué pedido van
 • asignar N 1001 — asigna el Yape N de la lista al pedido
 • pagado 1001 — confirmas a mano el pago que espera el pedido
-• aliclik 1001 — el pedido va por contraentrega
+• contraentrega 1001 — el pedido va a domicilio (contraentrega)
 • shalom 1001 — el pedido va por Shalom
-• subir — lista de pedidos para subir a Aliclik
-• subido 1001 1002 … — ya los subiste a Aliclik (avisa al cliente)
+• subir — lista de pedidos contraentrega para programar con el courier
+• subido 1001 1002 … — ya los programaste con el courier (avisa al cliente)
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
@@ -779,7 +806,8 @@ async function comandoDueno(texto, opts = {}) {
   }
 
   const [cmd, ...args] = tokens;
-  const c = (cmd || '').toLowerCase();
+  let c = (cmd || '').toLowerCase();
+  if (['contraentrega', 'domicilio', 'courier'].includes(c)) c = 'aliclik';
   const num = (args[0] || '').replace('#', '');
   const buscar = (n) => db.pedido(n) || (responder(`No encuentro el pedido #${n}.`), null);
 
@@ -824,14 +852,14 @@ async function comandoDueno(texto, opts = {}) {
     }
     if (c === 'aliclik' && args[1]) {
       await marcarEnAliclik(p, { codigo: args[1], url: args[2] });
-      return responder(`Pedido #${p.numero} marcado en Aliclik y cliente avisado ✅`);
+      return responder(`Pedido #${p.numero} programado con el courier y cliente avisado ✅`);
     }
     await elegirEnvio(p, c);
-    return responder(`Pedido #${p.numero} irá por ${c === 'aliclik' ? 'contraentrega (Aliclik)' : 'Shalom'} ✅`);
+    return responder(`Pedido #${p.numero} irá por ${c === 'aliclik' ? 'contraentrega a domicilio' : 'Shalom'} ✅`);
   }
   if (c === 'subir') {
     const l = db.todos().filter((p) => p.estado === 'por_subir_aliclik');
-    if (!l.length) return responder('No hay pedidos por subir a Aliclik.');
+    if (!l.length) return responder('No hay pedidos contraentrega por programar.');
     return responder(l.map((p) => { const f = filaAliclik(p); return `#${f.pedido} · ${f.nombre} · ${f.telefono}\n${f.direccion}, ${f.distrito}, ${f.provincia}\n${f.productos}\nCobrar: S/ ${f.cobrar}`; }).join('\n\n') +
       `\n\nCuando los subas: "subido ${l.map((p) => p.numero).join(' ')}"\nExcel: ${config.publicUrl}/panel`);
   }
@@ -841,7 +869,7 @@ async function comandoDueno(texto, opts = {}) {
       const p = db.pedido(n);
       if (p) { await marcarEnAliclik(p); hechos.push('#' + n); }
     }
-    return responder(hechos.length ? `Marcados en Aliclik y clientes avisados: ${hechos.join(', ')} ✅` : 'No encontré esos pedidos.');
+    return responder(hechos.length ? `Programados con el courier y clientes avisados: ${hechos.join(', ')} ✅` : 'No encontré esos pedidos.');
   }
   if (c === 'guia') {
     const p = buscar(num);
@@ -894,7 +922,7 @@ const confirmarPago = conHoja(confirmarPagoInterno);
 const cambiarFlete = conHoja(cambiarFleteInterno);
 
 module.exports = {
-  reconocerCliente, buscarCliente,
+  reconocerCliente, buscarCliente, tipoEnvioPorDireccion,
   resumen, iniciarResumenAutomatico, horaLima, recordatoriosReparto,
   ESTADOS, montoEsperado, saldoShalom, fleteShalom, saldoContraentrega, filaAliclik,
   nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,

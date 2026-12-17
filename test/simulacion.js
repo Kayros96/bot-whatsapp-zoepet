@@ -92,8 +92,9 @@ const ok = (msg) => console.log('✔', msg);
   await pedido(1002, 120, '987651234', 'Luis', 'Rojas', 'Juliaca', 'Puno');
   await waMsg('51987651234', 'pedido 1002');
   await espera();
-  assert.match(msgs('51987651234')[0].text.body, /S\/ 100\.00[\s\S]*Shalom[\s\S]*flete \(S\/ 8 a 12\)/);
-  ok('Puno → Shalom: explica que se descuenta la seña y el flete (S/ 8 a 12)');
+  assert.match(msgs('51987651234')[0].text.body, /agencia Shalom más cercana[\s\S]*courier contraentrega no llega[\s\S]*S\/ 100\.00[\s\S]*flete de Shalom \(S\/ 8 a 12[\s\S]*2 a 3 días/);
+  assert.strictEqual(db.pedido('1002').tipoEnvio, 'shalom');
+  ok('Puno (fuera de Lima) → Shalom automático: "el courier no llega", seña y flete (S/ 8 a 12)');
 
   await waMsg('51987651234', '', { image: true });
   await espera();
@@ -102,17 +103,13 @@ const ok = (msg) => console.log('✔', msg);
   ok('Captura del cliente → se guarda como comprobante, pero NO confirma el pago');
 
   await yape('Yape! LUIS ROJAS te envió un pago por S/ 20');
-  assert.strictEqual(db.pedido('1002').estado, 'por_definir_envio');
-  assert.ok(reciente('51987651234', /revisando la cobertura/));
+  assert.strictEqual(db.pedido('1002').estado, 'por_enviar_shalom');
+  assert.ok(reciente('51987651234', /courier contraentrega no tiene llegada[\s\S]*cuál es la agencia Shalom más cercana/));
   assert.ok(reciente('51987651234', /Google Maps/));
-  assert.match(ultimo('51900000000') + msgs('51900000000').slice(-3).map((x) => x.text?.body).join(), /shalom 1002/);
-  await waMsg('51900000000', 'shalom 1002');
-  await espera();
-  assert.ok(reciente('51987651234', /courier contraentrega no tiene llegada[\s\S]*agencia Shalom más cercana/));
   await waMsg('51987651234', 'Shalom Plaza Vea Juliaca');
   await espera();
   assert.strictEqual(db.pedido('1002').agenciaShalom, 'Shalom Plaza Vea Juliaca');
-  ok('Puno sin cobertura → tú revisas Aliclik y eliges Shalom → pide agencia y Maps');
+  ok('Seña pagada → pide la agencia Shalom más cercana y la ubicación');
 
   await waMsg('51900000000', '1002 10', { image: true });
   await espera();
@@ -182,16 +179,16 @@ const ok = (msg) => console.log('✔', msg);
   // Hoja de Google y resumen
   await espera();
   const f1001 = hoja.filter((x) => x.fila.pedido === '1001').at(-1).fila;
-  assert.strictEqual(f1001.canal, 'Mañana – Lima'); assert.strictEqual(f1001.promo, 'X2'); assert.strictEqual(f1001.unidades, 2);
+  assert.strictEqual(f1001.canal, 'Contraentrega Lima'); assert.strictEqual(f1001.flete, 10); assert.strictEqual(f1001.promo, 'X2'); assert.strictEqual(f1001.unidades, 2);
   assert.strictEqual(f1001.estado, 'Cargado'); assert.strictEqual(f1001.saldo, 100); assert.match(f1001.fecha, /^\d{4}-\d{2}-\d{2}$/);
   const f1002 = hoja.filter((x) => x.fila.pedido === '1002').at(-1).fila;
-  assert.strictEqual(f1002.canal, 'Shalom'); assert.strictEqual(f1002.estado, 'Saldo pagado'); assert.strictEqual(f1002.clave, '1234');
+  assert.strictEqual(f1002.canal, 'Shalom Provincia'); assert.strictEqual(f1002.flete, 10); assert.strictEqual(f1002.estado, 'Saldo pagado'); assert.strictEqual(f1002.clave, '1234');
   assert.ok(!hoja.some((x) => x.fila.pedido === '1006'));
-  ok('Hoja de Google: canal (Mañana/Tarde/Shalom), promo X2, estado y clave correctos');
+  ok('Hoja de Google: canal (Contraentrega Lima / Shalom), costo de envío, promo X2, estado y clave correctos');
 
   await waMsg('51900000000', 'hoy');
   await espera();
-  assert.match(ultimo('51900000000'), /5 adelantos[\s\S]*Contraentrega \(subir a Aliclik\): 3[\s\S]*Shalom \(por enviar\): 2/);
+  assert.match(ultimo('51900000000'), /5 adelantos[\s\S]*Contraentrega \(programar con el courier\): 3[\s\S]*Shalom \(por enviar\): 2/);
   ok('"hoy" → resumen: 5 adelantos, 3 contraentrega y 2 Shalom');
 
   // Información del producto
@@ -292,26 +289,26 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(w3.nombre, 'Ana María Torres Paz'); assert.strictEqual(w3.referencia, 'frente al parque'); assert.strictEqual(w3.productos.length, 2);
   ok('Entiende el mensaje nuevo de la página (emojis + DNI)');
 
-  // Tu personal elige "Shalom" en la hoja de Google → el bot le escribe al cliente
-  await pedido(1020, 120, '911122233', 'Rosa', 'Quispe', 'Juliaca', 'Puno');
+  // Distrito de Lima que no está en el tarifario → tu personal elige el canal en la hoja
+  await pedido(1020, 120, '911122233', 'Rosa', 'Quispe', 'Mi Peru', 'Callao');
   await waMsg('51911122233', 'pedido 1020');
   await yape('Yape! ROSA QUISPE te envió un pago por S/ 20');
   assert.strictEqual(db.pedido('1020').estado, 'por_definir_envio');
-  let rh = await post('/api/hoja', { pedido: '1020', canal: 'Shalom', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
+  let rh = await post('/api/hoja', { pedido: '1020', canal: 'Shalom Lima', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
   assert.strictEqual(JSON.parse(rh.body).estado, 'por_enviar_shalom');
   assert.ok(reciente('51911122233', /courier contraentrega no tiene llegada[\s\S]*cuál es la agencia Shalom más cercana/));
   await post('/api/hoja', { pedido: '1020', canal: 'Shalom', estado: 'Confirmado', flete: 8 }, { 'x-clave': 'panel123' });
   assert.strictEqual(db.pedido('1020').flete, 8);
   assert.strictEqual(require('../src/bot').saldoShalom(db.pedido('1020')), 92);
-  await pedido(1021, 100, '911122244', 'Juan', 'Rios', 'Arequipa', 'Arequipa');
+  await pedido(1021, 100, '911122244', 'Juan', 'Rios', 'Mi Peru', 'Callao');
   await waMsg('51911122244', 'pedido 1021');
   await espera();
   await yape('Yape! JUAN RIOS te envió un pago por S/ 20');
-  await post('/api/hoja', { pedido: '1021', canal: 'Tarde – Provincia', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
-  rh = await post('/api/hoja', { pedido: '1021', canal: 'Tarde – Provincia', estado: 'Cargado' }, { 'x-clave': 'panel123' });
+  await post('/api/hoja', { pedido: '1021', canal: 'Contraentrega Lima', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
+  rh = await post('/api/hoja', { pedido: '1021', canal: 'Contraentrega Lima', estado: 'Cargado' }, { 'x-clave': 'panel123' });
   assert.strictEqual(JSON.parse(rh.body).estado, 'en_aliclik');
-  assert.ok(reciente('51911122244', /programado para envío[\s\S]*2 a 3 días/));
-  assert.ok(!db.pedido('1021').aliclik.recordarEl);
+  assert.ok(reciente('51911122244', /programado para envío[\s\S]*24 horas/));
+  assert.ok(db.pedido('1021').aliclik.recordarEl);
   assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /separación de S\/ 20\.00 como seña\*[\s\S]*salga del almacén/);
   ok('Tu personal cambia Canal/Estado/Flete en la hoja → el bot avisa al cliente (Shalom o courier)');
 
@@ -334,13 +331,21 @@ Referencia: Óvalo Quiñones`);
   ok('Shalom: al día siguiente "va en camino" con orden y código; al 3er día "yapea tu saldo, tienes 48 h"');
 
   await bot.recordatoriosReparto(en(1));
-  assert.ok(reciente('51911122244', /va en camino a Arequipa[\s\S]*2 a 3 días/));
   await waMsg('51900000099', 'flete 1005 12');
   await espera();
   assert.strictEqual(db.pedido('1005').flete, 12);
   assert.match(ultimo('51900000099'), /Flete de #1005 = S\/ 12\.00/);
   ok('Un celular del equipo también puede mandar guías y comandos (la respuesta le llega a él)');
-  ok('Aliclik provincia: al día siguiente "va en camino, llega en 2 a 3 días"');
+  const { tipoEnvioPorDireccion: tipo } = require('../src/bot');
+  const t = (distrito, provincia) => { const x = { distrito, provincia }; return [tipo(x), x.tarifaCourier]; };
+  assert.deepStrictEqual(t('Surco', 'Lima'), ['aliclik', 10]);
+  assert.deepStrictEqual(t('San Juan de Lurigancho', 'Lima'), ['aliclik', 10]);
+  assert.deepStrictEqual(t('Pachacamac', 'Lima'), ['aliclik', 19]);
+  assert.deepStrictEqual(t('Chosica', 'Lima'), ['shalom', 22]);
+  assert.deepStrictEqual(t('Pucusana', 'Lima'), ['shalom', 28]);
+  assert.deepStrictEqual(t('Cusco', 'Cusco'), ['shalom', undefined]);
+  assert.deepStrictEqual(t('Distrito raro', 'Lima'), [null, undefined]);
+  ok('Tarifario: hasta S/ 20 → contraentrega (Surco 10, Pachacámac 19); más de S/ 20 o provincia → Shalom; desconocido → lo decides tú');
 
   // ===== Postventa y cliente que vuelve =====
   // Pedido 5001 (Juan Carlos, Lima, contraentrega) → subido a Aliclik → el cliente avisa que le llegó

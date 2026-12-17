@@ -71,12 +71,14 @@ module.exports = function panel(app) {
     const p = db.pedido(pedido);
     if (!p) return res.status(404).json({ error: 'Pedido no encontrado' });
     try {
-      const tipo = /shalom/i.test(canal || '') ? 'shalom' : /lima|provincia/i.test(canal || '') ? 'aliclik' : null;
+      const tipo = /shalom/i.test(canal || '') ? 'shalom' : /contraentrega|mañana|tarde/i.test(canal || '') ? 'aliclik' : null;
       if (tipo && tipo !== p.tipoEnvio && ['por_definir_envio', 'por_subir_aliclik', 'por_enviar_shalom'].includes(p.estado)) {
         if (p.estado !== 'por_definir_envio') p.estado = 'por_definir_envio';
         await bot.elegirEnvio(p, tipo);
       }
-      if (Number(flete) > 0 && Number(flete) !== Number(p.flete)) await bot.cambiarFlete(p, Number(flete));
+      // Columna "Costo envío": en Shalom es el flete de la guía (cambia el saldo); en contraentrega, la tarifa del courier
+      if (Number(flete) > 0 && p.tipoEnvio === 'shalom' && Number(flete) !== Number(p.flete)) await bot.cambiarFlete(p, Number(flete));
+      if (Number(flete) > 0 && p.tipoEnvio === 'aliclik') { p.tarifaCourier = Number(flete); db.guardarPedido(p); }
       // "Cargado" (subido a Aliclik) o "Enviado" en un pedido contraentrega → aviso de 24 h (una sola vez)
       if (['Cargado', 'Enviado'].includes(estado) && (p.estado === 'por_subir_aliclik' || (p.estado === 'en_aliclik' && !p.aliclik?.avisado))) await bot.marcarEnAliclik(p);
       if (estado === 'Recogido' && !['entregado', 'cancelado'].includes(p.estado)) await bot.marcarEntregado(p);
