@@ -44,12 +44,13 @@ app.get('/whatsapp', (req, res) => {
 
 // ---- WhatsApp: mensajes de clientes ----
 app.post('/whatsapp', async (req, res) => {
-  if (!wa.firmaValida(req)) return res.sendStatus(401);
+  if (!wa.firmaValida(req)) { console.warn('[WHATSAPP] Firma inválida'); return res.sendStatus(401); }
   res.sendStatus(200); // responder rápido a Meta
   try {
     for (const entry of req.body.entry || []) {
       for (const ch of entry.changes || []) {
         for (const msg of ch.value?.messages || []) {
+          console.log(`[WHATSAPP] Mensaje de ${String(msg.from).slice(0, -4)}**** (${msg.type})`);
           await bot.mensajeCliente(msg.from, {
             texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || '',
             esImagen: msg.type === 'image' || msg.type === 'document',
