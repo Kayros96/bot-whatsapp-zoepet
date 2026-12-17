@@ -313,8 +313,8 @@ async function confirmarPagoInterno(p, pago, como) {
 }
 
 // Busca un Yape que llegó y quedó sin asignar.
-// Un solo pago suelto del monto esperado y reciente → se asigna. Si hay varios (típico: muchos adelantos de S/ 20),
-// NO adivinamos: usamos el nombre del titular del Yape que nos da el cliente.
+// Solo se asigna si el nombre del titular del Yape coincide con el cliente (o con el nombre que nos da).
+// Nunca por monto solo: llegan Yapes de otras personas.
 async function buscarPagoSuelto(p, { nombre } = {}) {
   const monto = montoEsperado(p);
   if (monto === null) return false;
@@ -327,7 +327,6 @@ async function buscarPagoSuelto(p, { nombre } = {}) {
   } else {
     const porNombre = mismos.filter(({ x }) => parecidoNombres(p.nombre, x.nombre) >= 0.5);
     if (porNombre.length === 1) i = porNombre[0].i;
-    else if (mismos.length === 1 && Date.now() - Date.parse(mismos[0].x.recibido) < 2 * 3600e3) i = mismos[0].i;
   }
   if (i === -1) return mismos.length ? 'pedir_nombre' : false;
   const [pago] = d.pagosSinPedido.splice(i, 1);
@@ -343,9 +342,10 @@ async function pagoYapeRecibido(pago) {
   pago = { ...pago, recibido: ahora() };
   const candidatos = esperandoPago().filter((p) => Math.abs(montoEsperado(p) - pago.monto) < 0.01);
 
+  // Solo confirmamos solo si el pago es de la persona que estamos atendiendo: monto + nombre del titular.
+  // Llegan Yapes de otras personas (pedidos tomados a mano, etc.), así que el monto solo NUNCA basta.
   let elegido = null;
-  if (candidatos.length === 1) elegido = candidatos[0];
-  else if (candidatos.length > 1) {
+  if (candidatos.length) {
     const puntajes = candidatos
       .map((p) => ({ p, s: Math.max(parecidoNombres(pago.nombre, p.nombre), parecidoNombres(pago.nombre, p.nombreYape)) }))
       .sort((a, b) => b.s - a.s);

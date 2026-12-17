@@ -63,6 +63,10 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(m[1].image.link, 'https://bot.ejemplo.com/qr.png');
   ok('Lima → contraentrega: pide adelanto S/ 20 y explica que paga S/ 100 al courier');
 
+  assert.strictEqual((await yape('Yape! PEDRO GOMEZ te envió un pago por S/ 20')).resultado, 'ambiguo');
+  assert.strictEqual(db.pedido('1001').estado === 'por_subir_aliclik', false);
+  db.get().pagosSinPedido.length = 0;
+  ok('Yape de OTRA persona con el mismo monto → NO confirma el pedido (avisa al equipo para verificar)');
   assert.strictEqual((await yape('Yape! ANA TORRES te envió un pago por S/ 20')).resultado, 'confirmado');
   assert.ok(reciente('51912345678', /Recibimos tu adelanto[\s\S]*Al recibirlo pagas \*S\/ 100\.00\*/));
   assert.strictEqual(db.pedido('1001').estado, 'por_subir_aliclik');
