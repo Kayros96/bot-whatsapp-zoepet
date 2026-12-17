@@ -541,7 +541,7 @@ async function postventa(p) {
   const lineas = [
     `🎉 ¡${nombre}, qué alegría que tu engreído ya tenga su *ZÖE-PET*! 🐶💜`,
     '',
-    '📌 *Para mejores resultados:* aplica *2 veces en la mañana y 2 veces en la tarde*, durante *30 días* (tratamiento completo). Te dejo la guía de uso 👇',
+    '📌 *Para mejores resultados:* aplica *2 veces al día* en el área afectada (*mañana y tarde*), durante *1 mes* (tratamiento recomendado). Te dejo la guía de uso 👇',
   ];
   if (c?.registrado) {
     lineas.push('', `⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁`);
