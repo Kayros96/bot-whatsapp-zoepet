@@ -78,11 +78,44 @@ function tarifaDistrito(p) {
   const k = Object.keys(mapa).filter((x) => x.length > 3 && (` ${d} `).includes(` ${x} `)).sort((a, b) => b.length - a.length)[0];
   return k ? mapa[k] : null;
 }
+// Cobertura del courier en provincias (contenido/cobertura-courier.json): provincia → horas + distritos.
+let coberturaCache = null;
+function coberturaCourier() {
+  if (coberturaCache) return coberturaCache;
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'contenido', 'cobertura-courier.json'), 'utf8'));
+    coberturaCache = Object.entries(c.provincias || {}).map(([prov, v]) => ({ provincia: prov, horas: v.horas, distritos: v.distritos.map((d) => ({ nombre: d, n: norm(d) })) }));
+  } catch (e) { console.error('cobertura-courier.json:', e.message); coberturaCache = []; }
+  return coberturaCache;
+}
+// { provincia, distrito, horas } si el courier entrega ahí; null si no.
+function coberturaDe(p) {
+  const d = norm(p.distrito), lista = coberturaCourier();
+  const zonas = [p.provincia, p.departamento].map(norm).filter(Boolean);
+  const prov = lista.find((x) => zonas.includes(norm(x.provincia)));
+  if (prov) {
+    const hit = d ? prov.distritos.find((x) => x.n === d || (` ${d} `).includes(` ${x.n} `)) : prov.distritos.find((x) => x.n === norm(prov.provincia));
+    return hit ? { provincia: prov.provincia, distrito: hit.nombre, horas: prov.horas } : null;
+  }
+  if (!d) return null;
+  // Sin provincia reconocida: el distrito solo vale si su nombre es único en la lista
+  const hits = lista.flatMap((x) => x.distritos.filter((y) => y.n === d).map((y) => ({ provincia: x.provincia, distrito: y.nombre, horas: x.horas })));
+  return hits.length === 1 ? hits[0] : null;
+}
+
 function tipoEnvioPorDireccion(p) {
   if (!p.distrito && !p.provincia && !p.departamento) return null;
-  if (!enLimaCallao(p)) { p.sinCobertura = true; return 'shalom'; }
+  if (!enLimaCallao(p)) {
+    const c = coberturaDe(p);
+    if (c) { p.horasCourier = c.horas; p.sinCobertura = false; return 'aliclik'; }
+    p.sinCobertura = true; return 'shalom';
+  }
   const t = tarifaDistrito(p);
-  if (!t) return null;
+  if (!t) {
+    const c = coberturaDe(p);
+    if (c && norm(c.provincia) !== 'lima' && norm(c.provincia) !== 'callao') { p.horasCourier = c.horas; return 'aliclik'; }
+    return null;
+  }
   p.tarifaCourier = t.precio;
   if (t.precio <= tarifas().limite) return 'aliclik';
   p.sinCobertura = true;
@@ -93,7 +126,8 @@ const LINEA = '┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
 const esLima = (p) => enLimaCallao(p);
 const plazo = (p) => (p.tipoEnvio === 'shalom'
   ? (esLima(p) ? '⏱️ Llega a tu agencia Shalom en *1 a 2 días*' : '⏱️ Llega a tu agencia Shalom en *2 a 3 días*, según la distancia')
-  : esLima(p) ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)' : '⏱️ Entrega en *2 a 3 días* hábiles');
+  : esLima(p) && !p.horasCourier ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)' : `⏱️ Entrega en aprox. *${horasTxt(p)}* desde el despacho`);
+const horasTxt = (p) => (p.horasCourier ? `${p.horasCourier} horas` : '2 a 3 días');
 const PIDE_MAPS = '📍 *Último paso:* envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Así el courier llega exacto y tu pedido no se pierde 🛵🐾';
 
 function explicarEnvio(p) {
@@ -103,7 +137,7 @@ function explicarEnvio(p) {
   if (p.tipoEnvio === 'shalom') {
     return `🏪 *Envío a tu agencia Shalom más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${plazo(p)}`;
   }
-  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura: te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Shalom: 1 a 3 días según la distancia`;
+  return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura (Lima y principales ciudades): te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincias con courier: 24 a 72 horas · Shalom: 1 a 3 días`;
 }
 
 function instruccionesPago(p) {
@@ -150,7 +184,7 @@ const ESTADO_HOJA = {
 function canal(p) {
   if (p.tipoEnvio === 'shalom') return esLima(p) ? 'Shalom Lima' : 'Shalom Provincia';
   if (p.tipoEnvio !== 'aliclik') return 'Por definir';
-  return 'Contraentrega Lima';
+  return esLima(p) ? 'Contraentrega Lima' : 'Contraentrega Provincia';
 }
 
 async function aHoja(p) {
@@ -432,7 +466,7 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
   if (!p.telefono || yaAvisado) return;
   await wa.avisar(p.telefono, [
     `🚚 ¡Tu pedido *#${p.numero}* ya está programado para envío! 🐾`,
-    esLima(p) ? '⏱️ Te llega en un plazo de *24 horas*.' : '⏱️ Te llega en *2 a 3 días*.',
+    esLima(p) && !p.horasCourier ? '⏱️ Te llega en un plazo de *24 horas*.' : `⏱️ Te llega en aprox. *${horasTxt(p)}*.`,
     p.aliclik.codigo ? `Código de seguimiento: *${p.aliclik.codigo}*` : '',
     p.aliclik.url ? `Rastréalo aquí: ${p.aliclik.url}` : '',
     `\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al motorizado.`,
@@ -476,7 +510,7 @@ async function seguimientos(ms) {
       await enviar('preguntaEntrega', `🐾 ${nombre(p)}, ¿pudiste recoger tu pedido *#${p.numero}* en Shalom? Respóndeme *SÍ* y te envío la guía para aplicarlo 💜`);
     }
     if (p.estado === 'en_aliclik' && !esLima(p) && p.aliclik?.avisado && diasLima(p.aliclik.avisado, ms) >= 1) {
-      await enviar('aliclik1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino a ${p.provincia || 'tu ciudad'} 🐾\nLlega en 2 a 3 días y el courier te escribirá por WhatsApp antes de entregarlo. Ten listo tu pago de *${soles(saldoContraentrega(p))}* 💜`);
+      await enviar('aliclik1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino a ${p.provincia || 'tu ciudad'} 🐾\nLlega en aprox. ${horasTxt(p)} y el courier te escribirá por WhatsApp antes de entregarlo. Ten listo tu pago de *${soles(saldoContraentrega(p))}* 💜`);
     }
   }
   return n;

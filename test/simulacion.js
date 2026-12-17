@@ -343,7 +343,17 @@ Referencia: Óvalo Quiñones`);
   assert.deepStrictEqual(t('Pachacamac', 'Lima'), ['aliclik', 19]);
   assert.deepStrictEqual(t('Chosica', 'Lima'), ['shalom', 22]);
   assert.deepStrictEqual(t('Pucusana', 'Lima'), ['shalom', 28]);
-  assert.deepStrictEqual(t('Cusco', 'Cusco'), ['shalom', undefined]);
+  const h = (distrito, provincia, departamento) => { const x = { distrito, provincia, departamento }; return [tipo(x), x.horasCourier]; };
+  assert.deepStrictEqual(h('Wanchaq', 'Cusco', 'Cusco'), ['aliclik', 72]);
+  assert.deepStrictEqual(h('Cayma', 'Arequipa', 'Arequipa'), ['aliclik', 72]);
+  assert.deepStrictEqual(h('Miraflores', 'Arequipa', 'Arequipa'), ['aliclik', 72]);
+  assert.deepStrictEqual(h('Huanuco', 'Huanuco', 'Huanuco'), ['aliclik', 24]);
+  assert.deepStrictEqual(h('Tarapoto', 'San Martin', 'San Martin'), ['aliclik', 48]);
+  assert.deepStrictEqual(h('Santa Eulalia', 'Huarochiri', 'Lima')[0], 'shalom'); // en Lima manda el tarifario (más de S/ 20)
+  assert.deepStrictEqual(h('Juanjui', 'Mariscal Caceres', 'San Martin'), ['shalom', undefined]);
+  assert.deepStrictEqual(h('Yura', 'Arequipa', 'Arequipa'), ['shalom', undefined]);
+  assert.deepStrictEqual(h('Pucallpa', '', ''), ['aliclik', 48]);
+  ok('Cobertura courier en provincias (AliDriver): Cusco/Arequipa 72 h, Huánuco 24 h, Tarapoto 48 h; fuera de la lista → Shalom');
   assert.deepStrictEqual(t('Distrito raro', 'Lima'), [null, undefined]);
   ok('Tarifario: hasta S/ 20 → contraentrega (Surco 10, Pachacámac 19); más de S/ 20 o provincia → Shalom; desconocido → lo decides tú');
 

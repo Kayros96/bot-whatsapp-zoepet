@@ -1,0 +1,421 @@
+{
+ "_nota": "Cobertura del courier contraentrega (AliDriver, coberturasalidriver.web.app, datos sep–nov 2026). Por provincia: horas de entrega y distritos. Lo que no está aquí va por Shalom. El equipo siempre verifica.",
+ "fuente": "https://coberturasalidriver.web.app",
+ "provincias": {
+  "Lima": {
+   "horas": 24,
+   "zona": "Lima",
+   "distritos": [
+    "Ancón",
+    "Ate",
+    "Barranco",
+    "Breña",
+    "Carabayllo",
+    "Cercado de Lima",
+    "Chaclacayo",
+    "Chorrillos",
+    "Cieneguilla",
+    "Comas",
+    "El Agustino",
+    "Independencia",
+    "Jesús María",
+    "La Molina",
+    "La Victoria",
+    "Lince",
+    "Los Olivos",
+    "Lurigancho - Chosica",
+    "Lurín",
+    "Magdalena del Mar",
+    "Miraflores",
+    "Pachacámac",
+    "Pueblo Libre",
+    "Puente Piedra",
+    "Punta Hermosa",
+    "Punta Negra",
+    "Rímac",
+    "San Bartolo",
+    "San Borja",
+    "San Isidro",
+    "San Juan de Lurigancho",
+    "San Juan de Miraflores",
+    "San Luis",
+    "San Martín de Porres",
+    "San Miguel",
+    "Santa Anita",
+    "Santa María del Mar",
+    "Santa Rosa",
+    "Santiago de Surco",
+    "Surquillo",
+    "Villa El Salvador",
+    "Villa María del Triunfo"
+   ]
+  },
+  "Callao": {
+   "horas": 24,
+   "zona": "Lima",
+   "distritos": [
+    "Bellavista",
+    "Callao",
+    "Carmen de la Legua Reynoso",
+    "La Perla",
+    "La Punta",
+    "Ventanilla"
+   ]
+  },
+  "Huarochirí": {
+   "horas": 24,
+   "zona": "Lima",
+   "distritos": [
+    "Santa Eulalia"
+   ]
+  },
+  "Trujillo": {
+   "horas": 48,
+   "zona": "Norte",
+   "distritos": [
+    "El Porvenir",
+    "Florencia de Mora",
+    "Huanchaco",
+    "La Esperanza",
+    "Laredo",
+    "Moche",
+    "Salaverry",
+    "Trujillo",
+    "Víctor Larco Herrera"
+   ]
+  },
+  "Chiclayo": {
+   "horas": 48,
+   "zona": "Norte",
+   "distritos": [
+    "Chiclayo",
+    "José Leonardo Ortiz",
+    "La Victoria",
+    "Monsefú",
+    "Pimentel",
+    "Pomalca",
+    "Reque",
+    "Santa Rosa",
+    "Tumán"
+   ]
+  },
+  "Paita": {
+   "horas": 72,
+   "zona": "Norte",
+   "distritos": [
+    "Amotape",
+    "Arenal",
+    "Colán",
+    "La Huaca",
+    "Paita",
+    "Tamarindo",
+    "Vichayal"
+   ]
+  },
+  "Santa": {
+   "horas": 24,
+   "zona": "Norte",
+   "distritos": [
+    "Chimbote",
+    "Coishco",
+    "Nuevo Chimbote",
+    "Santa Rosa"
+   ]
+  },
+  "Piura": {
+   "horas": 48,
+   "zona": "Norte",
+   "distritos": [
+    "Castilla",
+    "Catacaos",
+    "Piura",
+    "Veintiséis de Octubre"
+   ]
+  },
+  "Huaraz": {
+   "horas": 24,
+   "zona": "Norte",
+   "distritos": [
+    "Huaraz",
+    "Independencia"
+   ]
+  },
+  "Cajamarca": {
+   "horas": 48,
+   "zona": "Norte",
+   "distritos": [
+    "Cajamarca",
+    "Los Baños del Inca"
+   ]
+  },
+  "Lambayeque": {
+   "horas": 48,
+   "zona": "Norte",
+   "distritos": [
+    "Caleta San José",
+    "Lambayeque"
+   ]
+  },
+  "Sullana": {
+   "horas": 72,
+   "zona": "Norte",
+   "distritos": [
+    "Bellavista",
+    "Sullana"
+   ]
+  },
+  "Talara": {
+   "horas": 72,
+   "zona": "Norte",
+   "distritos": [
+    "Pariñas"
+   ]
+  },
+  "Huancayo": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Chilca",
+    "El Tambo",
+    "Hualhuas",
+    "Huancán",
+    "Huancayo",
+    "Huayucachi",
+    "Pariahuanca",
+    "Pilcomayo",
+    "Pucará",
+    "Quilcas",
+    "San Agustín",
+    "San Jerónimo de Tunán",
+    "Sapallanga",
+    "Sicaya",
+    "Viques"
+   ]
+  },
+  "Ica": {
+   "horas": 24,
+   "zona": "Centro",
+   "distritos": [
+    "Ica",
+    "La Tinguiña",
+    "Los Aquijes",
+    "Parcona",
+    "Pueblo Nuevo",
+    "San Juan Bautista",
+    "Subtanjalla"
+   ]
+  },
+  "Pisco": {
+   "horas": 72,
+   "zona": "Centro",
+   "distritos": [
+    "Independencia",
+    "Pisco",
+    "San Andrés",
+    "San Clemente"
+   ]
+  },
+  "Chincha": {
+   "horas": 72,
+   "zona": "Centro",
+   "distritos": [
+    "Chincha Alta",
+    "Grocio Prado",
+    "Pueblo Nuevo",
+    "Sunampe"
+   ]
+  },
+  "Huamanga": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Ayacucho",
+    "Carmen Alto",
+    "Jesús Nazareno",
+    "San Juan Bautista"
+   ]
+  },
+  "Chupaca": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Chongos Bajo",
+    "Chupaca",
+    "Huamancaca Chico",
+    "Tres de Diciembre"
+   ]
+  },
+  "San Martín": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Cacatachi",
+    "La Banda de Shilcayo",
+    "Morales",
+    "Tarapoto"
+   ]
+  },
+  "Maynas": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Belén",
+    "Iquitos",
+    "Punchana",
+    "San Juan Bautista"
+   ]
+  },
+  "Huánuco": {
+   "horas": 24,
+   "zona": "Centro",
+   "distritos": [
+    "Amarilis",
+    "Huánuco",
+    "Pillco Marca"
+   ]
+  },
+  "Coronel Portillo": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Pucallpa",
+    "Yarinacocha"
+   ]
+  },
+  "Lamas": {
+   "horas": 48,
+   "zona": "Centro",
+   "distritos": [
+    "Lamas",
+    "Rumisapa"
+   ]
+  },
+  "Arequipa": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Alto Selva Alegre",
+    "Arequipa",
+    "Cayma",
+    "Cerro Colorado",
+    "Characato",
+    "Jacobo Hunter",
+    "José Luis Bustamante y Rivero",
+    "Mariano Melgar",
+    "Miraflores",
+    "Paucarpata",
+    "Sabandía",
+    "Sachaca",
+    "Socabaya",
+    "Tiabaya",
+    "Yanahuara"
+   ]
+  },
+  "Tacna": {
+   "horas": 48,
+   "zona": "Sur",
+   "distritos": [
+    "Alto de la Alianza",
+    "Calana",
+    "Ciudad Nueva",
+    "Gregorio Albarracín",
+    "Pachía",
+    "Pocollay",
+    "Tacna"
+   ]
+  },
+  "Cusco": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Cusco",
+    "Poroy",
+    "San Jerónimo",
+    "San Sebastián",
+    "Santiago",
+    "Saylla",
+    "Wanchaq"
+   ]
+  },
+  "Quispicanchis": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Andahuaylillas - Huacarpay - Piñipampa",
+    "Lucre",
+    "Oropesa - Tipón",
+    "Urcos"
+   ]
+  },
+  "Ilo": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "El Algarrobal",
+    "Ilo",
+    "Pacocha"
+   ]
+  },
+  "Mariscal Nieto": {
+   "horas": 48,
+   "zona": "Sur",
+   "distritos": [
+    "Moquegua",
+    "Samegua"
+   ]
+  },
+  "San Román": {
+   "horas": 48,
+   "zona": "Sur",
+   "distritos": [
+    "Juliaca",
+    "San Miguel"
+   ]
+  },
+  "Anta": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Anta",
+    "Cachimayo"
+   ]
+  },
+  "Calca": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Calca",
+    "Písac"
+   ]
+  },
+  "Urubamba": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Maras - Moray",
+    "Urubamba"
+   ]
+  },
+  "Puno": {
+   "horas": 48,
+   "zona": "Sur",
+   "distritos": [
+    "Puno"
+   ]
+  },
+  "Abancay": {
+   "horas": 48,
+   "zona": "Sur",
+   "distritos": [
+    "Abancay"
+   ]
+  },
+  "Tambopata": {
+   "horas": 72,
+   "zona": "Sur",
+   "distritos": [
+    "Tambopata"
+   ]
+  }
+ }
+}
