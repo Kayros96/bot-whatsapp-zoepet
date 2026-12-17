@@ -97,6 +97,7 @@ app.post('/yape', async (req, res) => {
   if (!claveCorrecta(req.get('x-clave') || req.query.clave)) return res.sendStatus(401);
   const b = typeof req.body === 'string' ? { texto: req.body } : req.body || {};
   const texto = [b.titulo, b.texto, b.title, b.text].filter(Boolean).join(' ');
+  console.log(`[YAPE] Aviso recibido del celular: ${texto.slice(0, 120) || '(vacío)'}`);
   const pago = leerNotificacionYape(texto);
   if (!pago) return res.json({ resultado: 'no_es_pago', texto });
   res.json(await bot.pagoYapeRecibido(pago));
