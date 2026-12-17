@@ -33,7 +33,7 @@ COLS = [('Fecha',12),('Hora',8),('Pedido',9),('Cliente',22),('Celular',13),('Can
 morado = PatternFill('solid', fgColor='6B21A8'); blanco = Font(bold=True, color='FFFFFF')
 ped['A1'] = 'ZÖE-PET – PEDIDOS (los llena el bot de WhatsApp cuando el cliente paga su adelanto)'
 ped['A1'].font = Font(bold=True, size=14, color='6B21A8')
-ped['A2'] = 'TODOS los pedidos van aquí. El color de la fila dice el canal (celeste = contraentrega Lima, naranja = Shalom Lima, naranja oscuro = Shalom provincia, amarillo = por definir). Costo envío = tarifa del courier (contraentrega) o flete de la guía (Shalom). Cambia el ESTADO con la lista: Confirmado → Cargado → Enviado → En agencia → Saldo pagado → Recogido (o Devuelto / Cancelado). El TABLERO de la derecha cuenta cuántos hay en cada paso. Escribe libremente en Observaciones. Los cuadros diarios de cada mes se llenan solos desde aquí.'
+ped['A2'] = 'SOLO LLENAS: Fecha, Pedido, Cliente, Celular, Promo (X1/X2/X3), Dirección, Distrito / Prov. (ej. San Isidro / Lima) y, si es Shalom, el flete en Costo envío. Lo demás (canal, unidades, total, adelanto, saldo, costo de envío del courier) se calcula SOLO. TODOS los pedidos van aquí. El color de la fila dice el canal (celeste = contraentrega Lima, naranja = Shalom Lima, naranja oscuro = Shalom provincia, amarillo = por definir). Costo envío = tarifa del courier (contraentrega) o flete de la guía (Shalom). Cambia el ESTADO con la lista: Confirmado → Cargado → Enviado → En agencia → Saldo pagado → Recogido (o Devuelto / Cancelado). El TABLERO de la derecha cuenta cuántos hay en cada paso. Escribe libremente en Observaciones. Los cuadros diarios de cada mes se llenan solos desde aquí.'
 ped['A2'].font = Font(italic=True, color='555555'); ped.merge_cells('A2:V2'); ped['A2'].alignment = Alignment(wrap_text=True)
 ped.row_dimensions[2].height = 30
 thin = Side(style='thin', color='D9D2E3')
@@ -52,7 +52,46 @@ dv_estado = DataValidation(type='list', formula1='"Confirmado,Cargado,Enviado,En
 dv_canal = DataValidation(type='list', formula1='"Por definir,Contraentrega Lima,Shalom Lima,Shalom Provincia"', allow_blank=True)
 dv_promo = DataValidation(type='list', formula1='"X1,X2,X3"', allow_blank=True)
 for dv, rng in ((dv_estado,'O5:O2000'),(dv_canal,'F5:F2000'),(dv_promo,'G5:G2000')):
+    dv.errorStyle = 'warning'; dv.showErrorMessage = True; dv.errorTitle = 'Elige de la lista'
+    dv.error = 'Toca la celda y elige una opción de la lista (flechita).'
+    dv.showInputMessage = True; dv.promptTitle = 'Elige de la lista'
     ped.add_data_validation(dv); dv.add(rng)
+dv_promo.prompt = 'X1 = por 1 · X2 = por 2 · X3 = por 3'
+dv_canal.prompt = 'Se pone solo según el distrito. Cámbialo solo si hace falta.'
+dv_estado.prompt = 'Confirmado → Cargado → Enviado → En agencia → Saldo pagado → Recogido'
+
+# ---------- 2b) Tarifas + fórmulas automáticas en Pedidos ----------
+import json
+TJ = json.load(open('/home/user/bot-whatsapp-zoepet/contenido/tarifas-lima.json'))
+ta = wb.create_sheet('Tarifas')
+ta['A1'] = 'ZÖE-PET – TARIFAS DEL COURIER POR DISTRITO (Lima y Callao)'; ta['A1'].font = Font(bold=True, size=14, color='6B21A8')
+ta['A2'] = 'Hasta este monto va contraentrega a domicilio; si cuesta más, va por Shalom:'; ta['E2'] = TJ['limite_contraentrega']
+ta['E2'].fill = PatternFill('solid', fgColor='FEF08A'); ta['E2'].number_format = '"S/ "0'; ta['E2'].font = Font(bold=True)
+ta['A3'] = 'Puedes cambiar precios o agregar distritos abajo (celdas amarillas). El Pedidos usa esta lista para poner el canal y el costo de envío solos.'
+ta['A3'].font = Font(italic=True, color='555555')
+for i,(t,w) in enumerate([('Distrito',30),('Tarifa S/',11)], start=1):
+    c = ta.cell(row=4, column=i, value=t); c.fill = morado; c.font = blanco
+    ta.column_dimensions[get_column_letter(i)].width = w
+dist = TJ['distritos'] if isinstance(TJ['distritos'], dict) else dict(TJ['distritos'])
+filas_t = sorted(dist.items()) + [(a, dist[b]) for a,b in (TJ['otros_nombres'].items() if isinstance(TJ['otros_nombres'], dict) else TJ['otros_nombres']) if b in dist]
+for i,(n,pr) in enumerate(filas_t):
+    ta.cell(row=5+i, column=1, value=n); c = ta.cell(row=5+i, column=2, value=pr); c.fill = PatternFill('solid', fgColor='FEF9C3')
+TF = 'Tarifas!$A$5:$B$300'
+for r in range(5, 2001):
+    ped[f'AE{r}'] = f'=IF(M{r}="","",TRIM(LEFT(SUBSTITUTE(M{r},",","/"),FIND("/",SUBSTITUTE(M{r},",","/")&"/")-1)))'
+    ped[f'AF{r}'] = f'=IF(AE{r}="","",IFERROR(VLOOKUP(AE{r},{TF},2,FALSE),""))'
+    resto = f'MID(M{r},LEN(AE{r})+1,200)'
+    ped[f'F{r}'] = (f'=IF(M{r}="","",IF(AF{r}="",IF(OR(ISNUMBER(SEARCH("lima",{resto})),ISNUMBER(SEARCH("callao",{resto}))),"Por definir","Shalom Provincia"),'
+                    f'IF(AF{r}<=Tarifas!$E$2,"Contraentrega Lima","Shalom Lima")))')
+    ped[f'H{r}'] = f'=IF(G{r}="","",IFERROR(VALUE(RIGHT(TRIM(G{r}),1)),""))'
+    ped[f'I{r}'] = f'=IF(N(H{r})=0,"",IF(LEFT(F{r},6)="Shalom",INDEX(Precios!$C$4:$C$6,H{r}),INDEX(Precios!$B$4:$B$6,H{r})))'
+    ped[f'J{r}'] = f'=IF(D{r}="","",Precios!$B$10)'
+    ped[f'K{r}'] = f'=IF(N(I{r})=0,"",I{r}-N(J{r})-N(U{r})-IF(LEFT(F{r},6)="Shalom",N(T{r}),0))'
+    ped[f'O{r}'] = f'=IF(D{r}="","","Confirmado")'
+    ped[f'T{r}'] = f'=IF(F{r}="Contraentrega Lima",AF{r},"")'
+    ped[f'T{r}'].number_format = '#,##0.00'; ped[f'U{r}'].number_format = '#,##0.00'
+ped.column_dimensions['AE'].hidden = True; ped.column_dimensions['AF'].hidden = True
+
 # Colores: la FILA según el canal (cobertura contraentrega vs Shalom); Devuelto/Cancelado pintan toda la fila;
 # la celda ESTADO tiene su propio color para ver en qué paso va cada pedido.
 FILA = [('$O5="Devuelto"','FCA5A5'),('$O5="Cancelado"','D1D5DB'),
@@ -100,12 +139,11 @@ for ws in mes_sheets:
     while isinstance(ws[f'C{r}'].value, datetime.datetime):
         z = lambda a,b: f'IF(SUM({a}{r}:{b}{r})=0,"",'
         for col,(canal,promo) in CANALES.items():
-            ws[f'{col}{r}'] = f'=IFERROR(1/(1/COUNTIFS({P},$C{r},Pedidos!$F$5:$F$2000,"{canal}",Pedidos!$G$5:$G$2000,"{promo}",Pedidos!$O$5:$O$2000,"<>Cancelado")),"")'
+            ws[f'{col}{r}'] = f'=IFERROR(1/(1/COUNTIFS({P},$C{r},Pedidos!$F$5:$F$2000,"{canal}",Pedidos!$H$5:$H$2000,{promo[1]},Pedidos!$O$5:$O$2000,"<>Cancelado")),"")'
         for col,canal in DEV.items():
             ws[f'{col}{r}'] = f'=IFERROR(1/(1/SUMIFS(Pedidos!$H$5:$H$2000,{P},$C{r},Pedidos!$F$5:$F$2000,"{canal}",Pedidos!$O$5:$O$2000,"Devuelto")),"")'
-        ws[f'G{r}'] = f'={z("D","F")}N(D{r})*Precios!$B$4+N(E{r})*Precios!$B$5+N(F{r})*Precios!$B$6)'
-        ws[f'K{r}'] = f'={z("H","J")}N(H{r})*Precios!$C$4+N(I{r})*Precios!$C$5+N(J{r})*Precios!$C$6)'
-        ws[f'O{r}'] = f'={z("L","N")}N(L{r})*Precios!$C$4+N(M{r})*Precios!$C$5+N(N{r})*Precios!$C$6)'
+        for vc, cn in (('G','Contraentrega Lima'),('K','Shalom Lima'),('O','Shalom Provincia')):
+            ws[f'{vc}{r}'] = f'=IFERROR(1/(1/SUMIFS(Pedidos!$I$5:$I$2000,{P},$C{r},Pedidos!$F$5:$F$2000,"{cn}",Pedidos!$O$5:$O$2000,"<>Cancelado")),"")'
         ws[f'P{r}'] = f'=IF(SUM(D{r}:F{r},H{r}:J{r},L{r}:N{r})=0,"",N(D{r})+N(E{r})*2+N(F{r})*3+N(H{r})+N(I{r})*2+N(J{r})*3+N(L{r})+N(M{r})*2+N(N{r})*3)'
         ws[f'Q{r}'] = f'=IF(SUM(D{r}:F{r},H{r}:J{r},L{r}:N{r})=0,"",N(G{r})+N(K{r})+N(O{r}))'
         ws[f'U{r}'] = f'=IF(SUM(R{r}:T{r})=0,"",SUM(R{r}:T{r}))'
@@ -242,7 +280,7 @@ for i,(t,src,w) in enumerate(ECOL, start=1):
     en.column_dimensions[get_column_letter(i)].width = w
 for r in range(5, 2001):
     for i,(t,src,w) in enumerate(ECOL, start=1):
-        en.cell(row=r, column=i, value=f'=IF(OR(Pedidos!$C{r}="",Pedidos!{src}{r}=""),"",Pedidos!{src}{r})')
+        en.cell(row=r, column=i, value=f'=IF(OR(Pedidos!$D{r}="",Pedidos!{src}{r}=""),"",Pedidos!{src}{r})')
     en[f'A{r}'].number_format = 'dd/mm/yyyy'; en[f'H{r}'].number_format = '#,##0.00'
 for f, col in FILA:
     en.conditional_formatting.add('A5:H2000', FormulaRule(formula=[f.replace('$O5','$G5').replace('$F5','$D5')], fill=PatternFill('solid', fgColor=col), stopIfTrue=True))
@@ -271,6 +309,32 @@ en.cell(row=r, column=10, value='TOTAL').font = Font(bold=True)
 for ci in range(11, 19):
     c = en.cell(row=r, column=ci, value=f'=SUM({get_column_letter(ci)}5:{get_column_letter(ci)}17)'); c.font = Font(bold=True); c.fill = PatternFill('solid', fgColor='FFEDD5')
     if ci in (12,14,16,18): c.number_format = '#,##0.00'
+
+# Precios: los de la web (contraentrega) y la seña
+pr = wb['Precios']
+for rr, v in ((4,100),(5,120),(6,150)): pr[f'B{rr}'] = v
+pr['A10'] = 'Adelanto (seña) S/'; pr['A10'].font = Font(bold=True); pr['B10'] = 20
+pr['B10'].fill = PatternFill('solid', fgColor='FEF08A')
+
+# Gastos automáticos del mes (se calculan solos, a la vista en la pestaña Gastos)
+ga['M3'] = 'GASTOS AUTOMÁTICOS DEL MES (se calculan solos – no escribir)'; ga['M3'].font = Font(bold=True, color='B45309')
+for i,(t,w) in enumerate([('Mes',15),('Envíos courier S/',12),('Envíos Shalom S/',12),('Fabricación S/',12),('Gastos fijos S/',12),('Gastos del día S/',12),('TOTAL GASTOS S/',13)], start=13):
+    c = ga.cell(row=4, column=i, value=t); c.fill = PatternFill('solid', fgColor='B45309'); c.font = blanco; c.alignment = Alignment(horizontal='center', wrap_text=True)
+    ga.column_dimensions[get_column_letter(i)].width = w
+ga.column_dimensions['L'].width = 3
+GASTO_FILA = {}
+for k,(y,m) in enumerate([(2026,12)] + [(2027,mm) for mm in range(1,13)]):
+    r = 5 + k; er = ENV_FILA[(y,m)]; GASTO_FILA[(y,m)] = r
+    ny, nm = (y+1, 1) if m == 12 else (y, m+1)
+    d0, d1 = f'DATE({y},{m},1)', f'DATE({ny},{nm},1)'
+    ga.cell(row=r, column=13, value=f'{MESES[m-1]} {y}').font = Font(bold=True)
+    ga.cell(row=r, column=14, value=f"=Envíos!L{er}")
+    ga.cell(row=r, column=15, value=f"=Envíos!N{er}+Envíos!P{er}")
+    ga.cell(row=r, column=16, value=f'=SUMIFS(Pedidos!$H$5:$H$2000,Pedidos!$A$5:$A$2000,">="&{d0},Pedidos!$A$5:$A$2000,"<"&{d1},Pedidos!$O$5:$O$2000,"<>Cancelado",Pedidos!$O$5:$O$2000,"<>Devuelto")*Fabricación!$D$2')
+    ga.cell(row=r, column=17, value=f'=SUMIFS($I$5:$I$40,$J$5:$J$40,"<="&{d0},$K$5:$K$40,"")+SUMIFS($I$5:$I$40,$J$5:$J$40,"<="&{d0},$K$5:$K$40,">="&{d0})')
+    ga.cell(row=r, column=18, value=f'=SUMIFS($D$5:$D$3000,$A$5:$A$3000,">="&{d0},$A$5:$A$3000,"<"&{d1})')
+    c = ga.cell(row=r, column=19, value=f'=SUM(N{r}:R{r})'); c.font = Font(bold=True)
+    for ci in range(14, 20): ga.cell(row=r, column=ci).number_format = '"S/ "#,##0.00'
 
 # ---------- 9) Balance mensual (liquidación neta) + gráfico ----------
 ba = wb.create_sheet('Balance')
@@ -311,7 +375,7 @@ for k,(y,m) in enumerate(meses):
     ba.cell(row=r, column=un, value=f'=D{r}-{L(tg)}{r}').font = Font(bold=True, color='1E7B4F')
     ba.cell(row=r, column=mg, value=f'=IF(D{r}=0,"",{L(un)}{r}/D{r})')
     ba.cell(row=r, column=mg+1, value=f'=IF(B{r}=0,"",{L(un)}{r}/B{r})').number_format = '#,##0.00'
-    for ci in range(4, mg): ba.cell(row=r, column=ci).number_format = '#,##0.00'
+    for ci in range(4, mg): ba.cell(row=r, column=ci).number_format = '"S/ "#,##0.00'
     ba.cell(row=r, column=mg).number_format = '0%'
 tot = 5 + len(meses)
 ba.cell(row=tot, column=1, value='TOTAL').font = Font(bold=True)
@@ -335,7 +399,7 @@ lc.set_categories(Reference(ba, min_col=1, min_row=5, max_row=tot-1)); lc.height
 ba.add_chart(lc, f'A{tot+23}')
 
 # order sheets
-wb._sheets = [wb['Resumen general'], wb['Balance'], wb['Pedidos'], wb['Envíos'], wb['Gastos'], wb['Fabricación'], wb['Precios']] + mes_sheets
+wb._sheets = [wb['Resumen general'], wb['Balance'], wb['Pedidos'], wb['Envíos'], wb['Gastos'], wb['Fabricación'], wb['Precios']] + mes_sheets + [wb['Tarifas']]
 wb.active = 1
 wb.save('/tmp/xlwork/ZoePet_Control_Bot_Dic2026-Dic2027.xlsx')
 print('ok', [ws.title for ws in wb.worksheets])
