@@ -119,7 +119,7 @@ const ok = (msg) => console.log('✔', msg);
   await espera();
   m = msgs('51987651234').slice(-3);
   assert.match(m[0].image.link, /\/guias\/[a-f0-9]{24}\.jpg$/);
-  assert.match(m[1].text.body, /enviado por \*Shalom\*[\s\S]*flete Shalom de tu guía S\/ 10\.00[\s\S]*Pagas solo S\/ 90\.00/);
+  assert.match(m[1].text.body, /enviado por \*Shalom\*[\s\S]*flete Shalom de tu guía S\/ 10\.00[\s\S]*Monto restante: S\/ 90\.00/);
   assert.doesNotMatch(m[1].text.body, /1234/);
   assert.strictEqual(db.pedido('1002').guia.clave, '1234');
   assert.strictEqual(db.pedido('1002').flete, 10);
@@ -170,7 +170,7 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(db.pedido('1005').guia.orden, '08070184');
   assert.strictEqual(db.pedido('1005').guia.codigo, 'KCMD');
   assert.ok(reciente('51966666666', /Nro\. de orden: \*08070184\*\nCódigo: \*KCMD\*/));
-  assert.ok(reciente('51966666666', /flete Shalom de tu guía S\/ 12\.00[\s\S]*Pagas solo S\/ 88\.00/));
+  assert.ok(reciente('51966666666', /flete Shalom de tu guía S\/ 12\.00[\s\S]*Monto restante: S\/ 88\.00/));
   assert.match(JSON.parse(r.body).mensaje, /Leí la guía: flete \*S\/ 12\.00\*/);
   ok('Subir guía sin escribir flete → el bot lee la foto (TOTAL S/ 12) y cobra S/ 88');
 

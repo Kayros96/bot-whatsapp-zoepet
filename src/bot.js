@@ -522,9 +522,9 @@ async function enviarGuiaInterno(p, { foto, codigo, orden, clave, flete }) {
       '🧾 *Tu saldo:*',
       `Total ${soles(p.total)} − seña ${soles(ADELANTO())} = ${soles(saldoContraentrega(p))}`,
       `− flete Shalom de tu guía ${soles(fleteShalom(p))} (nosotros te lo descontamos 💜)`,
-      `💰 *Pagas solo ${soles(saldo)}* al *${config.yape.numero}*`,
+      `💰 *Monto restante: ${soles(saldo)}* · Yape al *${config.yape.numero}*`,
       '',
-      '📍 Con el código de tu guía puedes seguir tu envío. Cuando ya esté en la agencia, yapeas el saldo, me mandas tu comprobante y te doy tu *clave de recojo* al instante 🔑',
+      '📍 Con tu guía puedes seguir tu envío. Cuando ya esté en la agencia, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante y nos envíes tu comprobante 🔑',
       `🏪 En la agencia pagas el ticket de Shalom (${soles(fleteShalom(p))}), que ya te descontamos aquí.`);
   } else if (p.guia.clave) {
     lineas.push(`🔑 Clave para recoger: *${p.guia.clave}*`);
@@ -606,9 +606,9 @@ async function seguimientos(ms) {
     if (p.estado === 'esperando_saldo' && p.guia?.enviada) {
       const d = diasLima(p.guia.enviada, ms);
       const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
-      if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar en tu agencia Shalom. Cuando lo veas *en destino*, escríbeme 🐾\n\n💰 *Tu saldo a yapear:*\nPromo ${soles(p.total)} − adelanto ${soles(ADELANTO())}${descuentoDe(p) ? ` − descuento ${soles(descuentoDe(p))}` : ''} − flete Shalom ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*\nYapea *${soles(saldoShalom(p))}* al *${config.yape.numero}* (mejor en un solo Yape), mándame el comprobante y te doy tu *clave de recojo* al instante 🔑\n⏰ Shalom da *48 horas* para recogerlo desde que llega.`);
-      else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nApenas llegue, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave de recojo al toque 🔑💜`);
-      else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nApenas esté en tu agencia, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave 💜`);
+      if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar en tu agencia Shalom. Cuando lo veas *en destino*, escríbeme 🐾\n\n💰 *Monto restante:*\nPromo ${soles(p.total)} − adelanto ${soles(ADELANTO())}${descuentoDe(p) ? ` − descuento ${soles(descuentoDe(p))}` : ''} − flete Shalom ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*\n\n🔑 Para poder brindarte tu *clave de recojo*, requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* al *${config.yape.numero}* y nos envíes tu comprobante.\n⏰ Shalom da *48 horas* para recogerlo desde que llega.`);
+      else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nCuando llegue, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 🔑💜`);
+      else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nCuando esté en tu agencia, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 💜`);
     }
     const horaAhora = new Date(ms - 5 * HORA).getUTCHours();
     if (p.estado === 'en_aliclik' && esLima(p) && p.aliclik?.recordado && fechaLima(Date.parse(p.aliclik.recordado)) === fechaLima(ms) && horaAhora >= 19) {
