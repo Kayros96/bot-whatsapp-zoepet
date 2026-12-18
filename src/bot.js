@@ -400,13 +400,16 @@ async function confirmarPagoInterno(p, pago, como) {
 // Busca un Yape que llegó y quedó sin asignar.
 // Solo se asigna si el nombre del titular del Yape coincide con el cliente (o con el nombre que nos da).
 // Nunca por monto solo: llegan Yapes de otras personas.
-async function buscarPagoSuelto(p, { nombre } = {}) {
+async function buscarPagoSuelto(p, { nombre, codigo } = {}) {
   const monto = faltaPagar(p);
   if (monto === null) return false;
   const d = db.get();
   const mismos = d.pagosSinPedido.map((x, i) => ({ x, i })).filter(({ x }) => Math.abs(x.monto - monto) < 0.01);
   let i = -1;
-  if (nombre) {
+  // Código de seguridad del Yape (3 dígitos): sale en la notificación del dueño y en el comprobante del cliente
+  const porCodigo = codigo ? mismos.filter(({ x }) => x.codigo && String(x.codigo) === String(codigo)) : [];
+  if (porCodigo.length === 1) i = porCodigo[0].i;
+  else if (nombre) {
     const ok = mismos.filter(({ x }) => parecidoNombres(nombre, x.nombre) >= 0.5);
     if (ok.length === 1) i = ok[0].i;
   } else {
@@ -420,7 +423,7 @@ async function buscarPagoSuelto(p, { nombre } = {}) {
   return true;
 }
 
-const PIDE_NOMBRE = (monto) => `Nos llegaron varios pagos de ${soles(monto)} 🙌 Para ubicar el tuyo, escríbeme el *nombre del titular del Yape* con el que pagaste (nombre y apellido, como sale en tu Yape).`;
+const PIDE_NOMBRE = (monto) => `Nos llegaron varios pagos de ${soles(monto)} 🙌 Para ubicar el tuyo, escríbeme el *código de seguridad* de 3 dígitos que sale en tu comprobante de Yape 🔢 (o el *nombre del titular* con el que pagaste).`;
 
 // ---------- Yape ----------
 async function pagoYapeRecibido(pago) {
@@ -925,8 +928,9 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (monto !== null) {
     const nombre = p.pideNombre && /[a-záéíóúñ]{2,}.*\s+[a-záéíóúñ]{2,}/i.test(texto) && !RE_PAGUE.test(texto)
       ? texto.replace(/^(perd[oó]n,?\s*)?(es|soy|a nombre de|el titular es|titular:?)\s+/i, '').trim() : null;
-    if (esImagen || RE_PAGUE.test(texto) || nombre) {
-      const r = await buscarPagoSuelto(p, { nombre });
+    const codigo = (String(texto).match(/(?:^|\D)(\d{3})(?!\d)/) || [])[1] || null;
+    if (esImagen || RE_PAGUE.test(texto) || nombre || (codigo && /^\D{0,40}\d{3}\D{0,20}$/.test(texto))) {
+      const r = await buscarPagoSuelto(p, { nombre, codigo });
       if (r === true) return;
       p.clienteDiceQuePago = ahora();
       if (nombre) p.nombreYape = nombre;

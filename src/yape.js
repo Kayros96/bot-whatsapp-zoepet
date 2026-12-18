@@ -2,7 +2,7 @@
 // Ejemplo: "Yape! JUAN PEREZ te envió un pago por S/ 50. El cód. de seguridad es: 123"
 function leerNotificacionYape(texto) {
   const t = String(texto || '').replace(/\s+/g, ' ');
-  const m = t.match(/(?:Yape!?\s*)?([A-Za-zÁÉÍÓÚÑÜáéíóúñü.' ]+?)\s+te\s+(?:ha\s+)?envi(?:ó|o|ado)\s+un\s+pago\s+(?:de|por)\s+S\/\.?\s*([\d.,]+)/i);
+  const m = t.replace(/^\s*Confirmaci[oó]n\s+de\s+pago[:.!\s-]*/i, '').match(/(?:Yape!?\s*)?([A-Za-zÁÉÍÓÚÑÜáéíóúñü.'* ]+?)\s+te\s+(?:ha\s+)?envi(?:ó|o|ado)\s+un\s+pago\s+(?:de|por)\s+S\/\.?\s*([\d.,]+)/i);
   if (!m) return leerOtroPago(t);
   let monto = m[2].replace(/[.,]$/, '');
   // "1,250.50" → 1250.50 ; "50,5" → 50.5
@@ -10,7 +10,7 @@ function leerNotificacionYape(texto) {
   monto = Number(monto.replace(/,/g, ''));
   if (!monto) return null;
   const cod = t.match(/c[oó]d(?:igo|\.)?\s*de\s*seguridad\s*(?:es)?:?\s*(\d{3,})/i);
-  return { nombre: m[1].trim().replace(/^Yape!?\s*/i, ''), monto, codigo: cod ? cod[1] : null };
+  return { nombre: m[1].trim().replace(/^Yape!?\s*/i, '').replace(/^Confirmaci[oó]n\s+de\s+pago\s*/i, ''), monto, codigo: cod ? cod[1] : null };
 }
 
 // Otros avisos de dinero recibido (Plin, BBVA, Interbank, Yape Empresa con otro texto).

@@ -52,7 +52,8 @@ const ok = (msg) => console.log('✔', msg);
   // Lector
   assert.deepStrictEqual(leerNotificacionYape('Confirmación de Pago Yape! ELVIS VALENCIA te envió un pago por S/ 92'), { nombre: 'ELVIS VALENCIA', monto: 92, codigo: null });
   assert.strictEqual(leerNotificacionYape('Yapeaste S/ 20 a Pedro'), null);
-  ok('Lee la notificación real de Yape');
+  assert.deepStrictEqual(leerNotificacionYape('Confirmación de Pago Christian Car* te envió un pago por S/ 20. El cód. de seguridad es: 629'), { nombre: 'Christian Car*', monto: 20, codigo: '629' });
+  ok('Lee la notificación real de Yape (también "Christian Car*" con código de seguridad)');
 
   // ===== CONTRAENTREGA (Lima) =====
   await pedido(1001, 120, '912345678', 'Ana', 'Torres', 'Miraflores', 'Lima');
@@ -137,7 +138,7 @@ const ok = (msg) => console.log('✔', msg);
   await waMsg('51944444444', 'ya yapeé');
   await espera();
   assert.strictEqual((await yape('Yape! ELVIS VALENCIA te envió un pago por S/ 20')).resultado, 'ambiguo');
-  assert.match(ultimo('51944444444'), /nombre del titular/);
+  assert.match(ultimo('51944444444'), /código de seguridad[\s\S]*nombre del titular/);
   await waMsg('51944444444', 'Elvis Valencia');
   await espera();
   assert.ok(reciente('51944444444', /Recibimos tu adelanto/));
@@ -425,6 +426,21 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual((await yape('Yape! ROSA VALDEZ te envió un pago por S/ 5')).resultado, 'confirmado');
   assert.notStrictEqual(db.pedido('1040').estado, 'pendiente_adelanto');
   ok('Pago en partes (15 + 5) del mismo titular → avisa lo que falta y confirma al completar');
+
+  await pedido(1041, 120, '944400022', 'Christian Nicolas', 'Cardenas Cornejo', 'Ate', 'Lima');
+  await waMsg('51944400022', 'pedido 1041');
+  await espera();
+  assert.strictEqual((await yape('Christian Car* te envió un pago por S/ 20. El cód. de seguridad es: 629')).resultado, 'confirmado');
+  ok('"Christian Car*" (apellido cortado) = Christian Nicolas Cardenas Cornejo → confirma');
+
+  await pedido(1042, 120, '944400033', 'Lucia', 'Paredes', 'Ate', 'Lima');
+  await waMsg('51944400033', 'pedido 1042');
+  await espera();
+  assert.strictEqual((await yape('Marco Sol* te envió un pago por S/ 20. El cód. de seguridad es: 418')).resultado !== 'confirmado', true);
+  await waMsg('51944400033', 'mi código es 418');
+  await espera();
+  assert.notStrictEqual(db.pedido('1042').estado, 'pendiente_adelanto');
+  ok('Pagó con el Yape de otra persona → escribe el código de seguridad (418) y se confirma');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
