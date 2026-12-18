@@ -21,7 +21,7 @@ app.get('/qr.png', (_req, res) => {
 
 // Fotos de guías y comprobantes (nombres aleatorios imposibles de adivinar)
 app.get('/guias/:archivo', (req, res) => {
-  if (!/^[a-f0-9]{24}\.(jpg|png)$/.test(req.params.archivo)) return res.sendStatus(404);
+  if (!/^[a-f0-9]{24}\.(jpg|png|pdf)$/.test(req.params.archivo)) return res.sendStatus(404);
   res.sendFile(require('path').join(config.guiasDir, req.params.archivo), (err) => err && res.sendStatus(404));
 });
 
@@ -124,6 +124,7 @@ app.post('/yape', async (req, res) => {
 
 if (require.main === module) {
   bot.iniciarResumenAutomatico();
+  bot.iniciarCargaAutomatica();
   app.listen(config.port, () => console.log(`Bot escuchando en el puerto ${config.port}${config.dryRun ? ' (modo prueba)' : ''}`));
 }
 module.exports = app;

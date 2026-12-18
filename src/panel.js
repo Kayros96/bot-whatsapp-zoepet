@@ -20,6 +20,14 @@ const csv = (filas) => {
 };
 
 module.exports = function panel(app) {
+  // PDF de pedidos a cargar (Lima / Provincia, promos X1 X2 X3)
+  app.get('/panel/carga.pdf', proteger, async (req, res) => {
+    const bot = require('./bot');
+    const fecha = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+    const pdf = await require('./cargaPdf').generar(bot.filasCarga(), { tienda: config.tienda, fecha });
+    res.type('application/pdf').send(pdf);
+  });
+
   // Lo que Zöe no supo responder (para ir mejorándola)
   app.get('/panel/preguntas', proteger, (req, res) => res.json((db.get().preguntas || []).slice(-100)));
 

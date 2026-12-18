@@ -64,6 +64,10 @@ function enviarBotonUrl(to, texto, boton, url, pie = '') {
     action: { name: 'cta_url', parameters: { display_text: boton.slice(0, 20), url } } } });
 }
 
+function enviarDocumento(to, link, filename, caption = '') {
+  return llamar({ to, type: 'document', document: { link, filename, caption } });
+}
+
 function enviarTexto(to, texto) {
   return llamar({ to, type: 'text', text: { body: texto, preview_url: true } });
 }
@@ -97,4 +101,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

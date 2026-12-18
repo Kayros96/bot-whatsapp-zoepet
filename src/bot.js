@@ -274,6 +274,42 @@ function iniciarResumenAutomatico() {
   }, 60e3).unref();
 }
 
+// ---------- PDF de pedidos a cargar (hoy se cargan, mañana se entregan) ----------
+const POR_CARGAR = ['por_definir_envio', 'por_subir_aliclik', 'por_enviar_shalom'];
+function filasCarga() {
+  return db.todos().filter((p) => POR_CARGAR.includes(p.estado)).reverse().map((p) => ({
+    numero: p.numero, nombre: p.nombre, telefono: p.telefono,
+    zona: [p.distrito, p.provincia, p.departamento].filter(Boolean).join(' / '),
+    canal: canal(p), esLima: esLima(p), agencia: p.agenciaShalom || '',
+    promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || 0, total: p.total,
+    cobrar: p.tipoEnvio === 'shalom' ? `${soles(saldoShalom(p))} (saldo Shalom)` : p.tipoEnvio === 'aliclik' ? `${soles(saldoContraentrega(p))} al entregar` : 'Por definir',
+  }));
+}
+async function enviarCarga(tel) {
+  const filas = filasCarga();
+  const fecha = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const pdf = await require('./cargaPdf').generar(filas, { tienda: config.tienda, fecha });
+  const nombre = guardarFoto(pdf, 'pdf');
+  const n = (f) => filas.filter(f).length;
+  const u = (x) => filas.filter((f) => f.promo === x).length;
+  const texto = `📄 Pedidos a cargar: ${filas.length} (Lima ${n((f) => f.esLima)} · Provincia ${n((f) => !f.esLima)}) · X1: ${u('X1')} · X2: ${u('X2')} · X3: ${u('X3')}`;
+  if (!config.publicUrl) return wa.enviarTexto(tel, texto + '\n(Falta PUBLIC_URL para mandar el PDF)');
+  const dia = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  return wa.enviarDocumento(tel, `${config.publicUrl}/guias/${nombre}`, `Pedidos-a-cargar-${dia}.pdf`, texto);
+}
+// Todos los días a la hora CARGA_HORA (Lima, por defecto 18 h) el PDF le llega al dueño
+function iniciarCargaAutomatica() {
+  if (config.cargaHora < 0) return;
+  setInterval(async () => {
+    const lima = new Date(Date.now() - 5 * 3600e3);
+    const dia = lima.toISOString().slice(0, 10);
+    const d = db.get();
+    if (lima.getUTCHours() !== config.cargaHora || d.ultimaCarga === dia || !config.ownerPhone) return;
+    d.ultimaCarga = dia; db.guardar();
+    await enviarCarga(config.ownerPhone).catch((e) => console.error('carga pdf:', e.message));
+  }, 60e3).unref();
+}
+
 // ---------- Pedidos ----------
 async function nuevoPedido(datos) {
   if (db.pedido(datos.numero)) return db.pedido(datos.numero);
@@ -867,6 +903,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
 // ---------- Comandos del dueño (desde OWNER_PHONE) ----------
 const AYUDA = `Comandos:
+• carga — PDF de pedidos a cargar hoy (Lima / Provincia, promos X1 X2 X3)
 • resumen — adelantos nuevos desde el último resumen
 • hoy — adelantos de hoy
 • pendientes — pedidos esperando un Yape
@@ -911,6 +948,8 @@ async function comandoDueno(texto, opts = {}) {
   if (['contraentrega', 'domicilio', 'courier'].includes(c)) c = 'aliclik';
   const num = (args[0] || '').replace('#', '');
   const buscar = (n) => db.pedido(n) || (responder(`No encuentro el pedido #${n}.`), null);
+
+  if (c === 'carga' || c === 'cargar' || c === 'pdf') return enviarCarga(opts.tel || config.ownerPhone);
 
   if (c === 'resumen') {
     const d = db.get();
@@ -1024,7 +1063,7 @@ const cambiarFlete = conHoja(cambiarFleteInterno);
 
 module.exports = {
   reconocerCliente, buscarCliente, tipoEnvioPorDireccion,
-  resumen, iniciarResumenAutomatico, horaLima, recordatoriosReparto,
+  resumen, iniciarResumenAutomatico, iniciarCargaAutomatica, filasCarga, enviarCarga, horaLima, recordatoriosReparto,
   ESTADOS, montoEsperado, saldoShalom, fleteShalom, saldoContraentrega, filaAliclik,
   nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,
   mensajeCliente, comandoDueno,
