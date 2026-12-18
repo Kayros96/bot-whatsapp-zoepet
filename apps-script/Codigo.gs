@@ -5,7 +5,8 @@
  *
  * Instalación (una sola vez, desde una computadora):
  *  1. Abre la hoja en Google Sheets → Extensiones → Apps Script. Borra todo y pega este archivo. Guarda.
- *  2. Cambia CLAVE (abajo) por una palabra secreta.
+ *  2. (No hace falta escribir claves: la primera vez que el bot escribe, la hoja guarda la clave
+ *     que viene en su URL y desde ahí solo acepta esa misma clave.)
  *  3. Implementar → Nueva implementación → ⚙️ Aplicación web.
  *     Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario → Implementar → Autorizar acceso.
  *  4. Copia la URL que termina en /exec y en Railway pon:
@@ -14,7 +15,13 @@
  * Lo que tú escribes a mano se respeta: el bot NUNCA borra Observaciones,
  * y el Estado solo lo hace avanzar (Confirmado → Cargado → Enviado → Recogido), nunca lo retrocede.
  */
-const CLAVE = 'CAMBIA_ESTA_CLAVE';
+// La clave se guarda sola la primera vez que el bot escribe (Propiedades del script).
+function claveGuardada(nueva) {
+  const props = PropertiesService.getScriptProperties();
+  let c = props.getProperty('CLAVE');
+  if (!c && nueva && String(nueva).length >= 12) { props.setProperty('CLAVE', String(nueva)); c = String(nueva); }
+  return c;
+}
 const HOJA = 'Pedidos';
 const FILA_INICIO = 5;
 // Columnas A..U de la pestaña Pedidos (V = Observaciones, solo tuya)
@@ -24,7 +31,8 @@ const COL_ESTADO = CAMPOS.indexOf('estado');
 const ORDEN = ['Confirmado', 'Cargado', 'Enviado', 'En agencia', 'Saldo pagado', 'Recogido', 'Devuelto', 'Cancelado'];
 
 function doPost(e) {
-  if (e.parameter.clave !== CLAVE) return salida({ error: 'clave' });
+  const clave = claveGuardada(e.parameter.clave);
+  if (!clave || e.parameter.clave !== clave) return salida({ error: 'clave' });
   const { fila } = JSON.parse(e.postData.contents);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -74,10 +82,9 @@ function salida(o) {
  *
  * Instalación (una vez): en Apps Script → Activadores (reloj ⏰) → Añadir activador →
  *   función: alEditar · evento: De una hoja de cálculo → Al editar → Guardar → Autorizar.
- * Y pon aquí la dirección de tu bot y la misma clave del panel (PANEL_CLAVE):
+ * Usa la misma clave que el bot le dio a la hoja (no hay que escribir nada).
  */
-const BOT_URL = 'https://TU-BOT.up.railway.app';
-const BOT_CLAVE = 'LA_MISMA_PANEL_CLAVE_DEL_BOT';
+const BOT_URL = 'https://bot-production-cd4d42fe.up.railway.app';
 
 function alEditar(e) {
   const h = e.range.getSheet();
@@ -91,7 +98,7 @@ function alEditar(e) {
     if (!pedido) continue;
     UrlFetchApp.fetch(BOT_URL + '/api/hoja', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { 'x-clave': BOT_CLAVE },
+      headers: { 'x-clave': claveGuardada() || '' },
       payload: JSON.stringify({
         pedido: String(pedido),
         canal: h.getRange(r, COL_CANAL).getValue(),

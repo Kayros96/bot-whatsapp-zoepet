@@ -77,7 +77,10 @@ module.exports = function panel(app) {
   });
 
   // La hoja de Google avisa cuando tu personal cambia Canal o Estado
-  app.post('/api/hoja', proteger, async (req, res) => {
+  // La hoja de Google entra con la clave de su propia URL (SHEETS_WEBHOOK_URL ...?clave=X) o con la del panel
+  const claveHoja = (() => { try { return new URL(config.sheetsUrl).searchParams.get('clave') || ''; } catch { return ''; } })();
+  const protegerHoja = (req, res, next) => (claveHoja && (req.get('x-clave') || req.query.clave) === claveHoja ? next() : proteger(req, res, next));
+  app.post('/api/hoja', protegerHoja, async (req, res) => {
     const { pedido, canal, estado, flete } = req.body || {};
     const p = db.pedido(pedido);
     if (!p) return res.status(404).json({ error: 'Pedido no encontrado' });
