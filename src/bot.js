@@ -730,13 +730,13 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (temas.length && !RE_PAGUE.test(texto)) {
     await info.responder(wa, tel, temas);
     if (!p && !temas.some((t) => t.id === 'precios')) {
-      await wa.enviarTexto(tel, `Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #1001) y te ayudo con el pago 😊`);
+      await wa.enviarTexto(tel, `Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #5001) y te ayudo con el pago 😊`);
     }
     return;
   }
 
   if (!p) {
-    return wa.enviarTexto(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo?\n📋 *Información* y *ficha técnica*\n🧴 *Modo de uso*\n🔥 *Precios y promociones*\n🚚 *Envíos*\n\n🛒 Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #1001) y te ayudo con el pago y el envío.`);
+    return wa.enviarTexto(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo?\n📋 *Información* y *ficha técnica*\n🧴 *Modo de uso*\n🔥 *Precios y promociones*\n🚚 *Envíos*\n\n🛒 Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #5001) y te ayudo con el pago y el envío.`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)
