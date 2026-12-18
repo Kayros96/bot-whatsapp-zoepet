@@ -85,7 +85,7 @@ module.exports = function conectar(app) {
       for (const redirect_uri of candidatos) {
         const q = new URLSearchParams({ client_id: config.wa.appId, client_secret: config.wa.appSecret, code, ...(redirect_uri ? { redirect_uri } : {}) });
         try { token = (await graph(`oauth/access_token?${q}`)).access_token; if (token) break; }
-        catch (e) { ultimoError = e; if (!/redirect_uri|domain/i.test(e.message)) break; }
+        catch (e) { ultimoError = e; console.warn('[CONECTAR] canje con redirect', redirect_uri === null ? '(ninguno)' : redirect_uri, '→', e.message); if (!/redirect_uri|domain/i.test(e.message)) break; }
       }
       if (!token && ultimoError) throw ultimoError;
       if (!token) throw new Error('Meta no devolvió el token');
