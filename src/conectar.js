@@ -42,7 +42,8 @@ function urlDialogo(state) {
     override_default_response_type: 'true',
     redirect_uri: volverA(),
     state,
-    extras: JSON.stringify({ setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' }),
+    // v2/v3 quedaron obsoletas (15-oct-2026). En v5 la incorporación de la app WhatsApp Business (coexistencia, QR) viene activada por defecto.
+    extras: JSON.stringify({ version: 'v5', setup: {}, featureType: 'whatsapp_business_app_onboarding', features: [{ name: 'whatsapp_business_app_onboarding' }] }),
   });
   return `https://www.facebook.com/v21.0/dialog/oauth?${q}`;
 }
