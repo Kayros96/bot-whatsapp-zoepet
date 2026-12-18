@@ -20,6 +20,9 @@ const csv = (filas) => {
 };
 
 module.exports = function panel(app) {
+  // Lo que Zöe no supo responder (para ir mejorándola)
+  app.get('/panel/preguntas', proteger, (req, res) => res.json((db.get().preguntas || []).slice(-100)));
+
   app.get('/panel', proteger, (req, res) => {
     if (req.query.clave) res.set('Set-Cookie', `panel=${encodeURIComponent(req.query.clave)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`);
     res.type('html').send(HTML);

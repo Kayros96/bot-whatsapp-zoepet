@@ -24,6 +24,40 @@
       ]
     },
     {
+      "id": "malassezia",
+      "palabras": [
+        "malassezia",
+        "malasezia",
+        "malacesia",
+        "malasesia",
+        "malacezia",
+        "malazesia",
+        "levadura",
+        "mal olor",
+        "huele feo",
+        "huele mal",
+        "olor",
+        "orejas",
+        "oreja",
+        "patitas",
+        "patas",
+        "se lame las patas",
+        "lame las patas",
+        "piel grasosa",
+        "piel oscura",
+        "por que le da",
+        "porque le da",
+        "por que le salio",
+        "porque le salio",
+        "causa",
+        "alergia al pollo",
+        "alergico al pollo",
+        "alergia a la comida"
+      ],
+      "texto": "🐾 *¿Por qué le da malassezia a mi peludito?*\n\nLa *malassezia* es un hongo que vive en la piel de los perritos, pero cuando sus defensas bajan, *se multiplica* 😟 Y pasa más de lo que crees:\n\n🌳 *Paseos y parques:* el pasto y el suelo tienen miles de microbios que se quedan en sus patitas.\n🐾 *Piel muy delicada:* entre los deditos, en las orejas y en los pliegues hay calor y humedad, justo lo que el hongo busca.\n🍗 *Alergias a la comida:* algunos perritos son alérgicos a ingredientes como el pollo, y eso debilita su piel.\n\n⏳ Si no se trata, *avanza poco a poco*: más picazón, mal olor, piel oscura y caída de pelo.\n\n✨ *ZÖE-PET™ ayuda a frenarlo:* su *plata coloidal* combate hongos y bacterias, el *aloe vera* y la *lavanda* calman la picazón, y el *aceite de coco* hidrata y protege su piel.\n📅 Aplícalo *2 veces al día por 1 mes*, aunque veas mejoría antes, para cortar el ciclo del hongo 💪\n\n💡 *Tips para cuidarlo:* sécale bien las patitas después de cada paseo o baño, revisa sus orejas y pliegues, y mantén su camita limpia 💜",
+      "imagenes": []
+    },
+    {
       "id": "ficha",
       "palabras": [
         "ficha",
@@ -204,7 +238,7 @@
       "costras",
       "lamido"
     ],
-    "texto": "Entiendo, eso le pasa a muchos peluditos 🐾 *ZÖE-PET™* fue creado justamente para el *cuidado de la piel*: ayuda a aliviar la *picazón y la irritación*, hidrata y protege la piel para que se sienta mejor.\n\nMuchos clientes lo usan para picazón, enrojecimiento y piel sensible 💜\n\n⚠️ Si tiene heridas abiertas, mucha caída de pelo o lleva tiempo así, te recomiendo que también lo vea un veterinario; el spray es un gran apoyo para su cuidado diario.\n\n¿Te paso las *promociones*?",
+    "texto": "Entiendo, eso le pasa a muchos peluditos 🐾 La picazón, el enrojecimiento y la caída de pelo muchas veces vienen de *hongos y bacterias* que se pegan en paseos y parques, o de alergias a algún alimento.\n\n✨ *ZÖE-PET™* fue creado justamente para el *cuidado de la piel*: ayuda a combatir hongos y bacterias, *alivia la picazón y la irritación*, e hidrata y protege la piel para que tu engreído vuelva a sentirse feliz 💜\n\n📅 Tratamiento recomendado: *2 veces al día por 1 mes*.",
     "imagenes": []
   },
   "_nota_confirmar": "Temas que el bot manda SOLO (sin que el cliente pregunte) apenas confirma su adelanto. Pon [] para no mandar nada.",

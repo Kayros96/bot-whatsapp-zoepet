@@ -21,9 +21,11 @@ const contiene = (texto, palabras) => palabras.some((p) => texto.includes(norm(p
 function detectar(texto) {
   const t = norm(texto);
   const c = contenido();
-  const temas = (c.temas || []).filter((x) => contiene(t, x.palabras || []));
+  let temas = (c.temas || []).filter((x) => contiene(t, x.palabras || []));
   if (c.sintomas && contiene(t, c.sintomas.palabras || [])) temas.unshift({ id: 'sintomas', ...c.sintomas });
   // "info" general solo si no pidió algo más concreto
+  // Si pregunta por malassezia, esa respuesta ya explica los síntomas
+  if (temas.some((x) => x.id === 'malassezia')) temas = temas.filter((x) => x.id !== 'sintomas');
   return temas.length > 1 ? temas.filter((x) => x.id !== 'info') : temas;
 }
 

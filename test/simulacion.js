@@ -207,7 +207,7 @@ const ok = (msg) => console.log('✔', msg);
   assert.ok(msgs('51988888888').some((x) => x.text && /Ficha técnica/.test(x.text.body)));
   await waMsg('51988888888', 'precio?');
   await espera();
-  assert.match(msgs('51988888888').pop().interactive.body.text, /promociones y ofertas del momento/);
+  assert.match(msgs('51988888888').pop().interactive.body.text, /promociones exclusivas del momento/);
   { const b = msgs('51988888888').filter((x) => x.interactive?.type === 'button').pop();
     assert.ok(b && b.interactive.action.buttons.some((x) => x.reply.title === 'Hacer mi pedido')); }
   await waMsg('51988888888', 'Hacer mi pedido');

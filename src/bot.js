@@ -64,8 +64,8 @@ function hace(tel, que, horas) {
   d.marcas[que][tel] = new Date().toISOString(); db.guardar();
   return true;
 }
-const irTienda = (tel) => wa.enviarBotonUrl(tel,
-  `🔥 Para que puedas acceder a nuestras *promociones y ofertas del momento*, toca el botón 👇\n\n🔒 *Compra segura en nuestra tienda oficial ${config.tienda}:* eliges tu promo, registras tus datos y separas con solo *S/ 20*; el resto lo pagas al recibir. Apenas hagas tu pedido *te escribimos automáticamente* por aquí para coordinar la entrega 🚚🐾`,
+const irTienda = (tel, intro = '') => wa.enviarBotonUrl(tel,
+  `${intro}🎁 *¡Dale a tu engreído el alivio que merece!* Toca el botón y descubre nuestras *promociones exclusivas del momento* 🔥\n\n🔒 *Compra segura en nuestra tienda oficial ${config.tienda}:* eliges tu promo, registras tus datos y separas con solo *S/ 20*; el resto lo pagas al recibir. Apenas hagas tu pedido *te escribimos automáticamente* por aquí para coordinar la entrega 🚚🐾`,
   'Comprar producto', require('../contenido/producto.json').tienda_url);
 const OPCIONES = [
   ['info', 'Información', 'Qué es y para qué sirve'],
@@ -76,6 +76,14 @@ const OPCIONES = [
   ['pedido', 'Hacer mi pedido', 'Pide en nuestra web oficial'],
 ];
 const menu = (tel, texto) => wa.enviarLista(tel, texto, 'Ver opciones', OPCIONES);
+// Guarda lo que Zöe no supo responder, para mejorar sus respuestas (se ve en /panel/preguntas)
+function anotarPregunta(tel, texto) {
+  if (!texto || texto.length < 3) return;
+  const d = db.get(); d.preguntas ||= [];
+  d.preguntas.push({ fecha: new Date().toISOString(), tel: String(tel).slice(-4), texto: String(texto).slice(0, 300) });
+  if (d.preguntas.length > 300) d.preguntas.splice(0, d.preguntas.length - 300);
+  db.guardar();
+}
 const RE_AGRADECE = new RegExp('^[\\s¡!.]*(?:(?:ok(?:ey|i|a)?|oki|listo|perfecto|genial|excelente|buen[ií]simo|bac[aá]n|ch[eé]vere|s[uú]per|gracias|muchas|mil|entendido|ya|vale|de acuerdo|bien|muy)[\\s,!.¡😊🥰👍🙏🐾💜❤️]*)+$', 'iu');
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-–,.]/g, ' ').replace(/\s+/g, ' ').trim();
 let tarifasCache = null;
@@ -760,6 +768,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     const resto = pidePromos ? temas.filter((t) => t.id !== 'precios') : temas;
     if (resto.length) await info.responder(wa, tel, resto);
     if (pidePromos) { hace(tel, 'ctaWeb', 6); return irTienda(tel); }
+    // Contó lo que tiene su mascota (síntomas / malassezia) → cerrar la venta con el botón de la tienda
+    if (!p && temas.some((t) => ['sintomas', 'malassezia'].includes(t.id))) { hace(tel, 'ctaWeb', 6); return irTienda(tel); }
     // Debajo de cada respuesta: botones para seguir (ficha / promociones / hacer mi pedido)
     if (!p) {
       const ids = temas.map((t) => t.id);
@@ -776,9 +786,11 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // El menú de bienvenida sale una sola vez (cada 24 h). Después, se le lleva a la web a hacer su pedido.
   if (!p && !hace(tel, 'menu', 24)) {
+    anotarPregunta(tel, texto);
     return hace(tel, 'ctaWeb', 2) ? irTienda(tel) : menu(tel, `🐾 ¿Te ayudo con algo más? Toca *Ver opciones* 👇`);
   }
   if (!p) {
+    if (!esImagen && !/^\W*(hola|holi|buen[oa]s?|hey|hi|info|alo|al[oó])\b/i.test(texto)) anotarPregunta(tel, texto);
     return menu(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo? Toca *Ver opciones* 👇`);
   }
 
