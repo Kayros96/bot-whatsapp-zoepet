@@ -622,7 +622,10 @@ async function seguimientos(ms) {
     if (p.estado === 'esperando_saldo' && p.guia?.enviada) {
       const d = diasLima(p.guia.enviada, ms);
       const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
-      if (d >= 3) await enviar('shalom3', textoEnAgencia(p, false));
+      // Recordatorio: ya se le avisó que está en la agencia y a las 24 h aún no paga el restante
+      const avisoAgencia = p.seguimientos.shalom3;
+      if (avisoAgencia && horas(avisoAgencia) >= 24) await enviar('agencia24', `⏰ ${nombre(p)}, te recordamos que tu pedido *#${p.numero}* te está esperando en tu agencia Shalom 🏪🐾\nShalom da *48 horas* para recogerlo desde que llega.\n\n🔑 Para poder brindarte tu *clave de recojo*, requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* al *${config.yape.numero}* y nos envíes tu comprobante 💜`);
+      else if (d >= 3) await enviar('shalom3', textoEnAgencia(p, false));
       else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nCuando llegue, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 🔑💜\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
       else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nCuando esté en tu agencia, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 💜\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
     }
