@@ -652,6 +652,20 @@ async function recordatoriosRepartoInterno(ms = Date.now()) {
   const horaLimaAhora = new Date(ms - 5 * 3600e3).getUTCHours();
   if (horaLimaAhora < config.recordatorioHora || horaLimaAhora >= 21) return 0;
   let n = await seguimientos(ms);
+  // Al dueño, una vez al día: pedidos Shalom en camino para que revises si ya llegaron ("agencia 5001")
+  const d = db.get();
+  if (config.ownerPhone && d.ultimoAvisoShalom !== hoy) {
+    const enCamino = Object.values(d.pedidos || {}).filter((p) => p.estado === 'esperando_saldo' && p.guia?.enviada);
+    if (enCamino.length) {
+      d.ultimoAvisoShalom = hoy; db.guardar();
+      const lin = enCamino.map((p) => {
+        const dias = diasLima(p.guia.enviada, ms);
+        const est = p.enAgencia ? 'en agencia, esperando restante' : dias >= 3 ? '⚠️ revisa si ya llegó' : 'en camino';
+        return `• #${p.numero} ${p.nombre || ''} – ${p.agenciaShalom || p.provincia || ''} · día ${dias} · ${est}${p.guia.orden ? ` · orden ${p.guia.orden}` : ''}`;
+      });
+      await wa.avisarDueno(`📦 *Shalom por revisar hoy* (${enCamino.length}):\n${lin.join('\n')}\n\nSi ya está en destino: "agencia NUMERO" y le pido el restante al cliente.`).catch(() => {});
+    }
+  }
   for (const p of Object.values(db.get().pedidos || {})) {
     const a = p.aliclik;
     if (p.estado !== 'en_aliclik' || !a?.recordarEl || a.recordado || a.recordarEl > hoy || !p.telefono) continue;
