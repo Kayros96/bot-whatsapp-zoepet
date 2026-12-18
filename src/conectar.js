@@ -26,96 +26,94 @@ async function graph(path, { method = 'GET', token, body } = {}) {
   return j;
 }
 
-const PAGINA = (appId, configId) => `<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Conectar WhatsApp – ${config.tienda}</title>
+const estilo = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#222}
-button{background:#1877f2;color:#fff;border:0;border-radius:8px;padding:14px 20px;font-size:17px;cursor:pointer;width:100%}
-button:disabled{opacity:.5}.caja{background:#f4f6f8;border-radius:10px;padding:14px;margin:16px 0}#estado{font-weight:600;margin-top:16px}</style></head>
+a.b{display:block;text-align:center;background:#1877f2;color:#fff;border-radius:8px;padding:14px 20px;font-size:17px;text-decoration:none}
+.caja{background:#f4f6f8;border-radius:10px;padding:14px;margin:16px 0}</style>`;
+
+// Dirección exacta a la que Meta devuelve al usuario (debe estar en "URI de redireccionamiento de OAuth válidos")
+const volverA = () => `${config.publicUrl}/conectar`;
+
+function urlDialogo(state) {
+  const q = new URLSearchParams({
+    client_id: config.wa.appId,
+    config_id: config.wa.configId,
+    response_type: 'code',
+    override_default_response_type: 'true',
+    redirect_uri: volverA(),
+    state,
+    extras: JSON.stringify({ setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' }),
+  });
+  return `https://www.facebook.com/v21.0/dialog/oauth?${q}`;
+}
+
+const PAGINA = (url) => `<!doctype html><html lang="es"><head>${estilo}<title>Conectar WhatsApp – ${config.tienda}</title></head>
 <body><h2>🐾 Conectar tu WhatsApp Business al bot</h2>
 <div class="caja">1. Toca el botón azul e inicia sesión con tu Facebook.<br>2. Elige <b>"Conectar tu cuenta de WhatsApp Business"</b> (la app del celular).<br>
-3. Escribe tu número <b>${config.yape.numero || ''}</b> y escanea el <b>código QR</b> con la app WhatsApp Business del celular.<br>4. Acepta compartir el historial. ¡Listo!</div>
-<button id="b" disabled>Cargando…</button><div id="estado"></div>
-<script>
-const est = (t) => document.getElementById('estado').textContent = t;
-let datos = {};
-window.addEventListener('message', (ev) => {
-  if (!/facebook\\.com$/.test(new URL(ev.origin).hostname)) return;
-  try { const d = JSON.parse(ev.data); if (d.type === 'WA_EMBEDDED_SIGNUP') {
-    if (d.data && d.data.waba_id) datos = { wabaId: d.data.waba_id, phoneNumberId: d.data.phone_number_id };
-    if (d.event === 'CANCEL') est('Se canceló en el paso: ' + (d.data.current_step || '?'));
-    if (d.event === 'ERROR') est('Meta dio un error: ' + (d.data.error_message || ''));
-  } } catch (e) {}
-});
-window.fbAsyncInit = () => {
-  FB.init({ appId: '${appId}', autoLogAppEvents: true, xfbml: true, version: 'v21.0' });
-  const b = document.getElementById('b'); b.disabled = false; b.textContent = 'Conectar WhatsApp';
-  b.onclick = () => FB.login((r) => {
-    const code = r.authResponse && r.authResponse.code;
-    if (!code) return est('No se completó la conexión. Puedes intentarlo otra vez.');
-    est('Guardando la conexión…');
-    const enviar = () => fetch('/conectar/finalizar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, pagina: location.href, ...datos }) }).then((x) => x.json()).then((j) => est(j.ok ? '✅ ¡Conectado! Ya puedes cerrar esta página.' : '❌ ' + j.error));
-    setTimeout(enviar, datos.wabaId ? 0 : 1500);
-  }, { config_id: '${configId}', response_type: 'code', override_default_response_type: true,
-       extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } });
-};
-</script><script async defer crossorigin="anonymous" src="https://connect.facebook.net/es_LA/sdk.js"></script></body></html>`;
+3. Escribe tu número <b>${config.yape.numero || ''}</b> y escanea el <b>código QR</b> con la app WhatsApp Business del celular.<br>4. Acepta compartir el historial. Al final vuelves aquí solo.</div>
+<a class="b" href="${url}">Conectar WhatsApp</a></body></html>`;
+
+const RESULTADO = (ok, texto) => `<!doctype html><html lang="es"><head>${estilo}<title>Conectar WhatsApp</title></head>
+<body><h2>${ok ? '✅ ¡Conectado!' : '❌ No se pudo conectar'}</h2><div class="caja">${texto}</div>
+${ok ? '' : '<a class="b" href="/conectar">Intentar otra vez</a>'}</body></html>`;
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function finalizar(code) {
+  if (!config.wa.appSecret) throw new Error('Falta WA_APP_SECRET en el servidor');
+  const q = new URLSearchParams({ client_id: config.wa.appId, client_secret: config.wa.appSecret, code, redirect_uri: volverA() });
+  const { access_token: token } = await graph(`oauth/access_token?${q}`);
+  if (!token) throw new Error('Meta no devolvió el token');
+  // Qué cuenta de WhatsApp se conectó: lo dice el propio token
+  const dbg = await graph(`debug_token?input_token=${token}`, { token: `${config.wa.appId}|${config.wa.appSecret}` });
+  const ids = (scope) => dbg.data?.granular_scopes?.find((s) => s.scope === scope)?.target_ids || [];
+  const wabaId = ids('whatsapp_business_management')[0] || ids('whatsapp_business_messaging')[0];
+  if (!wabaId) throw new Error('No encontré la cuenta de WhatsApp conectada');
+  const numeros = (await graph(`${wabaId}/phone_numbers?fields=id,display_phone_number`, { token })).data || [];
+  const fin = (config.yape.numero || '').slice(-9);
+  const numero = numeros.find((n) => fin && String(n.display_phone_number).replace(/\D/g, '').endsWith(fin)) || numeros[0];
+  if (!numero) throw new Error('No encontré el número conectado');
+  await graph(`${wabaId}/subscribed_apps`, { method: 'POST', token });
+  const d = db.get();
+  d.waConexion = { wabaId, phoneNumberId: numero.id, numero: numero.display_phone_number, token, conectado: new Date().toISOString() };
+  db.guardar();
+  console.log(`[CONECTAR] WhatsApp conectado: WABA ${wabaId}, número ${numero.display_phone_number}`);
+  // Coexistencia: pedir a Meta que sincronice contactos e historial (solo se puede en las primeras 24 h)
+  for (const sync_type of ['smb_app_state_sync', 'history']) {
+    await graph(`${numero.id}/smb_app_data`, { method: 'POST', token, body: { messaging_product: 'whatsapp', sync_type } })
+      .catch((e) => console.warn('[CONECTAR] sync', sync_type, e.message));
+  }
+  Promise.resolve(wa.avisarDueno('✅ Tu WhatsApp Business quedó conectado al bot. Desde ahora Zöe responde en tu número.')).catch(() => {});
+  return numero.display_phone_number;
+}
 
 module.exports = function conectar(app) {
-  app.get('/conectar', (req, res) => {
+  app.get('/conectar', async (req, res) => {
     if (!claveOk(req)) return res.status(401).send('Clave incorrecta. Entra con /conectar?clave=TU_CLAVE');
-    // La página debe quedar en /conectar SIN ?clave: Meta compara la URL exacta al canjear el código
     if (req.query.clave) {
       res.set('Set-Cookie', `panel=${encodeURIComponent(req.query.clave)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`);
       return res.redirect('/conectar');
     }
     if (!config.wa.appId || !config.wa.configId) return res.send('Falta configurar WA_APP_ID y WA_CONFIG_ID en el servidor.');
-    res.type('html').send(PAGINA(config.wa.appId, config.wa.configId));
-  });
-
-  app.post('/conectar/finalizar', async (req, res) => {
-    if (!claveOk(req)) return res.status(401).json({ ok: false, error: 'Clave incorrecta' });
-    const { code } = req.body || {};
-    let { wabaId, phoneNumberId } = req.body || {};
-    try {
-      if (!code) throw new Error('Falta el código de Meta');
-      if (!config.wa.appSecret) throw new Error('Falta WA_APP_SECRET en el servidor');
-      // Meta exige el mismo redirect_uri que usó el diálogo; con el SDK de JavaScript varía, así que probamos los posibles.
-      const pagina = String(req.body?.pagina || '');
-      const base = `${config.publicUrl}/conectar`;
-      const candidatos = [null, pagina.split('#')[0], pagina.split('?')[0], base, base + '/', 'https://www.facebook.com/connect/login_success.html']
-        .filter((x, i, a) => x !== '' && a.indexOf(x) === i);
-      let token = null, ultimoError = null;
-      for (const redirect_uri of candidatos) {
-        const q = new URLSearchParams({ client_id: config.wa.appId, client_secret: config.wa.appSecret, code, ...(redirect_uri ? { redirect_uri } : {}) });
-        try { token = (await graph(`oauth/access_token?${q}`)).access_token; if (token) break; }
-        catch (e) { ultimoError = e; console.warn('[CONECTAR] canje con redirect', redirect_uri === null ? '(ninguno)' : redirect_uri, '→', e.message); if (!/redirect_uri|domain/i.test(e.message)) break; }
-      }
-      if (!token && ultimoError) throw ultimoError;
-      if (!token) throw new Error('Meta no devolvió el token');
-      if (!wabaId) {
-        // Si la página no recibió los IDs, los buscamos con el token
-        const dbg = await graph(`debug_token?input_token=${token}`, { token: `${config.wa.appId}|${config.wa.appSecret}` });
-        wabaId = dbg.data?.granular_scopes?.find((s) => s.scope === 'whatsapp_business_management')?.target_ids?.[0];
-      }
-      if (!wabaId) throw new Error('No encontré la cuenta de WhatsApp conectada');
-      if (!phoneNumberId) phoneNumberId = (await graph(`${wabaId}/phone_numbers`, { token })).data?.[0]?.id;
-      if (!phoneNumberId) throw new Error('No encontré el número conectado');
-      await graph(`${wabaId}/subscribed_apps`, { method: 'POST', token });
-      const d = db.get();
-      d.waConexion = { wabaId, phoneNumberId, token, conectado: new Date().toISOString() };
-      db.guardar();
-      console.log(`[CONECTAR] WhatsApp conectado: WABA ${wabaId}, número ${phoneNumberId}`);
-      // Coexistencia: pedir a Meta que sincronice contactos e historial (solo se puede en las primeras 24 h)
-      for (const sync_type of ['smb_app_state_sync', 'history']) {
-        await graph(`${phoneNumberId}/smb_app_data`, { method: 'POST', token, body: { messaging_product: 'whatsapp', sync_type } })
-          .catch((e) => console.warn('[CONECTAR] sync', sync_type, e.message));
-      }
-      Promise.resolve(wa.avisarDueno('✅ Tu WhatsApp Business quedó conectado al bot. Desde ahora Zöe responde en tu número.')).catch(() => {});
-      res.json({ ok: true });
-    } catch (e) {
-      console.error('[CONECTAR] Error:', e.message);
-      res.json({ ok: false, error: e.message });
+    res.type('html');
+    // Meta nos devuelve aquí con ?code=… (o ?error=…)
+    if (req.query.error || req.query.error_reason) {
+      return res.send(RESULTADO(false, esc(req.query.error_description || req.query.error_reason || req.query.error)));
     }
+    if (req.query.code) {
+      if (req.query.state !== (req.get('cookie') || '').match(/conectar_state=([^;]+)/)?.[1]) {
+        return res.send(RESULTADO(false, 'La sesión expiró. Vuelve a intentarlo.'));
+      }
+      try {
+        const numero = await finalizar(String(req.query.code));
+        return res.send(RESULTADO(true, `Tu número <b>${esc(numero)}</b> ya está conectado al bot. Zöe responderá a tus clientes 🐾 Ya puedes cerrar esta página.`));
+      } catch (e) {
+        console.error('[CONECTAR] Error:', e.message);
+        return res.send(RESULTADO(false, esc(e.message)));
+      }
+    }
+    const state = crypto.randomBytes(12).toString('hex');
+    res.set('Set-Cookie', `conectar_state=${state}; Path=/conectar; HttpOnly; Secure; SameSite=Lax; Max-Age=3600`);
+    res.send(PAGINA(urlDialogo(state)));
   });
 };
