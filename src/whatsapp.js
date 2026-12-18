@@ -59,8 +59,8 @@ function enviarBotones(to, texto, botones) {
 }
 
 // Un botón que abre un link (ej. la tienda) al tocarlo
-function enviarBotonUrl(to, texto, boton, url) {
-  return llamar({ to, type: 'interactive', interactive: { type: 'cta_url', body: { text: texto.slice(0, 1024) },
+function enviarBotonUrl(to, texto, boton, url, pie = '') {
+  return llamar({ to, type: 'interactive', interactive: { type: 'cta_url', body: { text: texto.slice(0, 1024) }, ...(pie ? { footer: { text: pie.slice(0, 60) } } : {}),
     action: { name: 'cta_url', parameters: { display_text: boton.slice(0, 20), url } } } });
 }
 

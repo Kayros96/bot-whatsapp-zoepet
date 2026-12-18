@@ -66,7 +66,13 @@ function hace(tel, que, horas) {
 }
 const irTienda = (tel, intro = '') => wa.enviarBotonUrl(tel,
   `${intro}🎁 *¡Dale a tu engreído el alivio que merece!* Toca el botón y descubre nuestras *promociones exclusivas del momento* 🔥\n\n🔒 *Compra segura en nuestra tienda oficial ${config.tienda}:* eliges tu promo, registras tus datos y separas con solo *S/ 20*; el resto lo pagas al recibir. Apenas hagas tu pedido *te escribimos automáticamente* por aquí para coordinar la entrega 🚚🐾`,
-  'Comprar producto', require('../contenido/producto.json').tienda_url);
+  'Comprar producto', require('../contenido/producto.json').tienda_url, PIE_ORIGINAL)
+  .then(() => (hace(tel, 'facebook', 24 * 30) ? paginaOficial(tel) : null));
+const PIE_ORIGINAL = '⚠️ Evita imitaciones: esta es la única tienda oficial';
+// Botón a la página oficial de Facebook (se manda una vez al mes por cliente, o cuando pregunta si es original)
+const paginaOficial = (tel) => wa.enviarBotonUrl(tel,
+  `✅ *Somos la página oficial y verificada de ${config.tienda}*, creadores y fabricantes del producto original 🐾\n\nSíguenos en Facebook para ver testimonios, tips para el cuidado de su piel y promociones 💜\n\n🛡️ Evita comprar imitaciones de procedencia no verificada: por ahorrar un par de soles pueden dañar a tu engreído en vez de ayudarlo.`,
+  'Facebook oficial', config.facebookUrl, 'Página verificada · Única tienda oficial ZÖE-PET');
 const OPCIONES = [
   ['info', 'Información', 'Qué es y para qué sirve'],
   ['ficha', 'Ficha técnica', 'Ingredientes y beneficios'],
@@ -74,6 +80,7 @@ const OPCIONES = [
   ['precios', 'Precios y promociones', 'Packs de 1, 2 y 3 unidades'],
   ['envio', 'Envíos', 'Contraentrega y Shalom'],
   ['pedido', 'Hacer mi pedido', 'Pide en nuestra web oficial'],
+  ['oficial', 'Página oficial', 'Facebook verificado · producto original'],
 ];
 const menu = (tel, texto) => wa.enviarLista(tel, texto, 'Ver opciones', OPCIONES);
 // Guarda lo que Zöe no supo responder, para mejorar sus respuestas (se ve en /panel/preguntas)
@@ -768,6 +775,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     const resto = pidePromos ? temas.filter((t) => t.id !== 'precios') : temas;
     if (resto.length) await info.responder(wa, tel, resto);
     if (pidePromos) { hace(tel, 'ctaWeb', 6); return irTienda(tel); }
+    if (temas.some((t) => t.id === 'confianza')) { hace(tel, 'facebook', 24 * 30); await paginaOficial(tel); }
     // Contó lo que tiene su mascota (síntomas / malassezia) → cerrar la venta con el botón de la tienda
     if (!p && temas.some((t) => ['sintomas', 'malassezia'].includes(t.id))) { hace(tel, 'ctaWeb', 6); return irTienda(tel); }
     // Debajo de cada respuesta: botones para seguir (ficha / promociones / hacer mi pedido)
