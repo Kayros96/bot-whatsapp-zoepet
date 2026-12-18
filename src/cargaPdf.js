@@ -3,7 +3,7 @@
 const PDFDocument = require('pdfkit');
 
 // filas: [{ numero, nombre, telefono, zona, canal, promo, unidades, total, cobrar, agencia, esLima }]
-function generar(filas, { tienda = 'ZÖE-PET', fecha = '' } = {}) {
+function generar(filas, { tienda = 'ZÖE-PET', fecha = '', despacho = '' } = {}) {
   return new Promise((resolve) => {
     const doc = new PDFDocument({ size: 'A4', margin: 36 });
     const partes = [];
@@ -19,6 +19,7 @@ function generar(filas, { tienda = 'ZÖE-PET', fecha = '' } = {}) {
 
     doc.font('Helvetica-Bold').fontSize(18).fillColor('#222').text(`${tienda} · Pedidos a cargar`, { align: 'left' });
     doc.font('Helvetica').fontSize(10).fillColor('#555').text(`Generado: ${fecha} (hora de Lima) · Pedidos con adelanto pagado que aún no se cargan`);
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#333').text(`Despacho${despacho ? ' del ' + despacho : ''}:  LIMA → motorizado 8:00 AM   ·   PROVINCIA → motorizado 2:00 PM   ·   Corte: 11:00 PM del día anterior`);
     doc.moveDown(0.6);
 
     const tot = conteo(filas);

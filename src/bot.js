@@ -288,16 +288,20 @@ function filasCarga() {
 async function enviarCarga(tel) {
   const filas = filasCarga();
   const fecha = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const pdf = await require('./cargaPdf').generar(filas, { tienda: config.tienda, fecha });
+  // Corte 11 PM: lo que entra hasta las 11 PM sale al día siguiente (Lima 8 AM, Provincia 2 PM)
+  const limaAhora = new Date(Date.now() - 5 * 3600e3);
+  const diaDespacho = new Date(limaAhora.getTime() + (limaAhora.getUTCHours() >= 14 ? 24 * 3600e3 : 0));
+  const despacho = diaDespacho.toISOString().slice(0, 10).split('-').reverse().join('/');
+  const pdf = await require('./cargaPdf').generar(filas, { tienda: config.tienda, fecha, despacho });
   const nombre = guardarFoto(pdf, 'pdf');
   const n = (f) => filas.filter(f).length;
   const u = (x) => filas.filter((f) => f.promo === x).length;
-  const texto = `📄 Pedidos a cargar: ${filas.length} (Lima ${n((f) => f.esLima)} · Provincia ${n((f) => !f.esLima)}) · X1: ${u('X1')} · X2: ${u('X2')} · X3: ${u('X3')}`;
+  const texto = `📄 Despacho ${despacho} (Lima 8 AM · Provincia 2 PM) · Pedidos: ${filas.length} (Lima ${n((f) => f.esLima)} · Provincia ${n((f) => !f.esLima)}) · X1: ${u('X1')} · X2: ${u('X2')} · X3: ${u('X3')}`;
   if (!config.publicUrl) return wa.enviarTexto(tel, texto + '\n(Falta PUBLIC_URL para mandar el PDF)');
   const dia = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   return wa.enviarDocumento(tel, `${config.publicUrl}/guias/${nombre}`, `Pedidos-a-cargar-${dia}.pdf`, texto);
 }
-// Todos los días a la hora CARGA_HORA (Lima, por defecto 18 h) el PDF le llega al dueño
+// Todos los días a la hora CARGA_HORA (Lima, por defecto 23 h = corte de pedidos) el PDF le llega al dueño
 function iniciarCargaAutomatica() {
   if (config.cargaHora < 0) return;
   setInterval(async () => {
