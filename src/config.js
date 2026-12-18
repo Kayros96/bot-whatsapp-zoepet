@@ -23,6 +23,8 @@ module.exports = {
     phoneNumberId: e.WA_PHONE_NUMBER_ID || '',
     verifyToken: e.WA_VERIFY_TOKEN || '',
     appSecret: e.WA_APP_SECRET || '',
+    appId: e.WA_APP_ID || '',
+    configId: e.WA_CONFIG_ID || '',
     template: e.WA_TEMPLATE_AVISO || '',
     templateLang: e.WA_TEMPLATE_IDIOMA || 'es',
   },

@@ -33,6 +33,7 @@ app.get('/contenido/:archivo', (req, res) => {
 
 // Panel web para ti
 require('./panel')(app);
+require('./conectar')(app);
 
 // ---- WhatsApp: verificación del webhook (Meta lo llama una vez) ----
 app.get('/whatsapp', (req, res) => {

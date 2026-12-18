@@ -5,6 +5,11 @@ const db = require('./db');
 
 const API = 'https://graph.facebook.com/v21.0';
 const enviados = []; // se usa en pruebas (DRY_RUN)
+// Si el número real se conectó desde /conectar, se usan esas credenciales; si no, las del .env
+const cred = () => {
+  const c = db.get().waConexion;
+  return c?.token && c?.phoneNumberId ? { token: c.token, phoneId: c.phoneNumberId } : { token: config.wa.token, phoneId: config.wa.phoneNumberId };
+};
 
 async function llamar(body) {
   if (config.dryRun) {
@@ -12,9 +17,9 @@ async function llamar(body) {
     console.log('[DRY_RUN] →', body.to, JSON.stringify(body.text?.body || body.template?.name));
     return { ok: true };
   }
-  const r = await fetch(`${API}/${config.wa.phoneNumberId}/messages`, {
+  const r = await fetch(`${API}/${cred().phoneId}/messages`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${config.wa.token}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${cred().token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', ...body }),
   });
   const j = await r.json().catch(() => ({}));
@@ -25,7 +30,7 @@ async function llamar(body) {
 // Descarga una foto que te mandaron por WhatsApp (ej. la guía de Shalom) → Buffer
 async function descargarMedia(mediaId) {
   if (config.dryRun) return Buffer.from('foto-de-prueba');
-  const h = { Authorization: `Bearer ${config.wa.token}` };
+  const h = { Authorization: `Bearer ${cred().token}` };
   const info = await (await fetch(`${API}/${mediaId}`, { headers: h })).json();
   if (!info.url) throw new Error('No pude obtener la foto: ' + JSON.stringify(info));
   return Buffer.from(await (await fetch(info.url, { headers: h })).arrayBuffer());
