@@ -400,6 +400,15 @@ Referencia: Óvalo Quiñones`);
   assert.match(require('../src/bot').filaAliclik(p2).cobrar, /^85\.00$/);
   ok('Campaña "descuento 15" → vuelve a comprar, lo reconoce, aplica −S/ 15 y el courier cobra S/ 85');
 
+  await waMsg('51900000000', `pagado ${p2.numero}`);
+  await espera();
+  assert.strictEqual(db.pedido(p2.numero).estado, 'por_subir_aliclik');
+  await waMsg('51900000000', `sin cobertura ${p2.numero}`);
+  await espera();
+  assert.strictEqual(db.pedido(p2.numero).estado, 'por_enviar_shalom');
+  assert.ok(reciente('51926814546', /no tiene llegada[\s\S]*agencia Shalom más cercana/));
+  ok('"sin cobertura 500X" → pasa a Shalom y Zöe le explica al cliente y le pide su agencia');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); claudeSrv.close(); process.exit(1); });

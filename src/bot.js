@@ -301,7 +301,7 @@ async function enviarCarga(tel) {
   const dia = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   return wa.enviarDocumento(tel, `${config.publicUrl}/guias/${nombre}`, `Pedidos-a-cargar-${dia}.pdf`, texto);
 }
-// Todos los días a la hora CARGA_HORA (Lima, por defecto 23 h = corte de pedidos) el PDF le llega al dueño
+// Todos los días a la hora CARGA_HORA (Lima, por defecto 21 h: 2 h antes del corte de las 11 PM, para registrar en Aliclik) el PDF le llega al dueño
 function iniciarCargaAutomatica() {
   if (config.cargaHora < 0) return;
   setInterval(async () => {
@@ -328,7 +328,8 @@ async function nuevoPedido(datos) {
 async function elegirEnvioInterno(p, tipo) {
   p.tipoEnvio = tipo;
   shopify.etiquetar(p.shopifyId, tipo).catch(() => {});
-  if (p.estado === 'por_definir_envio') {
+  // También si estaba para contraentrega y el equipo vio en Aliclik que no hay cobertura → pasa a Shalom y se avisa al cliente
+  if (p.estado === 'por_definir_envio' || (p.estado === 'por_subir_aliclik' && tipo === 'shalom')) {
     if (tipo === 'shalom') p.sinCobertura = true;
     p.estado = tipo === 'aliclik' ? 'por_subir_aliclik' : 'por_enviar_shalom';
     db.guardarPedido(p);
@@ -915,7 +916,7 @@ const AYUDA = `Comandos:
 • asignar N 1001 — asigna el Yape N de la lista al pedido
 • pagado 1001 — confirmas a mano el pago que espera el pedido
 • contraentrega 1001 — el pedido va a domicilio (contraentrega)
-• shalom 1001 — el pedido va por Shalom
+• shalom 1001 (o "sin cobertura 1001") — no hay llegada a domicilio: va a la agencia Shalom más cercana y Zöe se lo explica al cliente
 • subir — lista de pedidos contraentrega para programar con el courier
 • subido 1001 1002 … — ya los programaste con el courier (avisa al cliente)
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
@@ -950,6 +951,8 @@ async function comandoDueno(texto, opts = {}) {
   const [cmd, ...args] = tokens;
   let c = (cmd || '').toLowerCase();
   if (['contraentrega', 'domicilio', 'courier'].includes(c)) c = 'aliclik';
+  if (c === 'sin' && /^cobertura$/i.test(args[0] || '')) { c = 'shalom'; args.shift(); } // "sin cobertura 5001"
+  if (c === 'sincobertura') c = 'shalom';
   const num = (args[0] || '').replace('#', '');
   const buscar = (n) => db.pedido(n) || (responder(`No encuentro el pedido #${n}.`), null);
 
