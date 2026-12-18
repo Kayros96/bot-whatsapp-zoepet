@@ -337,7 +337,7 @@ Referencia: Óvalo Quiñones`);
   await bot.recordatoriosReparto(en(1));
   assert.ok(reciente('51966666666', /va en camino por Shalom[\s\S]*shalom\.com\.pe con tu Nro\. de orden \*08070184\* y código \*KCMD\*[\s\S]*S\/ 90\.00/));
   await bot.recordatoriosReparto(en(3));
-  assert.ok(reciente('51966666666', /ya debería estar llegando[\s\S]*48 horas/));
+  assert.ok(reciente('51966666666', /ya debería estar en tu agencia[\s\S]*= \*S\/ [0-9.]+\*[\s\S]*48 horas/));
   ok('Shalom: al día siguiente "va en camino" con orden y código; al 3er día "yapea tu saldo, tienes 48 h"');
 
   await bot.recordatoriosReparto(en(1));
@@ -408,6 +408,16 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(db.pedido(p2.numero).estado, 'por_enviar_shalom');
   assert.ok(reciente('51926814546', /no tiene llegada[\s\S]*agencia Shalom más cercana/));
   ok('"sin cobertura 500X" → pasa a Shalom y Zöe le explica al cliente y le pide su agencia');
+
+  await pedido(1040, 120, '944400011', 'Rosa', 'Valdez', 'Cusco', 'Cusco');
+  await waMsg('51944400011', 'pedido 1040');
+  await espera();
+  assert.strictEqual((await yape('Yape! ROSA VALDEZ te envió un pago por S/ 15')).resultado, 'parcial');
+  assert.ok(reciente('51944400011', /Te falta \*S\/ 5\.00\*/));
+  assert.strictEqual(db.pedido('1040').estado, 'pendiente_adelanto');
+  assert.strictEqual((await yape('Yape! ROSA VALDEZ te envió un pago por S/ 5')).resultado, 'confirmado');
+  assert.notStrictEqual(db.pedido('1040').estado, 'pendiente_adelanto');
+  ok('Pago en partes (15 + 5) del mismo titular → avisa lo que falta y confirma al completar');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();

@@ -47,6 +47,9 @@ function montoEsperado(p) {
   if (p.estado === 'esperando_saldo') return saldoShalom(p);
   return null;
 }
+// Lo que falta pagar, descontando Yapes parciales del mismo cliente (ej. yapeó 90 y luego 2 para un saldo de 92)
+const pagadoParcial = (p) => (p.parciales || []).filter((x) => x.etapa === p.estado).reduce((s, x) => s + Number(x.monto || 0), 0);
+const faltaPagar = (p) => (montoEsperado(p) === null ? null : Math.round((montoEsperado(p) - pagadoParcial(p)) * 100) / 100);
 function esperandoPago() {
   const limite = Date.now() - config.yape.horasPendiente * 3600e3;
   return db.todos().filter((p) => montoEsperado(p) !== null && Date.parse(p.esperaDesde || p.creado) > limite);
@@ -393,7 +396,7 @@ async function confirmarPagoInterno(p, pago, como) {
 // Solo se asigna si el nombre del titular del Yape coincide con el cliente (o con el nombre que nos da).
 // Nunca por monto solo: llegan Yapes de otras personas.
 async function buscarPagoSuelto(p, { nombre } = {}) {
-  const monto = montoEsperado(p);
+  const monto = faltaPagar(p);
   if (monto === null) return false;
   const d = db.get();
   const mismos = d.pagosSinPedido.map((x, i) => ({ x, i })).filter(({ x }) => Math.abs(x.monto - monto) < 0.01);
@@ -417,7 +420,29 @@ const PIDE_NOMBRE = (monto) => `Nos llegaron varios pagos de ${soles(monto)} �
 // ---------- Yape ----------
 async function pagoYapeRecibido(pago) {
   pago = { ...pago, recibido: ahora() };
-  const candidatos = esperandoPago().filter((p) => Math.abs(montoEsperado(p) - pago.monto) < 0.01);
+
+  // ¿Pago en partes? (el cliente yapea 90 y luego 2 para un saldo de 92). Solo si el titular coincide con el cliente.
+  const porNombre = esperandoPago()
+    .map((p) => ({ p, s: Math.max(parecidoNombres(pago.nombre, p.nombre), parecidoNombres(pago.nombre, p.nombreYape)) }))
+    .filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s);
+  const unico = porNombre.length && porNombre[0].s > (porNombre[1]?.s || 0) ? porNombre[0].p : null;
+  if (unico && (pagadoParcial(unico) > 0 || pago.monto < faltaPagar(unico) - 0.01)) {
+    const p = unico;
+    p.parciales = [...(p.parciales || []), { ...pago, etapa: p.estado }];
+    const falta = faltaPagar(p);
+    db.guardarPedido(p);
+    if (falta <= 0.01) {
+      const total = (p.parciales || []).filter((x) => x.etapa === p.estado);
+      const suma = total.reduce((s, x) => s + Number(x.monto || 0), 0);
+      await confirmarPago(p, { ...pago, monto: suma, nombre: pago.nombre, partes: total.map((x) => x.monto) }, 'automático (en partes)');
+      return { resultado: 'confirmado', pedido: p.numero };
+    }
+    if (p.telefono) await wa.enviarTexto(p.telefono, `✅ Recibimos tu Yape de *${soles(pago.monto)}* 🙌\nTe falta *${soles(falta)}* para completar tu ${p.estado === 'pendiente_adelanto' ? 'adelanto' : 'saldo'} de *${soles(montoEsperado(p))}*. Apenas lo yapees, te confirmo 🐾`);
+    await wa.avisarDueno(`Yape parcial de ${soles(pago.monto)} de ${pago.nombre} para el pedido #${p.numero}. Falta ${soles(falta)}.`);
+    return { resultado: 'parcial', pedido: p.numero };
+  }
+
+  const candidatos = esperandoPago().filter((p) => Math.abs(faltaPagar(p) - pago.monto) < 0.01);
 
   // Solo confirmamos solo si el pago es de la persona que estamos atendiendo: monto + nombre del titular.
   // Llegan Yapes de otras personas (pedidos tomados a mano, etc.), así que el monto solo NUNCA basta.
@@ -576,7 +601,7 @@ async function seguimientos(ms) {
     if (p.estado === 'esperando_saldo' && p.guia?.enviada) {
       const d = diasLima(p.guia.enviada, ms);
       const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
-      if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar llegando a tu agencia Shalom.\n💰 Yapea tu saldo de *${soles(saldoShalom(p))}* al *${config.yape.numero}*, mándame el comprobante y te doy tu *clave de recojo* al instante 🔑\n⏰ Recuerda que Shalom da *48 horas* para recogerlo desde que llega.`);
+      if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar en tu agencia Shalom. Cuando lo veas *en destino*, escríbeme 🐾\n\n💰 *Tu saldo a yapear:*\nPromo ${soles(p.total)} − adelanto ${soles(ADELANTO())}${descuentoDe(p) ? ` − descuento ${soles(descuentoDe(p))}` : ''} − flete Shalom ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*\nYapea *${soles(saldoShalom(p))}* al *${config.yape.numero}* (mejor en un solo Yape), mándame el comprobante y te doy tu *clave de recojo* al instante 🔑\n⏰ Shalom da *48 horas* para recogerlo desde que llega.`);
       else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nApenas llegue, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave de recojo al toque 🔑💜`);
       else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nApenas esté en tu agencia, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave 💜`);
     }
