@@ -25,6 +25,7 @@ module.exports = {
     appSecret: e.WA_APP_SECRET || '',
     appId: e.WA_APP_ID || '',
     configId: e.WA_CONFIG_ID || '',
+    businessId: e.WA_BUSINESS_ID || '',
     template: e.WA_TEMPLATE_AVISO || '',
     templateLang: e.WA_TEMPLATE_IDIOMA || 'es',
   },

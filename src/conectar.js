@@ -67,8 +67,20 @@ async function finalizar(code) {
   // Qué cuenta de WhatsApp se conectó: lo dice el propio token
   const dbg = await graph(`debug_token?input_token=${token}`, { token: `${config.wa.appId}|${config.wa.appSecret}` });
   const ids = (scope) => dbg.data?.granular_scopes?.find((s) => s.scope === scope)?.target_ids || [];
-  const wabaId = ids('whatsapp_business_management')[0] || ids('whatsapp_business_messaging')[0];
-  if (!wabaId) throw new Error('No encontré la cuenta de WhatsApp conectada');
+  console.log('[CONECTAR] permisos del token:', JSON.stringify(dbg.data?.granular_scopes || dbg.data?.scopes || []));
+  let wabaId = ids('whatsapp_business_management')[0] || ids('whatsapp_business_messaging')[0];
+  if (!wabaId) {
+    // Plan B: buscar las cuentas de WhatsApp de los negocios a los que da acceso el token
+    const negocios = [...ids('business_management'), config.wa.businessId].filter(Boolean);
+    for (const b of negocios) {
+      for (const tipo of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+        const lista = await graph(`${b}/${tipo}?fields=id,name`, { token }).then((r) => r.data || []).catch((e) => { console.warn('[CONECTAR]', tipo, e.message); return []; });
+        console.log('[CONECTAR]', b, tipo, JSON.stringify(lista));
+        if (!wabaId && lista.length) wabaId = lista[lista.length - 1].id;
+      }
+    }
+  }
+  if (!wabaId) throw new Error('No encontré la cuenta de WhatsApp conectada. ¿Llegaste al paso del código QR?');
   const numeros = (await graph(`${wabaId}/phone_numbers?fields=id,display_phone_number`, { token })).data || [];
   const fin = (config.yape.numero || '').slice(-9);
   const numero = numeros.find((n) => fin && String(n.display_phone_number).replace(/\D/g, '').endsWith(fin)) || numeros[0];
