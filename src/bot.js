@@ -56,6 +56,18 @@ function esperandoPago() {
 // Cobertura: tarifario del courier por distrito (contenido/tarifas-lima.json).
 // Lima/Callao con tarifa ≤ límite → contraentrega a domicilio. Tarifa mayor o fuera de Lima/Callao → agencia Shalom.
 // Distrito de Lima que no está en la lista → lo decides tú (Canal en el Drive).
+// Marca y consulta "ya le mandé X a este cliente hace menos de N horas". hace() devuelve true si toca mandarlo (y lo marca).
+function hace(tel, que, horas) {
+  const d = db.get(); d.marcas ||= {}; d.marcas[que] ||= {};
+  const t = d.marcas[que][tel];
+  if (t && Date.now() - Date.parse(t) < horas * 3600e3) return false;
+  d.marcas[que][tel] = new Date().toISOString(); db.guardar();
+  return true;
+}
+const textoWeb = () => {
+  const url = require('../contenido/producto.json').tienda_url || '';
+  return `🛒 *¿Listo para pedir?* En nuestra página oficial de *${config.tienda}* ves todas nuestras *promociones y ofertas* y más información sobre nosotros 👇\n${url}\n\n📝 Solo eliges tu promo y registras tus datos. Tu pedido se confirma y *te escribimos automáticamente* por aquí para coordinar el pago y la entrega 🚚🐾`;
+};
 const RE_AGRADECE = new RegExp('^[\\s¡!.]*(?:(?:ok(?:ey|i|a)?|oki|listo|perfecto|genial|excelente|buen[ií]simo|bac[aá]n|ch[eé]vere|s[uú]per|gracias|muchas|mil|entendido|ya|vale|de acuerdo|bien|muy)[\\s,!.¡😊🥰👍🙏🐾💜❤️]*)+$', 'iu');
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-–,.]/g, ' ').replace(/\s+/g, ' ').trim();
 let tarifasCache = null;
@@ -730,9 +742,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     ? info.detectar(texto).filter((t) => !p || !['precios', 'envio'].includes(t.id)) : [];
   if (temas.length && !RE_PAGUE.test(texto)) {
     await info.responder(wa, tel, temas);
-    if (!p && !temas.some((t) => t.id === 'precios')) {
-      await wa.enviarTexto(tel, `Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #5001) y te ayudo con el pago 😊`);
-    }
+    const traeLink = temas.some((t) => ['precios', 'envio'].includes(t.id));
+    if (!p && hace(tel, 'ctaWeb', 6) && !traeLink) await wa.enviarTexto(tel, textoWeb());
     return;
   }
 
@@ -741,8 +752,13 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     return wa.enviarTexto(tel, `🥰 ¡Con gusto! Si quieres hacer tu pedido, escríbeme *precios* para ver las promos, o pídelo en nuestra web 🛒🐾`);
   }
 
+  // El menú de bienvenida sale una sola vez (cada 24 h). Después, se le lleva a la web a hacer su pedido.
+  if (!p && !hace(tel, 'menu', 24)) {
+    return hace(tel, 'ctaWeb', 2) ? wa.enviarTexto(tel, textoWeb()) : wa.enviarTexto(tel, `🐾 Si tienes alguna duda, escríbeme: *información*, *modo de uso*, *precios* o *envíos* y te respondo al toque 😊`);
+  }
   if (!p) {
-    return wa.enviarTexto(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo?\n📋 *Información* y *ficha técnica*\n🧴 *Modo de uso*\n🔥 *Precios y promociones*\n🚚 *Envíos*\n\n🛒 Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #5001) y te ayudo con el pago y el envío.`);
+    hace(tel, 'ctaWeb', 6); // el menú ya lleva el link de la web
+    return wa.enviarTexto(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo?\n📋 *Información* y *ficha técnica*\n🧴 *Modo de uso*\n🔥 *Precios y promociones*\n🚚 *Envíos*\n\n🛒 Mira nuestras promociones y haz tu pedido aquí 👉 ${require('../contenido/producto.json').tienda_url}`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)
