@@ -792,14 +792,18 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     return wa.enviarTexto(tel, `🥰 ¡Con gusto! Si quieres hacer tu pedido, escríbeme *precios* para ver las promos, o pídelo en nuestra web 🛒🐾`);
   }
 
-  // El menú de bienvenida sale una sola vez (cada 24 h). Después, se le lleva a la web a hacer su pedido.
-  if (!p && !hace(tel, 'menu', 24)) {
+  // Saludo ("hola", "buenas"...) → siempre la bienvenida cálida de Zöe con el menú.
+  // Otro texto que Zöe no entiende → si ya vio el menú, línea corta con el menú (sin repetir toda la bienvenida).
+  const esSaludo = !esImagen && /^\W*(hola|holi|ola|buen[oa]s?|hey|hi|alo|al[oó]|saludos)\b/i.test(texto);
+  if (!p && !esSaludo && !hace(tel, 'menu', 24)) {
     anotarPregunta(tel, texto);
     return hace(tel, 'ctaWeb', 2) ? irTienda(tel) : menu(tel, `🐾 ¿Te ayudo con algo más? Toca *Ver opciones* 👇`);
   }
   if (!p) {
-    if (!esImagen && !/^\W*(hola|holi|buen[oa]s?|hey|hi|info|alo|al[oó])\b/i.test(texto)) anotarPregunta(tel, texto);
-    return menu(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo? Toca *Ver opciones* 👇`);
+    if (!esImagen && !esSaludo) anotarPregunta(tel, texto);
+    hace(tel, 'menu', 24);
+    const d = db.get(); d.presentados ||= {}; d.presentados[tel] ||= new Date().toISOString(); db.guardar();
+    return menu(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\n\nSoy *${config.asesora}*, tu asesora personal 🐾 Estoy aquí para ayudarte a que tu engreído tenga una *piel sana, sin picazón y feliz* ✨\n\nCuéntame, ¿en qué te ayudo hoy? Toca *Ver opciones* 👇`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)
