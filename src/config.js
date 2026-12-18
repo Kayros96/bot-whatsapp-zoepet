@@ -16,6 +16,7 @@ module.exports = {
   publicUrl: (e.PUBLIC_URL || '').replace(/\/$/, ''),
   qrImagen: e.QR_IMAGEN === undefined ? 'assets/qr-yape.png' : e.QR_IMAGEN,
   dryRun: e.DRY_RUN === 'true',
+  pausaHumanoHoras: Number(e.PAUSA_HUMANO_HORAS || 12),
   dataFile: e.DATA_FILE || path.join(__dirname, '..', 'data', 'db.json'),
   get guiasDir() { return path.join(path.dirname(this.dataFile), 'guias'); },
   wa: {

@@ -51,7 +51,23 @@ app.post('/whatsapp', async (req, res) => {
   try {
     for (const entry of req.body.entry || []) {
       for (const ch of entry.changes || []) {
+        // Coexistencia: tú o tu equipo respondieron desde la app WhatsApp Business → Zöe se pausa en ese chat
+        for (const eco of ch.value?.message_echoes || []) {
+          const tel = String(eco.to || '');
+          if (!tel) continue;
+          const texto = (eco.text?.body || '').trim().toLowerCase();
+          const pausas = (db.get().pausas ||= {});
+          if (texto === '#zoe') { delete pausas[tel]; console.log(`[PAUSA] Zöe reactivada con ${tel.slice(0, -4)}****`); }
+          else { pausas[tel] = new Date(Date.now() + config.pausaHumanoHoras * 3600e3).toISOString(); console.log(`[PAUSA] Respondiste tú a ${tel.slice(0, -4)}**** → Zöe calla ${config.pausaHumanoHoras} h`); }
+          db.guardar();
+        }
         for (const msg of ch.value?.messages || []) {
+          const hasta = (db.get().pausas || {})[msg.from];
+          if (hasta && Date.parse(hasta) > Date.now()) {
+            db.registrarMensajeEntrante(msg.from);
+            console.log(`[PAUSA] Mensaje de ${String(msg.from).slice(0, -4)}**** → lo atiende una persona, Zöe no responde`);
+            continue;
+          }
           console.log(`[WHATSAPP] Mensaje de ${String(msg.from).slice(0, -4)}**** (${msg.type})`);
           await bot.mensajeCliente(msg.from, {
             texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || '',
