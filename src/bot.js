@@ -803,7 +803,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     if (!esImagen && !esSaludo) anotarPregunta(tel, texto);
     hace(tel, 'menu', 24);
     const d = db.get(); d.presentados ||= {}; d.presentados[tel] ||= new Date().toISOString(); db.guardar();
-    return menu(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\n\nSoy *${config.asesora}*, tu asesora personal 🐾 Estoy aquí para ayudarte a que tu engreído tenga una *piel sana, sin picazón y feliz* ✨\n\nCuéntame, ¿en qué te ayudo hoy? Toca *Ver opciones* 👇`);
+    return menu(tel, `🐶 ¡Hola, qué gusto saludarte! Bienvenid@ a *${config.tienda}* 💜\n\nSoy *${config.asesora}*, tu asesora personal 🐾\n\nEn *${config.tienda}* amamos a los animales igual que tú. Por eso creamos un spray pensado para que tu engreído deje atrás la picazón, los hongos y la piel irritada, y vuelva a jugar, dormir y moverse feliz ✨🐶🐱\n\nTe muestro las opciones que tengo para ti. ¿En qué te ayudo hoy? Toca *Ver opciones* 👇`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)
