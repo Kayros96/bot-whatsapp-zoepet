@@ -22,7 +22,7 @@ async function graph(path, { method = 'GET', token, body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`${path}: ${j.error?.message || r.status}`);
+  if (!r.ok) throw new Error(`${path.split('?')[0]}: ${j.error?.message || r.status}`); // nunca mostrar la URL con claves
   return j;
 }
 
@@ -54,7 +54,7 @@ window.fbAsyncInit = () => {
     if (!code) return est('No se completó la conexión. Puedes intentarlo otra vez.');
     est('Guardando la conexión…');
     const enviar = () => fetch('/conectar/finalizar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, ...datos }) }).then((x) => x.json()).then((j) => est(j.ok ? '✅ ¡Conectado! Ya puedes cerrar esta página.' : '❌ ' + j.error));
+      body: JSON.stringify({ code, pagina: location.href, ...datos }) }).then((x) => x.json()).then((j) => est(j.ok ? '✅ ¡Conectado! Ya puedes cerrar esta página.' : '❌ ' + j.error));
     setTimeout(enviar, datos.wabaId ? 0 : 1500);
   }, { config_id: '${configId}', response_type: 'code', override_default_response_type: true,
        extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } });
@@ -76,8 +76,18 @@ module.exports = function conectar(app) {
     try {
       if (!code) throw new Error('Falta el código de Meta');
       if (!config.wa.appSecret) throw new Error('Falta WA_APP_SECRET en el servidor');
-      const q = new URLSearchParams({ client_id: config.wa.appId, client_secret: config.wa.appSecret, code });
-      const { access_token: token } = await graph(`oauth/access_token?${q}`);
+      // Meta exige el mismo redirect_uri que usó el diálogo; con el SDK de JavaScript varía, así que probamos los posibles.
+      const pagina = String(req.body?.pagina || '');
+      const base = `${config.publicUrl}/conectar`;
+      const candidatos = [null, pagina.split('#')[0], pagina.split('?')[0], base, base + '/', 'https://www.facebook.com/connect/login_success.html']
+        .filter((x, i, a) => x !== '' && a.indexOf(x) === i);
+      let token = null, ultimoError = null;
+      for (const redirect_uri of candidatos) {
+        const q = new URLSearchParams({ client_id: config.wa.appId, client_secret: config.wa.appSecret, code, ...(redirect_uri ? { redirect_uri } : {}) });
+        try { token = (await graph(`oauth/access_token?${q}`)).access_token; if (token) break; }
+        catch (e) { ultimoError = e; if (!/redirect_uri/i.test(e.message)) break; }
+      }
+      if (!token && ultimoError) throw ultimoError;
       if (!token) throw new Error('Meta no devolvió el token');
       if (!wabaId) {
         // Si la página no recibió los IDs, los buscamos con el token
