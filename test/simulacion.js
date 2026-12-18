@@ -374,8 +374,9 @@ Referencia: Óvalo Quiñones`);
   await waMsg('51926814546', 'Ya me llegó, gracias');
   await espera();
   assert.strictEqual(db.pedido('5001').estado, 'entregado');
-  assert.ok(reciente('51926814546', /2 veces al día\*[\s\S]*mañana y tarde[\s\S]*1 mes[\s\S]*video[\s\S]*captura[\s\S]*facebook\.com\/share\/1GGZi7fqHF/));
-  assert.ok(msgs('51926814546').slice(-3).some((m) => m.image));
+  assert.ok(reciente('51926814546', /2 veces al día\*[\s\S]*mañana y tarde[\s\S]*1 mes[\s\S]*video[\s\S]*captura/));
+  assert.ok(msgs('51926814546').slice(-4).some((m) => m.image));
+  assert.ok(msgs('51926814546').slice(-2).some((m) => m.interactive?.type === 'cta_url' && /facebook\.com\/share\/1GGZi7fqHF/.test(m.interactive.action.parameters.url)));
   assert.match(ultimo('51900000000'), /confirmó que recibió/);
   ok('"Ya me llegó" → entregado + guía de uso (2 veces al día, mañana y tarde, 1 mes) + pide video y captura de Facebook');
 

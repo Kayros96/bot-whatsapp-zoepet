@@ -71,6 +71,10 @@ const irTienda = (tel, intro = '') => wa.enviarBotonUrl(tel,
   `${intro}🎁 *¡Dale a tu engreído el alivio que merece!* Toca el botón y descubre nuestras *promociones exclusivas del momento* 🔥\n\n🔒 *Compra segura en nuestra tienda oficial ${config.tienda}:* eliges tu promo, registras tus datos y separas con solo *S/ 20*; el resto lo pagas al recibir. Apenas hagas tu pedido *te escribimos automáticamente* por aquí para coordinar la entrega 🚚🐾`,
   'Comprar producto', require('../contenido/producto.json').tienda_url, PIE_ORIGINAL)
   .then(() => (hace(tel, 'facebook', 24 * 30) ? paginaOficial(tel) : null));
+// Después de la compra: invitación a seguirnos en Facebook (botón que abre la página)
+const botonFacebook = (tel) => wa.enviarBotonUrl(tel,
+  `📣 *¡Síguenos en Facebook!* Ahí compartimos nuestras *promociones*, *recomendaciones* para el cuidado de la piel de tu engreído y testimonios de otras familias 🐶🐱💜`,
+  'Seguir en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET');
 const PIE_ORIGINAL = '⚠️ Evita imitaciones: esta es la única tienda oficial';
 // Botón a la página oficial de Facebook (se manda una vez al mes por cliente, o cuando pregunta si es original)
 const paginaOficial = (tel) => wa.enviarBotonUrl(tel,
@@ -385,6 +389,7 @@ async function confirmarPagoInterno(p, pago, como) {
         ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}).\n\n💜 *¡Gracias por tu compra y por tu confianza en ZÖE-PET!*\n\n🧴 *Cómo aplicarlo:*\n• *2 veces al día* (mañana y tarde)\n• *2 atomizadas* en cada zona que quieras tratar: en las patitas o donde tenga el problema\n• Si son varias zonas, 2 atomizadas en cada una\n• Tratamiento de *1 mes*, aunque veas mejoría antes 🐾`
         : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
     }
+    if (p.telefono) await botonFacebook(p.telefono).catch(() => {});
     await wa.avisarDueno(`Saldo Shalom recibido: pedido #${p.numero} – ${soles(pago.monto)}.${p.guia?.clave ? ' Clave enviada al cliente.' : ' ⚠️ No tengo la clave: envíala con "clave ' + p.numero + ' XXXX".'}`);
   } else {
     db.guardarPedido(p);
@@ -686,12 +691,13 @@ async function postventa(p) {
     lineas.push('',
       '🎁 *¡Hazte cliente recurrente ZÖE y obtén descuento en tus próximas compras!* Solo envíanos:',
       '🎥 Un *video* de tu engreído mientras le aplicas el producto (cuéntanos qué tenía 🐾)',
-      `📸 Una *captura* de que nos sigues en Facebook: ${FB()}`,
+      '📸 Una *captura* de que nos sigues en Facebook (toca el botón de abajo 👇)',
       '',
       'Así te registramos y en tu siguiente compra te aplicamos el descuento de la campaña vigente 💜');
   }
   await wa.avisar(p.telefono, lineas.join('\n'));
   await info.responder(wa, p.telefono, info.detectar('modo de uso'));
+  await botonFacebook(p.telefono).catch(() => {});
 }
 
 const clientes = () => { const d = db.get(); d.clientes = d.clientes || {}; return d.clientes; };
