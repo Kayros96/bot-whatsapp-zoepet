@@ -56,6 +56,7 @@ function esperandoPago() {
 // Cobertura: tarifario del courier por distrito (contenido/tarifas-lima.json).
 // Lima/Callao con tarifa ≤ límite → contraentrega a domicilio. Tarifa mayor o fuera de Lima/Callao → agencia Shalom.
 // Distrito de Lima que no está en la lista → lo decides tú (Canal en el Drive).
+const RE_AGRADECE = new RegExp('^[\\s¡!.]*(?:(?:ok(?:ey|i|a)?|oki|listo|perfecto|genial|excelente|buen[ií]simo|bac[aá]n|ch[eé]vere|s[uú]per|gracias|muchas|mil|entendido|ya|vale|de acuerdo|bien|muy)[\\s,!.¡😊🥰👍🙏🐾💜❤️]*)+$', 'iu');
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-–,.]/g, ' ').replace(/\s+/g, ' ').trim();
 let tarifasCache = null;
 function tarifas() {
@@ -733,6 +734,11 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
       await wa.enviarTexto(tel, `Si ya hiciste tu pedido en la web, envíame tu número de pedido (ej: #5001) y te ayudo con el pago 😊`);
     }
     return;
+  }
+
+  // "Gracias", "excelente", "ok"... → respuesta corta en vez de repetir todo el menú
+  if (!p && !esImagen && RE_AGRADECE.test(texto)) {
+    return wa.enviarTexto(tel, `🥰 ¡Con gusto! Si quieres hacer tu pedido, escríbeme *precios* para ver las promos, o pídelo en nuestra web 🛒🐾`);
   }
 
   if (!p) {

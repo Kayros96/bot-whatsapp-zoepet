@@ -60,7 +60,11 @@
         "cuántas veces",
         "dosis",
         "cada cuanto",
-        "cada cuánto"
+        "cada cuánto",
+        "modo uso",
+        "uso",
+        "como aplicar",
+        "cómo aplicar"
       ],
       "texto": "📌 *Modo de uso*\n\n1️⃣ Limpia y seca la zona afectada.\n2️⃣ Agita el frasco antes de usar.\n3️⃣ Rocía directamente sobre la piel, a unos centímetros. No necesitas frotar.\n4️⃣ Aplica *2 veces al día* sobre el área afectada: *una en la mañana y una en la tarde*.\n5️⃣ Tratamiento recomendado: *1 mes*, aunque veas mejoría antes 🐾\n\n⚠️ Solo uso externo. Evita ojos y mucosas. Si notas irritación, suspende y consulta a tu veterinario.",
       "imagenes": [
@@ -104,7 +108,13 @@
         "promocion",
         "promoción",
         "oferta",
-        "costo"
+        "costo",
+        "cuanto es",
+        "cuánto es",
+        "cuesta",
+        "vale",
+        "packs",
+        "pack"
       ],
       "texto": "🔥 *Promociones ZÖE-PET™*\n\n• 1 unidad: *S/ 100*\n• 2 unidades: *S/ 120* (¡ahorras S/ 80!)\n• 3 unidades: *S/ 149* (¡ahorras S/ 151!)\n\n🚚 *Envío gratis.* Separas con *S/ 20* de adelanto y el resto lo pagas al recibir (contraentrega) o al recoger en Shalom.\n\nPide aquí 👉 {tienda_url}",
       "imagenes": []
@@ -124,7 +134,18 @@
         "demora",
         "cuanto tarda",
         "cuánto tarda",
-        "shalom"
+        "shalom",
+        "envios",
+        "envíos",
+        "enviar",
+        "envia",
+        "envía",
+        "despacho",
+        "despachan",
+        "agencia",
+        "llegan",
+        "tiempo de entrega",
+        "entrega"
       ],
       "texto": "🚚 *Envío gratis a todo el Perú*\n\n• *Contraentrega* (zonas con cobertura): te lo llevamos a casa. Separas con S/ 20 y el resto lo pagas al courier.\n• *Shalom* (resto del país): separas con S/ 20, te descontamos S/ 8 para el flete y el saldo lo pagas cuando el pedido esté en tu agencia. Ahí te damos la clave para recogerlo.\n\nPide aquí 👉 {tienda_url}",
       "imagenes": []
