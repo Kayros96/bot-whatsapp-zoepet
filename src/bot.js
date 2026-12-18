@@ -64,10 +64,9 @@ function hace(tel, que, horas) {
   d.marcas[que][tel] = new Date().toISOString(); db.guardar();
   return true;
 }
-const textoWeb = () => {
-  const url = require('../contenido/producto.json').tienda_url || '';
-  return `🛒 *¿Listo para pedir?* En nuestra página oficial de *${config.tienda}* ves todas nuestras *promociones y ofertas* y más información sobre nosotros 👇\n${url}\n\n📝 Solo eliges tu promo y registras tus datos. Tu pedido se confirma y *te escribimos automáticamente* por aquí para coordinar el pago y la entrega 🚚🐾`;
-};
+const irTienda = (tel) => wa.enviarBotonUrl(tel,
+  `🛒 *¿Listo para pedir?* En nuestra tienda oficial de *${config.tienda}* ves todas nuestras *promociones y ofertas* 🔥\n\n📝 Toca *Comprar*, elige tu promo y registra tus datos. Tu pedido se confirma y *te escribimos automáticamente* por aquí para coordinar el pago y la entrega 🚚🐾`,
+  'Comprar 🛒', require('../contenido/producto.json').tienda_url);
 const OPCIONES = [
   ['info', 'Información', 'Qué es y para qué sirve'],
   ['ficha', 'Ficha técnica', 'Ingredientes y beneficios'],
@@ -748,7 +747,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   // Tocó "Hacer mi pedido" (o lo escribió) y aún no tiene pedido → link de la web
   if (!p && !esImagen && /^\s*(hacer mi pedido|quiero (hacer )?(mi |un )?pedido|como (hago|pido|compro)|quiero comprar)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
     hace(tel, 'ctaWeb', 6);
-    return wa.enviarTexto(tel, textoWeb());
+    return irTienda(tel);
   }
 
   // ¿Pide información del producto? (ficha, modo de uso, precios, síntomas de su mascota...)
@@ -757,8 +756,12 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     ? info.detectar(texto).filter((t) => !p || !['precios', 'envio'].includes(t.id)) : [];
   if (temas.length && !RE_PAGUE.test(texto)) {
     await info.responder(wa, tel, temas);
-    const traeLink = temas.some((t) => ['precios', 'envio'].includes(t.id));
-    if (!p && hace(tel, 'ctaWeb', 6) && !traeLink) await wa.enviarTexto(tel, textoWeb());
+    // Debajo de cada respuesta: botones para seguir (ficha / promociones / hacer mi pedido)
+    if (!p) {
+      const ids = temas.map((t) => t.id);
+      const sig = [['ficha', 'Ficha técnica'], ['precios', 'Ver promociones'], ['uso', 'Modo de uso']].filter(([id]) => !ids.includes(id)).slice(0, 2);
+      await wa.enviarBotones(tel, '¿Qué más quieres ver? 👇', [...sig, ['pedido', 'Hacer mi pedido']]);
+    }
     return;
   }
 
@@ -769,7 +772,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // El menú de bienvenida sale una sola vez (cada 24 h). Después, se le lleva a la web a hacer su pedido.
   if (!p && !hace(tel, 'menu', 24)) {
-    return hace(tel, 'ctaWeb', 2) ? wa.enviarTexto(tel, textoWeb()) : menu(tel, `🐾 ¿Te ayudo con algo más? Toca *Ver opciones* 👇`);
+    return hace(tel, 'ctaWeb', 2) ? irTienda(tel) : menu(tel, `🐾 ¿Te ayudo con algo más? Toca *Ver opciones* 👇`);
   }
   if (!p) {
     return menu(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo? Toca *Ver opciones* 👇`);

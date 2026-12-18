@@ -114,9 +114,12 @@
         "cuesta",
         "vale",
         "packs",
-        "pack"
+        "pack",
+        "promociones",
+        "ver promociones",
+        "ofertas"
       ],
-      "texto": "🔥 *Promociones ZÖE-PET™*\n\n• 1 unidad: *S/ 100*\n• 2 unidades: *S/ 120* (¡ahorras S/ 80!)\n• 3 unidades: *S/ 149* (¡ahorras S/ 151!)\n\n🚚 *Envío gratis.* Separas con *S/ 20* de adelanto y el resto lo pagas al recibir (contraentrega) o al recoger en Shalom.\n\nPide aquí 👉 {tienda_url}",
+      "texto": "🔥 *Promociones ZÖE-PET™*\n\n• 1 unidad: *S/ 100*\n• 2 unidades: *S/ 120* (¡ahorras S/ 80!)\n• 3 unidades: *S/ 149* (¡ahorras S/ 151!)\n\n🚚 *Envío gratis.* Separas con *S/ 20* de adelanto y el resto lo pagas al recibir (contraentrega) o al recoger en Shalom.",
       "imagenes": []
     },
     {
@@ -147,7 +150,7 @@
         "tiempo de entrega",
         "entrega"
       ],
-      "texto": "🚚 *Envío gratis a todo el Perú*\n\n• *Contraentrega* (zonas con cobertura): te lo llevamos a casa. Separas con S/ 20 y el resto lo pagas al courier.\n• *Shalom* (resto del país): separas con S/ 20, te descontamos S/ 8 para el flete y el saldo lo pagas cuando el pedido esté en tu agencia. Ahí te damos la clave para recogerlo.\n\nPide aquí 👉 {tienda_url}",
+      "texto": "🚚 *Envío gratis a todo el Perú*\n\n• *Contraentrega* (zonas con cobertura): te lo llevamos a casa. Separas con S/ 20 y el resto lo pagas al courier.\n• *Shalom* (resto del país): separas con S/ 20, te descontamos S/ 8 para el flete y el saldo lo pagas cuando el pedido esté en tu agencia. Ahí te damos la clave para recogerlo.",
       "imagenes": []
     },
     {

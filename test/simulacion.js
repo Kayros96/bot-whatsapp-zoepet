@@ -207,7 +207,13 @@ const ok = (msg) => console.log('✔', msg);
   assert.ok(msgs('51988888888').some((x) => x.text && /Ficha técnica/.test(x.text.body)));
   await waMsg('51988888888', 'precio?');
   await espera();
-  assert.match(ultimo('51988888888'), /S\/ 120[\s\S]*myshopify/);
+  assert.ok(msgs('51988888888').some((x) => x.text && /S\/ 120/.test(x.text.body)));
+  { const b = msgs('51988888888').filter((x) => x.interactive?.type === 'button').pop();
+    assert.ok(b && b.interactive.action.buttons.some((x) => x.reply.title === 'Hacer mi pedido')); }
+  await waMsg('51988888888', 'Hacer mi pedido');
+  await espera();
+  { const u = msgs('51988888888').filter((x) => x.interactive?.type === 'cta_url').pop();
+    assert.ok(u && /myshopify/.test(u.interactive.action.parameters.url)); }
   ok('Cliente pregunta → síntomas, modo de uso con imagen, ficha técnica y precios');
 
   // Durante un pago, preguntar info no rompe el flujo

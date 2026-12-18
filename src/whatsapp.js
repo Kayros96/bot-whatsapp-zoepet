@@ -52,6 +52,18 @@ function enviarLista(to, texto, boton, opciones) {
   });
 }
 
+// Hasta 3 botones para tocar debajo del mensaje (títulos de máx. 20 letras)
+function enviarBotones(to, texto, botones) {
+  return llamar({ to, type: 'interactive', interactive: { type: 'button', body: { text: texto.slice(0, 1024) },
+    action: { buttons: botones.slice(0, 3).map(([id, title]) => ({ type: 'reply', reply: { id, title: title.slice(0, 20) } })) } } });
+}
+
+// Un botón que abre un link (ej. la tienda) al tocarlo
+function enviarBotonUrl(to, texto, boton, url) {
+  return llamar({ to, type: 'interactive', interactive: { type: 'cta_url', body: { text: texto.slice(0, 1024) },
+    action: { name: 'cta_url', parameters: { display_text: boton.slice(0, 20), url } } } });
+}
+
 function enviarTexto(to, texto) {
   return llamar({ to, type: 'text', text: { body: texto, preview_url: true } });
 }
@@ -85,4 +97,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { enviarLista, puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
