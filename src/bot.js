@@ -65,8 +65,8 @@ function hace(tel, que, horas) {
   return true;
 }
 const irTienda = (tel) => wa.enviarBotonUrl(tel,
-  `🛒 *¿Listo para pedir?* En nuestra tienda oficial de *${config.tienda}* ves todas nuestras *promociones y ofertas* 🔥\n\n📝 Toca *Comprar*, elige tu promo y registra tus datos. Tu pedido se confirma y *te escribimos automáticamente* por aquí para coordinar el pago y la entrega 🚚🐾`,
-  'Comprar 🛒', require('../contenido/producto.json').tienda_url);
+  `🔥 Para que puedas acceder a nuestras *promociones y ofertas del momento*, toca el botón 👇\n\n🔒 *Compra segura en nuestra tienda oficial ${config.tienda}:* eliges tu promo, registras tus datos y separas con solo *S/ 20*; el resto lo pagas al recibir. Apenas hagas tu pedido *te escribimos automáticamente* por aquí para coordinar la entrega 🚚🐾`,
+  'Comprar producto', require('../contenido/producto.json').tienda_url);
 const OPCIONES = [
   ['info', 'Información', 'Qué es y para qué sirve'],
   ['ficha', 'Ficha técnica', 'Ingredientes y beneficios'],
@@ -755,7 +755,11 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   const temas = !esImagen && !m && !(p && p.pideNombre) && !(p && p.pideAgencia)
     ? info.detectar(texto).filter((t) => !p || !['precios', 'envio'].includes(t.id)) : [];
   if (temas.length && !RE_PAGUE.test(texto)) {
-    await info.responder(wa, tel, temas);
+    // Sin pedido aún: las promociones NO se mandan por WhatsApp, se le lleva a la tienda con el botón "Comprar producto"
+    const pidePromos = !p && temas.some((t) => t.id === 'precios');
+    const resto = pidePromos ? temas.filter((t) => t.id !== 'precios') : temas;
+    if (resto.length) await info.responder(wa, tel, resto);
+    if (pidePromos) { hace(tel, 'ctaWeb', 6); return irTienda(tel); }
     // Debajo de cada respuesta: botones para seguir (ficha / promociones / hacer mi pedido)
     if (!p) {
       const ids = temas.map((t) => t.id);
