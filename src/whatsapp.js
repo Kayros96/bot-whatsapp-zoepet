@@ -14,7 +14,7 @@ const cred = () => {
 async function llamar(body) {
   if (config.dryRun) {
     enviados.push(body);
-    console.log('[DRY_RUN] →', body.to, JSON.stringify(body.text?.body || body.template?.name));
+    console.log('[DRY_RUN] →', body.to, JSON.stringify(body.text?.body || body.interactive?.body?.text || body.template?.name));
     return { ok: true };
   }
   const r = await fetch(`${API}/${cred().phoneId}/messages`, {
@@ -38,6 +38,18 @@ async function descargarMedia(mediaId) {
 
 function enviarImagen(to, link, caption) {
   return llamar({ to, type: 'image', image: { link, caption } });
+}
+
+// Mensaje con botón "Ver opciones" que despliega una lista para tocar (máx. 10 opciones, títulos de 24 letras)
+function enviarLista(to, texto, boton, opciones) {
+  return llamar({
+    to, type: 'interactive',
+    interactive: {
+      type: 'list',
+      body: { text: texto.slice(0, 1024) },
+      action: { button: boton.slice(0, 20), sections: [{ title: 'ZÖE-PET', rows: opciones.map(([id, title, description]) => ({ id, title: title.slice(0, 24), ...(description ? { description: description.slice(0, 72) } : {}) })) }] },
+    },
+  });
 }
 
 function enviarTexto(to, texto) {
@@ -73,4 +85,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarLista, puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

@@ -68,6 +68,15 @@ const textoWeb = () => {
   const url = require('../contenido/producto.json').tienda_url || '';
   return `🛒 *¿Listo para pedir?* En nuestra página oficial de *${config.tienda}* ves todas nuestras *promociones y ofertas* y más información sobre nosotros 👇\n${url}\n\n📝 Solo eliges tu promo y registras tus datos. Tu pedido se confirma y *te escribimos automáticamente* por aquí para coordinar el pago y la entrega 🚚🐾`;
 };
+const OPCIONES = [
+  ['info', 'Información', 'Qué es y para qué sirve'],
+  ['ficha', 'Ficha técnica', 'Ingredientes y beneficios'],
+  ['uso', 'Modo de uso', 'Cómo y cuántas veces aplicarlo'],
+  ['precios', 'Precios y promociones', 'Packs de 1, 2 y 3 unidades'],
+  ['envio', 'Envíos', 'Contraentrega y Shalom'],
+  ['pedido', 'Hacer mi pedido', 'Pide en nuestra web oficial'],
+];
+const menu = (tel, texto) => wa.enviarLista(tel, texto, 'Ver opciones', OPCIONES);
 const RE_AGRADECE = new RegExp('^[\\s¡!.]*(?:(?:ok(?:ey|i|a)?|oki|listo|perfecto|genial|excelente|buen[ií]simo|bac[aá]n|ch[eé]vere|s[uú]per|gracias|muchas|mil|entendido|ya|vale|de acuerdo|bien|muy)[\\s,!.¡😊🥰👍🙏🐾💜❤️]*)+$', 'iu');
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-–,.]/g, ' ').replace(/\s+/g, ' ').trim();
 let tarifasCache = null;
@@ -736,6 +745,12 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     }
   }
 
+  // Tocó "Hacer mi pedido" (o lo escribió) y aún no tiene pedido → link de la web
+  if (!p && !esImagen && /^\s*(hacer mi pedido|quiero (hacer )?(mi |un )?pedido|como (hago|pido|compro)|quiero comprar)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
+    hace(tel, 'ctaWeb', 6);
+    return wa.enviarTexto(tel, textoWeb());
+  }
+
   // ¿Pide información del producto? (ficha, modo de uso, precios, síntomas de su mascota...)
   // Si escribe su número de pedido, o ya tiene pedido y pregunta por precio/envío, sigue el flujo del pedido.
   const temas = !esImagen && !m && !(p && p.pideNombre) && !(p && p.pideAgencia)
@@ -754,11 +769,10 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // El menú de bienvenida sale una sola vez (cada 24 h). Después, se le lleva a la web a hacer su pedido.
   if (!p && !hace(tel, 'menu', 24)) {
-    return hace(tel, 'ctaWeb', 2) ? wa.enviarTexto(tel, textoWeb()) : wa.enviarTexto(tel, `🐾 Si tienes alguna duda, escríbeme: *información*, *modo de uso*, *precios* o *envíos* y te respondo al toque 😊`);
+    return hace(tel, 'ctaWeb', 2) ? wa.enviarTexto(tel, textoWeb()) : menu(tel, `🐾 ¿Te ayudo con algo más? Toca *Ver opciones* 👇`);
   }
   if (!p) {
-    hace(tel, 'ctaWeb', 6); // el menú ya lleva el link de la web
-    return wa.enviarTexto(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo?\n📋 *Información* y *ficha técnica*\n🧴 *Modo de uso*\n🔥 *Precios y promociones*\n🚚 *Envíos*\n\n🛒 Mira nuestras promociones y haz tu pedido aquí 👉 ${require('../contenido/producto.json').tienda_url}`);
+    return menu(tel, `🐶 ¡Hola! Bienvenid@ a *${config.tienda}* 💜\nCuidamos la piel de tu engreído 🐾\n\n¿En qué te ayudo? Toca *Ver opciones* 👇`);
   }
 
   // Guardamos las capturas de comprobantes que manda el cliente (las ves en el panel)

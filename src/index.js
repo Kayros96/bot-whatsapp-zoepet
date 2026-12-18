@@ -70,7 +70,7 @@ app.post('/whatsapp', async (req, res) => {
           }
           console.log(`[WHATSAPP] Mensaje de ${String(msg.from).slice(0, -4)}**** (${msg.type})`);
           await bot.mensajeCliente(msg.from, {
-            texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || '',
+            texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || '',
             esImagen: msg.type === 'image' || msg.type === 'document',
             esVideo: msg.type === 'video',
             mediaId: msg.image?.id || msg.document?.id || null,
