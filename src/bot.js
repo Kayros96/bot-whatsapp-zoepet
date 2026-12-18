@@ -577,7 +577,8 @@ async function seguimientos(ms) {
       const d = diasLima(p.guia.enviada, ms);
       const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
       if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar llegando a tu agencia Shalom.\n💰 Yapea tu saldo de *${soles(saldoShalom(p))}* al *${config.yape.numero}*, mándame el comprobante y te doy tu *clave de recojo* al instante 🔑\n⏰ Recuerda que Shalom da *48 horas* para recogerlo desde que llega.`);
-      else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n🔎 Puedes seguirlo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\nApenas llegue a la agencia, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave 💜`);
+      else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nApenas llegue, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave de recojo al toque 🔑💜`);
+      else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nApenas esté en tu agencia, yapeas tu saldo de *${soles(saldoShalom(p))}* y te damos tu clave 💜`);
     }
     const horaAhora = new Date(ms - 5 * HORA).getUTCHours();
     if (p.estado === 'en_aliclik' && esLima(p) && p.aliclik?.recordado && fechaLima(Date.parse(p.aliclik.recordado)) === fechaLima(ms) && horaAhora >= 19) {
