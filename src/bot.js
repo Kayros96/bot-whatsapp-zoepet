@@ -1014,6 +1014,8 @@ async function comandoDueno(texto, opts = {}) {
     return responder(resumenGuia(p, r));
   }
 
+  // "5001 agencia" / "#5001 en agencia" / "5001 llegó" → igual que "agencia 5001"
+  if (/^#?\d{3,6}$/.test(tokens[0] || '') && /^(agencia|llego|llegó|en)$/i.test(tokens[1] || '')) tokens.splice(0, tokens.length, 'agencia', tokens[0]);
   const [cmd, ...args] = tokens;
   let c = (cmd || '').toLowerCase();
   if (['contraentrega', 'domicilio', 'courier'].includes(c)) c = 'aliclik';

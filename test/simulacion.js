@@ -410,7 +410,7 @@ Referencia: Óvalo Quiñones`);
   assert.ok(reciente('51926814546', /no tiene llegada[\s\S]*agencia Shalom más cercana/));
   ok('"sin cobertura 500X" → pasa a Shalom y Zöe le explica al cliente y le pide su agencia');
   { const q = db.pedido(p2.numero); q.estado = 'esperando_saldo'; q.guia = { enviada: new Date().toISOString() }; db.guardarPedido(q); }
-  await waMsg('51900000000', `agencia ${p2.numero}`);
+  await waMsg('51900000000', `${p2.numero} agencia`);
   await espera();
   assert.ok(reciente('51926814546', /llegó a tu agencia Shalom[\s\S]*Monto restante[\s\S]*requerimos que realices el \*YAPE\*/));
   assert.match(ultimo('51900000000'), /Le avisé al cliente/);
