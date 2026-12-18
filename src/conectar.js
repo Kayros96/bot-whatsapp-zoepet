@@ -64,7 +64,11 @@ window.fbAsyncInit = () => {
 module.exports = function conectar(app) {
   app.get('/conectar', (req, res) => {
     if (!claveOk(req)) return res.status(401).send('Clave incorrecta. Entra con /conectar?clave=TU_CLAVE');
-    if (req.query.clave) res.set('Set-Cookie', `panel=${encodeURIComponent(req.query.clave)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`);
+    // La página debe quedar en /conectar SIN ?clave: Meta compara la URL exacta al canjear el código
+    if (req.query.clave) {
+      res.set('Set-Cookie', `panel=${encodeURIComponent(req.query.clave)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`);
+      return res.redirect('/conectar');
+    }
     if (!config.wa.appId || !config.wa.configId) return res.send('Falta configurar WA_APP_ID y WA_CONFIG_ID en el servidor.');
     res.type('html').send(PAGINA(config.wa.appId, config.wa.configId));
   });
