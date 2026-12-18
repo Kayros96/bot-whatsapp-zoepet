@@ -582,6 +582,21 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
   ].filter(Boolean).join('\n'));
 }
 
+// Mensaje "tu pedido está en la agencia": automático al 3er día, o cuando tú lo confirmas con "agencia 5001"
+function textoEnAgencia(p, confirmado) {
+  const nombre = (p.nombre || '').split(' ')[0];
+  return [
+    confirmado
+      ? `🏪 ¡Buenas noticias, ${nombre}! Tu pedido *#${p.numero}* ya *llegó a tu agencia Shalom* ✅`
+      : `🏪 ${nombre}, tu pedido *#${p.numero}* ya debería estar en tu agencia Shalom. Cuando lo veas *en destino*, escríbeme 🐾`,
+    '', '💰 *Monto restante:*',
+    `Promo ${soles(p.total)} − adelanto ${soles(ADELANTO())}${descuentoDe(p) ? ` − descuento ${soles(descuentoDe(p))}` : ''} − flete Shalom ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*`,
+    '', `🔑 Para poder brindarte tu *clave de recojo*, requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* al *${config.yape.numero}* y nos envíes tu comprobante.`,
+    '⏰ Shalom da *48 horas* para recogerlo desde que llega.',
+    '', '📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.',
+  ].join('\n');
+}
+
 // Seguimiento automático: seña pendiente, Shalom en camino / en agencia, Aliclik provincia en camino.
 // Cada mensaje se manda una sola vez por pedido (p.seguimientos[clave]).
 const HORA = 3600e3;
@@ -607,7 +622,7 @@ async function seguimientos(ms) {
     if (p.estado === 'esperando_saldo' && p.guia?.enviada) {
       const d = diasLima(p.guia.enviada, ms);
       const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
-      if (d >= 3) await enviar('shalom3', `🏪 ${nombre(p)}, tu pedido *#${p.numero}* ya debería estar en tu agencia Shalom. Cuando lo veas *en destino*, escríbeme 🐾\n\n💰 *Monto restante:*\nPromo ${soles(p.total)} − adelanto ${soles(ADELANTO())}${descuentoDe(p) ? ` − descuento ${soles(descuentoDe(p))}` : ''} − flete Shalom ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*\n\n🔑 Para poder brindarte tu *clave de recojo*, requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* al *${config.yape.numero}* y nos envíes tu comprobante.\n⏰ Shalom da *48 horas* para recogerlo desde que llega.\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
+      if (d >= 3) await enviar('shalom3', textoEnAgencia(p, false));
       else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nCuando llegue, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 🔑💜\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
       else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nCuando esté en tu agencia, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 💜\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
     }
@@ -941,6 +956,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
 // ---------- Comandos del dueño (desde OWNER_PHONE) ----------
 const AYUDA = `Comandos:
+• agencia 5001 — ya viste en Shalom que llegó: Zöe le avisa al cliente y le pide el monto restante
 • carga — PDF de pedidos a cargar hoy (Lima / Provincia, promos X1 X2 X3)
 • resumen — adelantos nuevos desde el último resumen
 • hoy — adelantos de hoy
@@ -988,6 +1004,19 @@ async function comandoDueno(texto, opts = {}) {
   if (c === 'sincobertura') c = 'shalom';
   const num = (args[0] || '').replace('#', '');
   const buscar = (n) => db.pedido(n) || (responder(`No encuentro el pedido #${n}.`), null);
+
+  // "agencia 5001" / "llego 5001": revisaste en Shalom que ya está en destino → Zöe le pide el monto restante al cliente
+  if (c === 'agencia' || c === 'llego' || c === 'llegó' || (c === 'en' && /^agencia$/i.test(args[0] || ''))) {
+    const n = (c === 'en' ? args[1] : args[0] || '').replace('#', '');
+    const p = buscar(n);
+    if (!p) return;
+    if (p.estado !== 'esperando_saldo') return responder(`El pedido #${n} no está esperando el saldo de Shalom (${ESTADOS[p.estado]}).`);
+    p.seguimientos = { ...(p.seguimientos || {}), shalom1: p.seguimientos?.shalom1 || ahora(), shalom2: p.seguimientos?.shalom2 || ahora(), shalom3: ahora() };
+    p.enAgencia = ahora();
+    db.guardarPedido(p);
+    await wa.avisar(p.telefono, textoEnAgencia(p, true));
+    return responder(`Listo ✅ Le avisé al cliente del pedido #${p.numero} que ya está en la agencia y le pedí ${soles(saldoShalom(p))}.`);
+  }
 
   if (c === 'carga' || c === 'cargar' || c === 'pdf') return enviarCarga(opts.tel || config.ownerPhone);
 
