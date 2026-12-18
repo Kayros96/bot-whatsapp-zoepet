@@ -382,7 +382,7 @@ async function confirmarPagoInterno(p, pago, como) {
     shopify.marcarPagado(p.shopifyId).catch(() => {});
     if (p.telefono) {
       await wa.avisar(p.telefono, p.guia?.clave
-        ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}). ¡Gracias por tu compra! 🐾`
+        ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}).\n\n💜 *¡Gracias por tu compra y por tu confianza en ZÖE-PET!*\n\n🧴 *Cómo aplicarlo:*\n• *2 veces al día* (mañana y tarde)\n• *2 atomizadas* en cada zona que quieras tratar: en las patitas o donde tenga el problema\n• Si son varias zonas, 2 atomizadas en cada una\n• Tratamiento de *1 mes*, aunque veas mejoría antes 🐾`
         : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
     }
     await wa.avisarDueno(`Saldo Shalom recibido: pedido #${p.numero} – ${soles(pago.monto)}.${p.guia?.clave ? ' Clave enviada al cliente.' : ' ⚠️ No tengo la clave: envíala con "clave ' + p.numero + ' XXXX".'}`);
@@ -678,7 +678,7 @@ async function postventa(p) {
   const lineas = [
     `🎉 ¡${nombre}, qué alegría que tu engreído ya tenga su *ZÖE-PET*! 🐶💜`,
     '',
-    '📌 *Para mejores resultados:* aplica *2 veces al día* en el área afectada (*mañana y tarde*), durante *1 mes* (tratamiento recomendado). Te dejo la guía de uso 👇',
+    '📌 *Para mejores resultados:* aplica *2 veces al día* (*mañana y tarde*), *2 atomizadas* en cada zona a tratar (las patitas o donde tenga el problema), durante *1 mes* (tratamiento recomendado). Te dejo la guía de uso 👇',
   ];
   if (c?.registrado) {
     lineas.push('', `⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁`);
