@@ -39,7 +39,7 @@ function doPost(e) {
   try {
     const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA);
     const [a, m, d] = String(fila.fecha).split('-').map(Number);
-    fila.fecha = new Date(a, m - 1, d);
+    fila.fecha = new Date(a, m - 1, d, 12); // mediodía: evita que la zona horaria cambie el día
     const valores = CAMPOS.map((c) => fila[c] ?? '');
     let r = buscarFila(h, fila.pedido);
     if (r) {
