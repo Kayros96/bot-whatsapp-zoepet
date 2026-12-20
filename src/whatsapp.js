@@ -11,10 +11,13 @@ const cred = () => {
   return c?.token && c?.phoneNumberId ? { token: c.token, phoneId: c.phoneNumberId } : { token: config.wa.token, phoneId: config.wa.phoneNumberId };
 };
 
+// Clientes con "usuario" de WhatsApp pueden llegar sin teléfono: Meta da un ID (BSUID, ej. "PE.1234…") que va en "recipient", no en "to"
+const esBsuid = (id) => /[^\d+]/.test(String(id || ''));
 async function llamar(body) {
+  if (body.to && esBsuid(body.to)) { const { to, ...resto } = body; body = { recipient: to, ...resto }; }
   if (config.dryRun) {
     enviados.push(body);
-    console.log('[DRY_RUN] →', body.to, JSON.stringify(body.text?.body || body.interactive?.body?.text || body.template?.name));
+    console.log('[DRY_RUN] →', body.to || body.recipient, JSON.stringify(body.text?.body || body.interactive?.body?.text || body.template?.name));
     return { ok: true };
   }
   const r = await fetch(`${API}/${cred().phoneId}/messages`, {

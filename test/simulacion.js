@@ -26,7 +26,8 @@ Object.assign(process.env, {
   COBERTURA_CONTRAENTREGA: 'Lima,Callao', ADELANTO: '20', DESCUENTO_SHALOM: '8',
 });
 const app = require('../src/index');
-const { enviados } = require('../src/whatsapp');
+const wa = require('../src/whatsapp');
+const { enviados } = wa;
 const { leerNotificacionYape } = require('../src/yape');
 const db = require('../src/db');
 
@@ -441,6 +442,16 @@ Referencia: Óvalo Quiñones`);
   await espera();
   assert.notStrictEqual(db.pedido('1042').estado, 'pendiente_adelanto');
   ok('Pagó con el Yape de otra persona → escribe el código de seguridad (418) y se confirma');
+
+  {
+    const antes = wa.enviados.length;
+    await wa.enviarTexto('PE.13491208655302741918', 'Hola 🐾');
+    const b = wa.enviados[antes];
+    assert.ok(b && b.recipient === 'PE.13491208655302741918' && !b.to, 'a un cliente con usuario (sin teléfono) se le escribe por "recipient"');
+    await wa.enviarTexto('51999888777', 'Hola');
+    assert.strictEqual(wa.enviados[antes + 1].to, '51999888777');
+  }
+  ok('Cliente con usuario de WhatsApp (sin teléfono) → Zöe igual le responde');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();

@@ -53,7 +53,7 @@ app.post('/whatsapp', async (req, res) => {
       for (const ch of entry.changes || []) {
         // Coexistencia: tú o tu equipo respondieron desde la app WhatsApp Business → Zöe se pausa en ese chat
         for (const eco of ch.value?.message_echoes || []) {
-          const tel = String(eco.to || '');
+          const tel = String(eco.to || eco.to_user_id || '');
           if (!tel) continue;
           const texto = (eco.text?.body || '').trim().toLowerCase();
           const pausas = (db.get().pausas ||= {});
@@ -62,6 +62,9 @@ app.post('/whatsapp', async (req, res) => {
           db.guardar();
         }
         for (const msg of ch.value?.messages || []) {
+          // Si el cliente usa "usuario" de WhatsApp, Meta puede no mandar su teléfono: usamos su ID (BSUID)
+          msg.from = msg.from || msg.from_user_id || (ch.value.contacts || [])[0]?.user_id;
+          if (!msg.from) { console.warn('[WHATSAPP] Mensaje sin remitente, se ignora'); continue; }
           const hasta = (db.get().pausas || {})[msg.from];
           if (hasta && Date.parse(hasta) > Date.now()) {
             db.registrarMensajeEntrante(msg.from);
