@@ -453,6 +453,17 @@ Referencia: Óvalo Quiñones`);
   }
   ok('Cliente con usuario de WhatsApp (sin teléfono) → Zöe igual le responde');
 
+  {
+    const bot = require('../src/bot');
+    const antes = enviados.length;
+    await bot.mensajeCliente('51911222333', { texto: 'Me tenían que mandar dos unidades y solo veo una' });
+    const nuevos = enviados.slice(antes);
+    assert.ok(nuevos.some((b) => b.to === '51911222333' && /una persona te escribe/.test(b.text?.body || '')), 'Zöe responde al reclamo');
+    assert.ok(nuevos.some((b) => b.to === '51900000000' && /Reclamo/.test(b.text?.body || '')), 'avisa al dueño');
+    assert.ok(Date.parse(require('../src/db').get().pausas['51911222333']) > Date.now(), 'Zöe se pausa en ese chat');
+  }
+  ok('Reclamo ("solo me llegó una") → Zöe se disculpa, avisa al dueño y deja que una persona atienda');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); claudeSrv.close(); process.exit(1); });
