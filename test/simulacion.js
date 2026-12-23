@@ -464,6 +464,23 @@ Referencia: Óvalo Quiñones`);
   }
   ok('Reclamo ("solo me llegó una") → Zöe se disculpa, avisa al dueño y deja que una persona atienda');
 
+  {
+    const bot = require('../src/bot');
+    let antes = enviados.length;
+    await bot.mensajeCliente('51911222444', { texto: 'Aún no me manda mi clave' });
+    let nuevos = enviados.slice(antes);
+    assert.ok(nuevos.some((b) => b.to === '51911222444' && /una persona te responde/.test(b.text?.body || '')), 'pedido manual: responde');
+    assert.ok(nuevos.some((b) => b.to === '51900000000' && /Consulta de pedido/.test(b.text?.body || '')), 'pedido manual: avisa al dueño');
+    antes = enviados.length;
+    await bot.mensajeCliente('51911222555', { esAudio: true });
+    await bot.mensajeCliente('51911222555', { esAudio: true });
+    nuevos = enviados.slice(antes).filter((b) => b.to === '51911222555');
+    assert.strictEqual(nuevos.length, 1, 'audio: pide que escriban una sola vez');
+    assert.ok(/no puedo escucharlos/.test(nuevos[0].text.body));
+    assert.ok(require('../src/info').detectar('Informe').some((t) => t.id === 'info'), '"Informe" = información');
+  }
+  ok('Pedido manual ("aún no me manda mi clave") → avisa al dueño; audios → pide escribir; "Informe" → información');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); claudeSrv.close(); process.exit(1); });

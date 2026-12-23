@@ -93,6 +93,8 @@ const menu = (tel, texto) => wa.enviarLista(tel, texto, 'Ver opciones', OPCIONES
 // Guarda lo que Zöe no supo responder, para mejorar sus respuestas (se ve en /panel/preguntas)
 // Ej.: "solo me enviaron uno", "me tenían que mandar dos y solo veo una", "llegó roto", "no me llegó", "me falta un frasco"
 const RE_RECLAMO = /\b(solo|solamente)\s+(me\s+)?(han\s+|ha\s+)?(enviad|mandad|lleg|veo|recib|vino|vinieron)|\btenian\s+que\s+(mandar|enviar|llegar)|\b(me\s+)?falta(n|ba)?\s+(un|una|uno|dos|el|la|mi|\d)|\b(lleg[oó]|vino|esta|est[aá])\s+(roto|rota|da[nñ]ad|abiert|vaci|derramad|incomplet)|\bincomplet|\breclamo\b|\bno\s+(es|era)\s+lo\s+que\s+ped|\bme\s+(enviaron|mandaron|lleg[oó])\s+(otro|otra|mal)\b|\bnunca\s+(me\s+)?lleg/i;
+// Ej.: "aún no me mandan mi clave", "sigo esperando", "dónde está mi pedido", "mi guía" (solo si el pedido NO está en Zöe)
+const RE_CONSULTA_PEDIDO = /\b(mi|la)\s+(clave|guia|pedido|encomienda|paquete)\b|\bsigo\s+esperando|\bno\s+me\s+(responden|contestan|escriben)|\bdonde\s+esta\s+mi\b/i;
 function anotarPregunta(tel, texto) {
   if (!texto || texto.length < 3) return;
   const d = db.get(); d.preguntas ||= [];
@@ -813,9 +815,11 @@ function guardarUbicacion(p, { texto, ubicacion }) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, mediaId = null, ubicacion = null }) {
+async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
+  // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
+  if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
 
   // ¿Es el mensaje de pedido que manda la página web? → creamos el pedido aquí mismo
   const web = leerPedidoWhatsapp(texto);
@@ -842,9 +846,15 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (!p) p = db.pedidosPorTelefono(tel)[0];
 
   // Reclamo (llegó incompleto, otro producto, dañado, no llegó) → Zöe calma al cliente, avisa al dueño y deja que una persona lo atienda
-  if (!esImagen && !esVideo && RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
-    await wa.enviarTexto(tel, `💜 ¡Gracias por avisarnos${p ? ` sobre tu pedido *#${p.numero}*` : ''}! Lamentamos el inconveniente 🙏\nYa le pasé tu mensaje a nuestro equipo y una persona te escribe en breve para solucionarlo. Si puedes, envíanos una foto de lo que recibiste 📸🐾`);
-    await wa.avisarDueno(`⚠️ *Reclamo* de ${tel}${p ? ` (pedido #${p.numero}, ${p.productos?.join?.(', ') || ''})` : ''}:\n"${String(texto).slice(0, 300)}"\nZöe le dijo que una persona le escribe. Respóndele desde la app (Zöe se pausa sola).`);
+  const sinTilde = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const esReclamo = !esImagen && !esVideo && RE_RECLAMO.test(sinTilde);
+  // Pedido que no está en Zöe (ej. venta manual) y pregunta por su clave/guía/pedido → lo atiende una persona
+  const consultaManual = !p && !esImagen && !esVideo && RE_CONSULTA_PEDIDO.test(sinTilde);
+  if (esReclamo || consultaManual) {
+    await wa.enviarTexto(tel, esReclamo
+      ? `💜 ¡Gracias por avisarnos${p ? ` sobre tu pedido *#${p.numero}*` : ''}! Lamentamos el inconveniente 🙏\nYa le pasé tu mensaje a nuestro equipo y una persona te escribe en breve para solucionarlo. Si puedes, envíanos una foto de lo que recibiste 📸🐾`
+      : `💜 ¡Gracias por escribirnos! Ya le pasé tu mensaje a nuestro equipo y una persona te responde en breve con los datos de tu pedido 🙏🐾`);
+    await wa.avisarDueno(`⚠️ *${esReclamo ? 'Reclamo' : 'Consulta de pedido (no está en Zöe)'}* de ${tel}${p ? ` (pedido #${p.numero}, ${p.productos?.join?.(', ') || ''})` : ''}:\n"${String(texto).slice(0, 300)}"\nZöe le dijo que una persona le escribe. Respóndele desde la app (Zöe se pausa sola).`);
     const pausas = (db.get().pausas ||= {});
     pausas[tel] = new Date(Date.now() + config.pausaHumanoHoras * 3600e3).toISOString();
     db.guardar();

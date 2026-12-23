@@ -76,6 +76,7 @@ app.post('/whatsapp', async (req, res) => {
             texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || '',
             esImagen: msg.type === 'image' || msg.type === 'document',
             esVideo: msg.type === 'video',
+            esAudio: msg.type === 'audio',
             mediaId: msg.image?.id || msg.document?.id || null,
             ubicacion: msg.location || null,
           });
