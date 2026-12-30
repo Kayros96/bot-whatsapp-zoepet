@@ -66,7 +66,8 @@ app.post('/whatsapp', async (req, res) => {
           msg.from = msg.from || msg.from_user_id || (ch.value.contacts || [])[0]?.user_id;
           if (!msg.from) { console.warn('[WHATSAPP] Mensaje sin remitente, se ignora'); continue; }
           const hasta = (db.get().pausas || {})[msg.from];
-          if (hasta && Date.parse(hasta) > Date.now()) {
+          const esEquipo = msg.from === config.ownerPhone || (config.equipo || []).includes(msg.from); // el dueño y el equipo nunca se pausan
+          if (!esEquipo && hasta && Date.parse(hasta) > Date.now()) {
             db.registrarMensajeEntrante(msg.from);
             console.log(`[PAUSA] Mensaje de ${String(msg.from).slice(0, -4)}**** → lo atiende una persona, Zöe no responde`);
             continue;
