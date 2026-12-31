@@ -98,6 +98,10 @@ const RE_CONSULTA_PEDIDO = /\b(mi|la)\s+(clave|guia|pedido|encomienda|paquete)\b
 const RE_HACER_PEDIDO = /\b(hacer|realizar|registrar|empezar)\s+(mi|un|el)?\s*pedido|\bquiero\s+(un|mi)\s+pedido|\bcomo\s+(hago|pido|compro)|\b(quiero|deseo|quisiera)\s+(comprar|pedir|separar|adquirir)|\botro\s+pedido/i;
 const RE_PROMOS = /\b(promo|promos|promocion|promociones|ofertas?|precios?)\b/i;
 const RE_PIDE_CUENTA = /\b(n(u|ú)?m(ero)?|nro|n°)\.?\s*de\s+cuenta|\bcuenta\s+(bancaria|para|del|de\s+banco)|\bdeposit|\btransfer|\b(a\s+)?donde\s+(yapeo|pago|deposito)|\bcomo\s+(pago|puedo\s+pagar)|\bmedios?\s+de\s+pago/i;
+// Con un pedido por pagar: pide los datos por escrito
+const RE_CUENTA_ESCRITA = /\bcuentas?\b|\bcci\b|\b(bbva|interbank|bcp|scotiabank)\b|\bpor\s+escrito\b/i;
+// "¿cómo escaneo el QR?", "no me lee el qr". El QR de la caja es otro tema.
+const pideAyudaQR = (t) => /\bescan|\bqr\b/i.test(t) && /\bcomo\b|\bno\s+(se|puedo|me|lo|la|lee|funciona|abre|entiendo|carga)\b|\bayuda|\bvideo\b/i.test(t) && !/\bcaja\b/i.test(t);
 function anotarPregunta(tel, texto) {
   if (!texto || texto.length < 3) return;
   const d = db.get(); d.preguntas ||= [];
@@ -223,7 +227,7 @@ function instruccionesPago(p) {
     LINEA,
     `✨ *Para programar tu envío, solo falta tu seña de ${soles(ADELANTO())}:*`,
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    config.yape.otrosDatos ? `🏦 ${config.yape.otrosDatos}` : '',
+    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los datos' : '',
     '🔳 *QR:* te lo mando aquí abajo 👇',
     '',
     '📸 *Envíame la captura de tu comprobante* y, apenas confirmemos tu pago, programo tu envío 🚀',
@@ -248,7 +252,7 @@ function separarPorChat(p) {
     'Con ella separamos tu ZÖE-PET en almacén y programamos tu envío. Se descuenta de tu total 😉',
     '',
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    config.yape.otrosDatos ? `🏦 ${config.yape.otrosDatos}` : '',
+    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los datos' : '',
     '🔳 *QR:* te lo mando aquí abajo 👇',
     '',
     p.tipoEnvio === 'shalom'
@@ -262,8 +266,25 @@ function separarPorChat(p) {
 
 async function enviarQR(tel, monto) {
   if (config.qrImagen && config.publicUrl) {
-    await wa.enviarImagen(tel, `${config.publicUrl}/qr.png`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}`);
+    await wa.enviarImagen(tel, `${config.publicUrl}/qr.png`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
   }
+}
+// Números de cuenta por escrito, solo cuando el cliente los pide
+function cuentasPorEscrito(monto) {
+  return [
+    `🏦 *Datos para pagar ${soles(monto)}*`,
+    '',
+    `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
+    ...(config.yape.otrosDatos ? ['', config.yape.otrosDatos] : []),
+    '',
+    '📸 Al pagar, *envíame la captura de tu comprobante* por aquí 🐾',
+  ].join('\n');
+}
+// "¿Cómo escaneo el QR?" → pasos y video
+async function explicarQR(tel) {
+  const pasos = '📲 *Cómo pagar con el QR desde tu celular*\n\n1️⃣ Guarda la imagen del QR en tus fotos\n2️⃣ Abre *Yape* y toca *Escanear QR*\n3️⃣ Toca *Subir una imagen con QR* y elige la imagen\n4️⃣ Verifica que diga *Kayros Global Holding*, pon el monto y toca *Yapear*\n\n📸 Luego envíame la captura por aquí 🐾';
+  if (config.publicUrl) return wa.enviarVideo(tel, `${config.publicUrl}/contenido/como-escanear-qr.mp4`, pasos);
+  return wa.enviarTexto(tel, pasos);
 }
 
 // ---------- Google Sheets (opcional) ----------
@@ -1033,6 +1054,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
       return venta.empezarConPromo(tel, directo, texto, ventaBot);
     }
   }
+  if (!esImagen && !RE_PAGUE.test(texto) && pideAyudaQR(plano)) return explicarQR(tel);
   // Pide cuenta o cómo pagar y aún no tiene pedido → primero elige su promo
   if (sinPedido && !esImagen && RE_PIDE_CUENTA.test(plano)) {
     return venta.mandarPromos(tel, '💜 ¡Claro que sí! Elige tu promoción, me das tus datos de envío y al toque te paso el *Yape* y la *cuenta* para tu seña de S/ 20 🐾\n\n');
@@ -1101,6 +1123,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   const monto = montoEsperado(p);
   if (monto !== null) {
+    if (!esImagen && !p.faltan?.length && !RE_PAGUE.test(texto) && (RE_CUENTA_ESCRITA.test(plano) || RE_PIDE_CUENTA.test(plano))) return wa.enviarTexto(tel, cuentasPorEscrito(monto));
     const nombre = p.pideNombre && /[a-záéíóúñ]{2,}.*\s+[a-záéíóúñ]{2,}/i.test(texto) && !RE_PAGUE.test(texto)
       ? texto.replace(/^(perd[oó]n,?\s*)?(es|soy|a nombre de|el titular es|titular:?)\s+/i, '').trim() : null;
     const codigo = (String(texto).match(/(?:^|\D)(\d{3})(?!\d)/) || [])[1] || null;

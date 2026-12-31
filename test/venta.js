@@ -36,7 +36,7 @@ const ok = (m) => log('✔', m);
   r = await di(T, '2 sprays · S/ 120'); assert.match(r.txt, /Lima o para provincia/);
   r = await di(T, 'Provincia'); assert.match(r.txt, /por \*Shalom\*[\s\S]*DNI/);
   r = await di(T, 'Rosa Elena Quispe Mamani\n45678912\n987 654 321\nJr. Lima 123\nJuliaca\nSan Román'); assert.match(r.txt, /agencia Shalom más cercana/); assert.doesNotMatch(r.txt, /Google Maps/);
-  r = await di(T, 'Shalom Av. Circunvalación, Juliaca'); assert.match(r.txt, /casi listo, Rosa[\s\S]*S\/ 120\.00[\s\S]*Circunvalación[\s\S]*seña de S\/ 20\.00[\s\S]*904880076 \(Titular Prueba\)[\s\S]*BANCO PRUEBA[\s\S]*captura de tu comprobante/); assert.match(r.at(-1).image.link, /qr\.png/);
+  r = await di(T, 'Shalom Av. Circunvalación, Juliaca'); assert.match(r.txt, /casi listo, Rosa[\s\S]*S\/ 120\.00[\s\S]*Circunvalación[\s\S]*seña de S\/ 20\.00[\s\S]*904880076 \(Titular Prueba\)[\s\S]*Escríbeme \*cuenta\*[\s\S]*captura de tu comprobante/); assert.match(r.at(-1).image.link, /qr\.png/);
   let p = pedido(T); assert.deepStrictEqual([p.nombre, p.dni, p.celularDeclarado, p.direccion, p.distrito, p.provincia, p.tipoEnvio, p.total, p.unidades], ['Rosa Elena Quispe Mamani', '45678912', '51987654321', 'Jr. Lima 123', 'Juliaca', 'San Román', 'shalom', 120, 2]);
   assert.match(dueno(), /Pedido nuevo #5001 \*por chat\*/);
   r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.match(r.txt, /verificando tu pago/); assert.strictEqual(p.estado, 'pendiente_adelanto'); assert.match(dueno(), /mandó su comprobante[\s\S]*pagado 5001/);
@@ -123,6 +123,16 @@ const ok = (m) => log('✔', m);
     if (lima) { assert.match(r.txt, /envío incluido[\s\S]*ya incluido en el precio/); assert.doesNotMatch(r.txt, /Shalom/); } else if (p.tipoEnvio === 'shalom') assert.ok(r.txt.includes(`envío cuesta S/ 8.00, nos depositas solo *S/ ${shalom}*`), r.txt); else assert.fail('Yunguyo debería ir por Shalom: ' + p.tipoEnvio);
   }
   ok('Web: presentación corta y seña; Lima con envío incluido; Shalom 80→72, 100→92, 130→122');
+
+  // Cuentas por escrito solo si las pide, y video para quien no sabe escanear el QR
+  const cfg = require('../src/config'); const antes = [cfg.yape.otrosDatos, cfg.publicUrl]; cfg.yape.otrosDatos = '*BBVA* CCI 000-111'; cfg.publicUrl = 'https://bot.test';
+  T = '51911000070'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
+  assert.doesNotMatch(r.txt, /000-111/); assert.match(r.txt, /Escríbeme \*cuenta\*/);
+  for (const x of ['cuenta', '¿a qué cuenta deposito?', 'me lo pasas por escrito', 'tienes interbank?']) { r = await di(T, x); assert.match(r.txt, /pagar S\/ 20\.00[\s\S]*000-111/, x); }
+  for (const x of ['cómo escaneo', 'no sé cómo usar el QR', 'no me lee el qr']) { r = await di(T, x); assert.match(JSON.stringify(r), /como-escanear-qr\.mp4/, x); }
+  r = await di(T, 'ya pagué con el qr, no se si llegó'); assert.doesNotMatch(JSON.stringify(r), /mp4/); r = await di('51911000071', 'escaneé el QR de la caja, cómo se usa?'); assert.doesNotMatch(JSON.stringify(r), /mp4/);
+  [cfg.yape.otrosDatos, cfg.publicUrl] = antes;
+  ok('Cuentas por escrito cuando las pide y video de cómo escanear el QR');
 
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';

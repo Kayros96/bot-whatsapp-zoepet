@@ -43,6 +43,10 @@ function enviarImagen(to, link, caption) {
   return llamar({ to, type: 'image', image: { link, caption } });
 }
 
+function enviarVideo(to, link, caption) {
+  return llamar({ to, type: 'video', video: { link, caption } });
+}
+
 // Mensaje con botón "Ver opciones" que despliega una lista para tocar (máx. 10 opciones, títulos de 24 letras)
 function enviarLista(to, texto, boton, opciones) {
   return llamar({
@@ -104,4 +108,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
