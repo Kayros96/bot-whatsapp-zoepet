@@ -481,6 +481,16 @@ Referencia: Óvalo Quiñones`);
   }
   ok('Pedido manual ("aún no me manda mi clave") → avisa al dueño; audios → pide escribir; "Informe" → información');
 
+  {
+    const bot = require('../src/bot');
+    const antes = enviados.length;
+    await bot.mensajeCliente('51911222666', { texto: 'Podría pasarme nro de cuenta para hacer el depósito' });
+    const b = enviados.slice(antes).find((x) => x.to === '51911222666');
+    assert.ok(b && b.type === 'interactive' && /registra tu pedido/.test(b.interactive.body.text), 'sin pedido: pide registrar en la web');
+    assert.ok(!/200-3008/.test(JSON.stringify(enviados.slice(antes))), 'no manda la cuenta sin pedido');
+  }
+  ok('Sin pedido pide "nro de cuenta" → botón a la tienda para registrar el pedido');
+
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();
 })().catch((e) => { console.error(e); srv.close(); hojaSrv.close(); claudeSrv.close(); process.exit(1); });

@@ -95,6 +95,8 @@ const menu = (tel, texto) => wa.enviarLista(tel, texto, 'Ver opciones', OPCIONES
 const RE_RECLAMO = /\b(solo|solamente)\s+(me\s+)?(han\s+|ha\s+)?(enviad|mandad|lleg|veo|recib|vino|vinieron)|\btenian\s+que\s+(mandar|enviar|llegar)|\b(me\s+)?falta(n|ba)?\s+(un|una|uno|dos|el|la|mi|\d)|\b(lleg[oó]|vino|esta|est[aá])\s+(roto|rota|da[nñ]ad|abiert|vaci|derramad|incomplet)|\bincomplet|\breclamo\b|\bno\s+(es|era)\s+lo\s+que\s+ped|\bme\s+(enviaron|mandaron|lleg[oó])\s+(otro|otra|mal)\b|\bnunca\s+(me\s+)?lleg/i;
 // Ej.: "aún no me mandan mi clave", "sigo esperando", "dónde está mi pedido", "mi guía" (solo si el pedido NO está en Zöe)
 const RE_CONSULTA_PEDIDO = /\b(mi|la)\s+(clave|guia|pedido|encomienda|paquete)\b|\bsigo\s+esperando|\bno\s+me\s+(responden|contestan|escriben)|\bdonde\s+esta\s+mi\b/i;
+// Ej.: "pásame el nro de cuenta para el depósito", "¿a dónde transfiero?", "¿cómo pago?"
+const RE_PIDE_CUENTA = /\b(n(u|ú)?m(ero)?|nro|n°)\.?\s*de\s+cuenta|\bcuenta\s+(bancaria|para|del|de\s+banco)|\bdeposit|\btransfer|\b(a\s+)?donde\s+(yapeo|pago|deposito)|\bcomo\s+(pago|puedo\s+pagar)|\bmedios?\s+de\s+pago/i;
 function anotarPregunta(tel, texto) {
   if (!texto || texto.length < 3) return;
   const d = db.get(); d.preguntas ||= [];
@@ -888,6 +890,12 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
       if (!p.tipoEnvio) { p.tipoEnvio = tipoEnvioPorDireccion(p); db.guardarPedido(p); }
       return siguientePasoDatos(p, tel);
     }
+  }
+
+  // Sin pedido y pide cuenta / cómo pagar → primero registra su pedido en la web (ahí recibe el Yape y las cuentas)
+  if (!p && !esImagen && RE_PIDE_CUENTA.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
+    hace(tel, 'ctaWeb', 6);
+    return irTienda(tel, '💜 ¡Con gusto! Primero registra tu pedido en nuestra web oficial 🛒 (es rapidito). Al instante te escribo por aquí con tu resumen, el *Yape* y la *cuenta* para tu seña 🐾\n\n');
   }
 
   // Tocó "Hacer mi pedido" (o lo escribió) y aún no tiene pedido → link de la web
