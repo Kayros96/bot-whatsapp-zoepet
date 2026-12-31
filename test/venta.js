@@ -129,6 +129,7 @@ const ok = (m) => log('✔', m);
   T = '51911000070'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
   assert.doesNotMatch(r.txt, /000-111/); assert.match(r.txt, /Escríbeme \*cuenta\*/);
   for (const x of ['cuenta', '¿a qué cuenta deposito?', 'me lo pasas por escrito', 'tienes interbank?']) { r = await di(T, x); assert.match(r.txt, /pagar S\/ 20\.00[\s\S]*000-111/, x); }
+  const qrAntes = cfg.qrImagen; cfg.qrImagen = 'https://cdn.test/pago.jpg'; n = wa.enviados.length; await di(T, 'quiero 2 sprays'); assert.ok(wa.enviados.slice(n).some((m) => m.image?.link === 'https://bot.test/pago.jpg')); cfg.qrImagen = qrAntes;
   for (const x of ['cómo escaneo', 'no sé cómo usar el QR', 'no me lee el qr']) { r = await di(T, x); assert.match(JSON.stringify(r), /como-escanear-qr\.mp4/, x); }
   r = await di(T, 'ya pagué con el qr, no se si llegó'); assert.doesNotMatch(JSON.stringify(r), /mp4/); r = await di('51911000071', 'escaneé el QR de la caja, cómo se usa?'); assert.doesNotMatch(JSON.stringify(r), /mp4/);
   [cfg.yape.otrosDatos, cfg.publicUrl] = antes;

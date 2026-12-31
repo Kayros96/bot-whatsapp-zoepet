@@ -227,7 +227,7 @@ function instruccionesPago(p) {
     LINEA,
     `✨ *Para programar tu envío, solo falta tu seña de ${soles(ADELANTO())}:*`,
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los datos' : '',
+    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los números por escrito' : '',
     '🔳 *QR:* te lo mando aquí abajo 👇',
     '',
     '📸 *Envíame la captura de tu comprobante* y, apenas confirmemos tu pago, programo tu envío 🚀',
@@ -252,7 +252,7 @@ function separarPorChat(p) {
     'Con ella separamos tu ZÖE-PET en almacén y programamos tu envío. Se descuenta de tu total 😉',
     '',
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los datos' : '',
+    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los números por escrito' : '',
     '🔳 *QR:* te lo mando aquí abajo 👇',
     '',
     p.tipoEnvio === 'shalom'
@@ -266,7 +266,7 @@ function separarPorChat(p) {
 
 async function enviarQR(tel, monto) {
   if (config.qrImagen && config.publicUrl) {
-    await wa.enviarImagen(tel, `${config.publicUrl}/qr.png`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
+    await wa.enviarImagen(tel, `${config.publicUrl}/${/^https:/.test(config.qrImagen) ? 'pago.jpg' : 'qr.png'}`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
   }
 }
 // Números de cuenta por escrito, solo cuando el cliente los pide

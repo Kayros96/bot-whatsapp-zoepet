@@ -16,7 +16,25 @@ app.use(express.text({ type: 'text/*', verify: guardarRaw }));
 app.get('/', (_req, res) => res.send('Bot de WhatsApp funcionando ✅'));
 app.get('/qr.png', (_req, res) => {
   if (!config.qrImagen) return res.sendStatus(404);
+  if (/^https:/.test(config.qrImagen)) return res.redirect('/pago.jpg');
   res.sendFile(require('path').resolve(__dirname, '..', config.qrImagen));
+});
+
+// Imagen de pago con las cuentas: vive fuera del repositorio (público) y se pide siempre en JPG, que es lo que WhatsApp acepta
+let imagenPago = null;
+app.get('/pago.jpg', async (_req, res) => {
+  try {
+    if (!/^https:/.test(config.qrImagen || '')) return res.sendStatus(404);
+    if (!imagenPago) {
+      const r = await fetch(config.qrImagen, { headers: { Accept: 'image/jpeg' } });
+      if (!r.ok || !/jpeg/.test(r.headers.get('content-type') || '')) throw new Error(`respuesta ${r.status}`);
+      imagenPago = Buffer.from(await r.arrayBuffer());
+    }
+    res.type('jpg').send(imagenPago);
+  } catch (e) {
+    console.error('No pude traer la imagen de pago', e.message);
+    res.sendFile(require('path').resolve(__dirname, '..', 'assets/qr-yape.png')); // al menos el QR de siempre
+  }
 });
 
 // Fotos de guías y comprobantes (nombres aleatorios imposibles de adivinar)
