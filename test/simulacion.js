@@ -98,7 +98,7 @@ const ok = (msg) => console.log('✔', msg);
   await pedido(1002, 120, '987651234', 'Luis', 'Rojas', 'Juliaca', 'Puno');
   await waMsg('51987651234', 'pedido 1002');
   await espera();
-  assert.match(msgs('51987651234')[0].text.body, /agencia Shalom más cercana[\s\S]*courier contraentrega no llega[\s\S]*S\/ 100\.00[\s\S]*flete de Shalom \(S\/ 8 a 12[\s\S]*2 a 3 días/);
+  assert.match(msgs('51987651234')[0].text.body, /Shalom a tu agencia más cercana[\s\S]*courier contraentrega no llega[\s\S]*S\/ 100\.00[\s\S]*descontamos el envío de Shalom[\s\S]*S\/ 92\.00[\s\S]*2 a 3 días/);
   assert.strictEqual(db.pedido('1002').tipoEnvio, 'shalom');
   ok('Puno (fuera de Lima) → Shalom automático: "el courier no llega", seña y flete (S/ 8 a 12)');
 
@@ -245,7 +245,7 @@ Referencia: Óvalo Quiñones`);
   // Faltan 2 apellidos y DNI → el bot los pide antes de cobrar
   assert.match(msgs('51926814546')[0].text.body, /me faltan estos datos[\s\S]*Nombres y apellidos completos[\s\S]*DNI/);
   assert.doesNotMatch(msgs('51926814546')[0].text.body, /Dirección/);
-  await waMsg('51926814546', 'Nombre: Juan Carlos Saravia\nDNI: 45678912');
+  await waMsg('51926814546', 'Nombre: Juan Carlos\nDNI: 45678912'); // 2 palabras no bastan; con 3 sí
   await espera();
   assert.match(ultimo('51926814546'), /Nombres y apellidos completos/);
   assert.doesNotMatch(ultimo('51926814546'), /DNI\*/);
@@ -322,7 +322,7 @@ Referencia: Óvalo Quiñones`);
   assert.strictEqual(JSON.parse(rh.body).estado, 'en_aliclik');
   assert.ok(reciente('51911122244', /programado para envío[\s\S]*24 horas/));
   assert.ok(db.pedido('1021').aliclik.recordarEl);
-  assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /separación de S\/ 20\.00 como seña\*[\s\S]*salga del almacén/);
+  assert.match(msgs('51911122244').find((x) => /RESUMEN/.test(x.text?.body || '')).text.body, /solo falta tu seña de S\/ 20\.00:\*[\s\S]*programo tu envío/);
   ok('Tu personal cambia Canal/Estado/Flete en la hoja → el bot avisa al cliente (Shalom o courier)');
 
   // ===== Seguimiento automático =====

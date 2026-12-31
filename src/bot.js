@@ -192,42 +192,41 @@ const PIDE_MAPS_CERCA = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 En
 const pideMapa = (p) => (p.tipoEnvio !== 'shalom' ? PIDE_MAPS : p.agenciaShalom === 'Por confirmar' ? PIDE_MAPS_CERCA : PIDE_MAPS_AGENCIA);
 const faltaMapa = (p) => !p.ubicacion || (p.tipoEnvio === 'shalom' && p.agenciaShalom !== 'Por confirmar' && !p.ubicacionAgencia);
 
+// Shalom: el cliente paga el envío en la agencia y se lo descontamos del saldo (S/ 100 − S/ 8 = S/ 92)
+const cuentaShalom = (p) => {
+  const saldo = saldoContraentrega(p), f = fleteShalom(p);
+  return `💵 Quedan *${soles(saldo)}*, que pagas *recién cuando tu pedido llegue a la agencia*. De ahí te descontamos el envío de Shalom.\n🧮 *Ejemplo:* si el envío cuesta ${soles(f)}, nos depositas solo *${soles(Math.max(0, saldo - f))}* y te damos tu *clave de recojo* 🔑 (los ${soles(f)} los pagas en Shalom)`;
+};
 function explicarEnvio(p) {
   if (p.tipoEnvio === 'aliclik') {
-    return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n${plazo(p)}`;
+    return `🛵 *Envío a tu domicilio, ya incluido en el precio*\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando lo recibas. No pagas nada más\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🏪 *Envío a tu agencia Shalom más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${promesaShalom()}\n${plazo(p)}`;
+    return `🏪 *Envío por Shalom a tu agencia más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n${cuentaShalom(p)}\n${promesaShalom()}\n${plazo(p)}`;
   }
   return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura (Lima y principales ciudades): te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincias con courier: 24 a 72 horas · Shalom: 1 a 3 días`;
 }
 
+// Pedido que llega ya listo desde la web: presentación corta y directo a la seña
 function instruccionesPago(p) {
   const dir = [p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ');
   return [
-    `🐶 ¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! Soy *${config.asesora}*, tu asesora de *${config.tienda}* 🐾 Gracias por confiar en nosotros 💜`,
-    `Tu engreído está en buenas manos 🐾`,
+    `🐶 ¡Hola${p.nombre ? ' ' + p.nombre.split(' ')[0] : ''}! Soy *${config.asesora}*, de *${config.tienda}* 💜 Ya tengo tu pedido 🐾`,
     '',
     `🧾 *RESUMEN DE TU PEDIDO #${p.numero}*`,
-    LINEA,
     ...(p.productos || []).map((x) => `🛍️ ${x}`),
-    `💰 Total: *${soles(p.total)}*`,
+    `💰 Total: *${soles(p.total)}*${p.tipoEnvio === 'shalom' ? '' : ' (envío incluido)'}`,
     ...(descuentoDe(p) ? [`🎁 Descuento cliente ZÖE: *−${soles(descuentoDe(p))}*`] : []),
-    p.dni ? `🪪 DNI: ${p.dni}` : '',
     dir ? `📍 ${dir}` : '',
     LINEA,
-    '',
     explicarEnvio(p),
+    LINEA,
+    `✨ *Para programar tu envío, solo falta tu seña de ${soles(ADELANTO())}:*`,
+    `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
+    config.yape.otrosDatos ? `🏦 ${config.yape.otrosDatos}` : '',
+    '🔳 *QR:* te lo mando aquí abajo 👇',
     '',
-    `📦 Para poder enviarte tu producto necesitamos la *separación de ${soles(ADELANTO())} como seña*. Así programamos tu pedido para que salga del almacén y coordinamos el courier, ya sea contraentrega o por agencia Shalom. Se descuenta de tu total 💜`,
-    '',
-    `💳 *Realiza tu seña de ${soles(ADELANTO())}:*`,
-    `📲 *Yape:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    '🔳 *QR:* te lo envío abajo 👇',
-    config.yape.otrosDatos ? config.yape.otrosDatos : '',
-    '',
-    '✅ Apenas recibamos tu pago te confirmo por aquí automáticamente.',
-    '🔒 Compra 100% segura · ¡Gracias por cuidar a tu peludito! 🐕',
+    '📸 *Envíame la captura de tu comprobante* y, apenas confirmemos tu pago, programo tu envío 🚀',
   ].filter((x, i, arr) => x !== '' || arr[i - 1] !== '').join('\n');
 }
 
@@ -253,7 +252,7 @@ function separarPorChat(p) {
     '🔳 *QR:* te lo mando aquí abajo 👇',
     '',
     p.tipoEnvio === 'shalom'
-      ? `💵 El resto, *${saldo}*, lo pagas *recién cuando tu pedido llegue a la agencia* (ahí te descontamos el flete).`
+      ? cuentaShalom(p)
       : p.tipoEnvio === 'aliclik' ? `💵 El resto, *${saldo}*, lo pagas *cuando lo tengas en tus manos*.` : `💵 El resto, *${saldo}*, lo pagas al recibirlo.`,
     p.tipoEnvio === 'shalom' ? promesaShalom() : '',
     '',
@@ -401,13 +400,13 @@ function mensajeTrasAdelanto(p) {
     return `${base}\n\n🚚 *Te lo llevamos a:*\n📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.\n${plazo(p)}\n📦 Te avisaremos cuando salga. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom' && p.agenciaShalom) { // ya eligió su agencia al pedir por chat
-    return `${base}\n\n🏪 *Va por Shalom. Tu agencia:* ${agenciaTxt(p)}\n${salidaShalom(p)}\n${plazo(p)}\n\n📄 Apenas lo despachemos te mando tu *guía* para que lo sigas paso a paso.\n💵 Tu saldo de *${soles(saldoContraentrega(p))}* se paga *recién cuando llegue a tu agencia*. De ahí te descontamos el flete de Shalom, porque *el envío lo cubrimos nosotros* 🎁\n🔑 Con ese pago te doy tu *clave de recojo*.\n\n¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
+    return `${base}\n\n🏪 *Va por Shalom. Tu agencia:* ${agenciaTxt(p)}\n${salidaShalom(p)}\n${plazo(p)}\n\n📄 Apenas lo despachemos te mando tu *guía* para que lo sigas paso a paso.\n${cuentaShalom(p)}\n\n¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom') {
     const intro = p.sinCobertura
       ? `🐾 Revisamos tu zona y el servicio de *courier contraentrega no tiene llegada* a ese destino 😔\nPero no te preocupes: *te lo enviamos a la agencia Shalom más cercana* 🏪`
       : '🏪 Tu pedido va por *Shalom*.';
-    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Recuerda: tu seña de ${soles(ADELANTO())} se *descuenta del total*. Quedan *${soles(saldoContraentrega(p))}*, y de ahí *te descontamos el flete de Shalom* (S/ 8 a 12, según tu guía).\n${salidaShalom(p)}\n📄 Apenas lo despachemos te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}\n🔑 El monto restante se paga *solo cuando tu pedido ya esté en destino* y estés en la agencia para recogerlo; ahí te damos tu *clave de recojo*.`;
+    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Tu seña de ${soles(ADELANTO())} ya se descontó del total.\n${cuentaShalom(p)}\n${salidaShalom(p)}\n📄 Apenas lo despachemos te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}`;
   }
   return `${base}\n\n🚚 Estamos revisando la cobertura de tu zona: si llega contraentrega te lo llevamos a casa, si no, a la agencia Shalom más cercana. Te confirmamos hoy mismo 🐶💜`;
 }

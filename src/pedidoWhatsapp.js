@@ -60,7 +60,7 @@ function leerPedidoWhatsapp(texto) {
 const MAPS = /(https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|share\.google|g\.co\/kgs)\S*)/i;
 
 const ETIQUETAS = {
-  nombre: '👤 *Nombres y apellidos completos* (2 nombres y 2 apellidos, como en tu DNI)',
+  nombre: '👤 *Nombres y apellidos completos* (nombre y dos apellidos, como en tu DNI)',
   dni: '🪪 *DNI*',
   celular: '📱 *Celular* con el que recibirás el pedido',
   direccion: '🏠 *Dirección* exacta',
@@ -70,9 +70,9 @@ const ETIQUETAS = {
 
 function faltantes(p) {
   const f = [];
-  // 2 nombres + 2 apellidos (4 palabras). Si el cliente ya lo corrigió dos veces y tiene 3 (ej. un solo nombre), lo aceptamos.
+  // Nombre y dos apellidos (3 palabras), igual que el formulario de la web: hay quien tiene un solo nombre
   const palabras = String(p.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length;
-  if (palabras < 4 && !(palabras >= 3 && p.intentosNombre >= 2)) f.push('nombre');
+  if (palabras < 3) f.push('nombre');
   if (!/^\d{8,9}$/.test(p.dni || '')) f.push('dni');
   if (!p.celularDeclarado && !p.telefono) f.push('celular');
   if (!p.direccion) f.push('direccion');

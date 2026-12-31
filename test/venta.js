@@ -114,6 +114,16 @@ const ok = (m) => log('✔', m);
   T = '51911000053'; await di(T, 'quiero 1 spray para Lima'); r = await di(T, '', { ubicacion: { latitude: -12, longitude: -77 } }); assert.match(r.txt, /guardé tu ubicación[\s\S]*me falta/);
   ok('Google Maps: agencia compartida, link con texto, sin agencia conocida y ubicación a mitad del pedido');
 
+  // Pedido que llega desde la web: directo a la seña, con la cuenta clara para 1, 2 y 3 unidades
+  let k = 60;
+  for (const [u, total, resto, shalom] of [[1, 100, '80.00', '72.00'], [2, 120, '100.00', '92.00'], [3, 150, '130.00', '122.00']]) for (const lima of [true, false]) {
+    T = '519110000' + k++;
+    r = await di(T, `🐶 ¡Hola ZÖE-PET! Quiero hacer este pedido 🐾\n\n🛍️ 1 x Pack ${u} ${u > 1 ? 'unidades' : 'unidad'}: S/\u00a0${total}\n💰 Total: S/\u00a0${total}\n🚚 Envío gratis\n\n👤 Nombre: Rosa Quispe Mamani\n🪪 DNI / C.E.: 100000${k}\n📱 Celular: 987654321\n🏠 Dirección: Av. Lima 123\n📍 Distrito: ${lima ? 'Miraflores' : 'Yunguyo'}\n📍 Provincia: ${lima ? 'Lima' : 'Yunguyo'}\n📍 Departamento: ${lima ? 'Lima' : 'Puno'}\n\n✅ Deseo confirmar mi pedido 💜`);
+    p = pedido(T); assert.strictEqual(p.unidades, u); assert.match(r[0].text.body, /^🐶 ¡Hola Rosa! Soy \*Zöe\*/); assert.match(r.txt, /seña de S\/ 20\.00/); assert.ok(r.txt.includes(`S/ ${resto}`));
+    if (lima) { assert.match(r.txt, /envío incluido[\s\S]*ya incluido en el precio/); assert.doesNotMatch(r.txt, /Shalom/); } else if (p.tipoEnvio === 'shalom') assert.ok(r.txt.includes(`envío cuesta S/ 8.00, nos depositas solo *S/ ${shalom}*`), r.txt); else assert.fail('Yunguyo debería ir por Shalom: ' + p.tipoEnvio);
+  }
+  ok('Web: presentación corta y seña; Lima con envío incluido; Shalom 80→72, 100→92, 130→122');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
