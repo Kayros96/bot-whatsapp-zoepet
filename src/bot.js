@@ -16,8 +16,9 @@ const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const info = require('./info');
 const venta = require('./venta');
+const vale = require('./vale');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
-const { soles, parecidoNombres } = require('./util');
+const { soles, parecidoNombres, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
 
 const ahora = () => new Date().toISOString();
@@ -870,12 +871,15 @@ async function recibirTestimonio(p, tel, { esVideo }) {
 
 // Pedido nuevo de alguien que ya compró: lo reconocemos por celular, DNI o código
 function reconocerCliente(p, texto = '') {
+  // Vale de antiguo cliente: no se junta con el descuento de cliente recurrente, vale el mayor
+  const conVale = vale.monto(p.telefono);
+  if (conVale && conVale >= descuentoActual()) { p.descuento = conVale; p.codigoDescuento = config.vale.codigo; }
   const codigo = (String(texto).toUpperCase().match(/ZOE-[0-9A-F]{4,8}/) || [])[0];
   const previo = db.todos().find((x) => x.numero !== p.numero && x.estado === 'entregado' && ((p.dni && x.dni === p.dni) || x.telefono === p.telefono));
   const c = buscarCliente({ telefono: p.telefono, dni: p.dni, codigo });
-  if (!previo && !c) return null;
+  if (!previo && !c) { if (!p.descuento) return null; p.recurrente = true; return {}; }
   p.recurrente = true;
-  if (c?.registrado && descuentoActual() > 0) {
+  if (!p.descuento && c?.registrado && descuentoActual() > 0) {
     p.descuento = descuentoActual();
     p.codigoDescuento = c.codigo;
   }
@@ -976,11 +980,29 @@ function guardarUbicacion(p, mapa) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null }) {
+async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '' }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
+
+  // Tocó "No recibir promociones": queda anotado y se avisa, para no volver a incluirlo en una campaña
+  if (boton === vale.BAJA) {
+    (db.get().sinPromociones ||= {})[tel] = ahora(); db.guardar();
+    await wa.avisarDueno(`🔕 ${tel} no quiere recibir promociones. Márcalo con "No" en tu Excel de clientes.`);
+    return wa.enviarTexto(tel, '💜 ¡Listo! No te enviaremos más promociones. Si algún día nos necesitas, escríbenos por aquí 🐾');
+  }
+  // Tocó "Sí, usar mi vale" en el mensaje de la campaña
+  if (boton === vale.PAYLOAD) {
+    if (vale.abierto()) vale.dar(tel);
+    if (vale.vigente(tel)) {
+      // Si dejó un pedido sin pagar, el vale se aplica a ese mismo
+      const pend = db.pedidosPorTelefono(tel).find((x) => x.estado === 'pendiente_adelanto');
+      if (pend) { Object.assign(pend, { descuento: Math.max(descuentoDe(pend), config.vale.monto), codigoDescuento: config.vale.codigo }); db.guardarPedido(pend); }
+      return venta.mandarPromos(tel, '', pend ? { numero: pend.numero } : {});
+    }
+    return venta.mandarPromos(tel, vale.usado(tel) ? '💜 Ya usaste tu vale en un pedido anterior. ¡Gracias por volver!\n\n' : '💜 Tu vale ya venció, pero aún tienes nuestras promociones.\n\n');
+  }
 
   // ¿Es el mensaje de pedido que manda la página web? → creamos el pedido aquí mismo
   const web = leerPedidoWhatsapp(texto);
@@ -1341,6 +1363,14 @@ async function comandoDueno(texto, opts = {}) {
     if (!p || !(monto > 0)) return p && responder('Ej: flete 1001 10');
     await cambiarFlete(p, monto);
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado === 'esperando_saldo' ? ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.` : ''}`);
+  }
+  if (c === 'vale') {
+    const t = normalizarTelefono(args.join(''));
+    if (!config.vale.activo) return responder('Los vales están apagados.');
+    if (!/^51\d{9}$/.test(t || '')) return responder('Ej: vale 987654321');
+    if (!vale.abierto() || vale.usado(t)) return responder(vale.usado(t) ? 'Ese cliente ya usó su vale.' : 'El vale ya venció.');
+    vale.dar(t);
+    return responder(`Listo ✅ ${t} tiene su vale ${config.vale.codigo} de ${soles(config.vale.monto)}. Cuando pida promociones verá el precio con descuento.`);
   }
   if (c === 'descuento') {
     const monto = Number(String(args[0] || '').replace(',', '.'));

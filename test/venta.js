@@ -156,6 +156,26 @@ const ok = (m) => log('✔', m);
   [cfg.yape.otrosDatos, cfg.publicUrl] = antes;
   ok('Cuentas por escrito cuando las pide y video de cómo escanear el QR');
 
+  // Vale de antiguo cliente: apagado no hace nada; encendido baja S/ 10, una sola vez y hasta su fecha
+  const vc = cfg.vale, tocar = (t) => di(t, 'Sí, usar mi vale', { boton: 'VALE_SI' }); T = '51911000080'; cfg.publicUrl = 'https://bot.test';
+  r = await tocar(T); assert.match(r.txt, /2 sprays: \*S\/ 120\*/); assert.doesNotMatch(r.txt, /110|ZOE10/);
+  vc.activo = true; const hastaReal = vc.hasta; vc.hasta = '2099-01-31';
+  r = await di('51911000081', 'promociones'); assert.doesNotMatch(r.txt, /ZOE10|S\/ 110/); // quien no tiene vale ve el precio normal
+  r = await tocar(T); assert.match(r[0].image.link, /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.deepStrictEqual(casillas(r[1]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
+  r = await di(T, '2 sprays · S/ 110'); assert.match(r.txt, /2 sprays por S\/ 110/);
+  await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678999, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
+  p = pedido(T); assert.deepStrictEqual([p.total, p.descuento, p.codigoDescuento], [120, 10, 'ZOE10']); assert.match(r.txt, /−S\/ 10\.00[\s\S]*Quedan \*S\/ 90\.00\*[\s\S]*solo \*S\/ 82\.00\*/);
+  await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` });
+  r = await tocar(T); assert.match(r.txt, /Ya usaste tu vale/); assert.match(r.txt, /2 sprays: \*S\/ 120\*/);
+  // Tenía un pedido sin pagar: el vale va a ese pedido
+  T = '51911000082'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678998, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
+  await tocar(T); r = await di(T, '3 sprays · S/ 140'); assert.strictEqual(db.pedidosPorTelefono(T).length, 1); assert.deepStrictEqual([pedido(T).total, pedido(T).descuento], [150, 10]);
+  await bot.mensajeCliente('51900000000', { texto: 'vale 911000083' }); r = await di('51911000083', 'promociones'); assert.match(r.txt, /S\/ 110/);
+  r = await di('51911000085', 'No recibir promociones', { boton: 'NO_PROMOS' }); assert.match(r.txt, /No te enviaremos más promociones/); assert.doesNotMatch(r.txt, /S\/ 1/); assert.ok(db.get().sinPromociones['51911000085']);
+  vc.hasta = '2020-01-31'; r = await tocar('51911000084'); assert.match(r.txt, /ya venció/); assert.match(r.txt, /\*S\/ 120\*/);
+  Object.assign(vc, { activo: false, hasta: hastaReal }); cfg.publicUrl = antes[1];
+  ok('Vale S/ 10: apagado, encendido, un solo uso, pedido pendiente, dado por el equipo y vencido');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;

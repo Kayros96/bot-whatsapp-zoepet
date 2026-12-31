@@ -42,6 +42,8 @@ module.exports = {
   franjaReparto: e.FRANJA_REPARTO || '11:00 am y 6:00 pm',
   // Clientes que vuelven: descuento por mandar foto/video de su engreído, y página de Facebook
   descuentoRecompra: Number(e.DESCUENTO_RECOMPRA || 10),
+  // Vale para antiguos clientes de Shalom (src/vale.js). Apagado hasta que se apruebe la campaña.
+  vale: { activo: e.VALE_ACTIVO === 'true', codigo: e.VALE_CODIGO || 'ZOE10', monto: Number(e.VALE_MONTO || 10), hasta: e.VALE_HASTA || '2027-01-31' },
   facebookUrl: e.FACEBOOK_URL || 'https://www.facebook.com/share/1GGZi7fqHF/',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || '',
