@@ -1,0 +1,98 @@
+// Conversaciones completas de venta por chat (sin WhatsApp real)
+const fs = require('fs'), path = require('path'), os = require('os'), assert = require('assert');
+Object.assign(process.env, {
+  DRY_RUN: 'true', DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'venta-')), 'db.json'), OWNER_PHONE: '51900000000',
+  YAPE_NUMERO: '904880076', YAPE_TITULAR: 'Titular Prueba', DATOS_TRANSFERENCIA: 'BANCO PRUEBA 000-111', YAPE_WEBHOOK_SECRET: 'clave123',
+  PUBLIC_URL: 'https://bot.ejemplo.com', PANEL_CLAVE: 'panel123', ESPERA_DATOS_MS: process.env.ESPERA_DATOS_MS || '0', SHEETS_WEBHOOK_URL: '',
+});
+const ver = process.argv.includes('--ver');
+const log = console.log; console.log = (...a) => { if (!/^\[/.test(String(a[0]))) log(...a); };
+const bot = require('../src/bot'), wa = require('../src/whatsapp'), db = require('../src/db'), venta = require('../src/venta');
+const { leerNotificacionYape } = require('../src/yape');
+const cuerpo = (m) => m.text?.body || m.interactive?.body?.text || (m.image ? `[FOTO ${m.image.link.split('/').pop()}] ${m.image.caption || ''}` : '');
+const casillas = (m) => (m.interactive?.action?.buttons || []).map((b) => b.reply.title);
+async function di(tel, texto, extra = {}) {
+  const n = wa.enviados.length;
+  await bot.mensajeCliente(tel, { texto, ...extra });
+  const r = wa.enviados.slice(n).filter((m) => m.to === tel);
+  if (ver) { log(`\n🧑 ${extra.esImagen ? '[foto] ' : ''}${texto}`); r.forEach((m) => log(`🤖 ${cuerpo(m)}${casillas(m).length ? `\n   [ ${casillas(m).join(' | ')} ]` : ''}`)); }
+  for (const m of r) { // límites de WhatsApp
+    casillas(m).forEach((t) => assert.ok(t.length <= 20, t)); assert.ok(cuerpo(m).length <= (m.interactive ? 1024 : 4096));
+    assert.doesNotMatch(JSON.stringify(m), /myshopify/, 'no se manda el link de la web');
+    assert.doesNotMatch(JSON.stringify(m), /undefined|null|NaN|\{\w+\}/);
+  }
+  return Object.assign(r, { txt: r.map(cuerpo).join('\n---\n') });
+}
+const yape = (t) => bot.pagoYapeRecibido(leerNotificacionYape(t));
+const dueno = () => cuerpo(wa.enviados.filter((m) => m.to === '51900000000').at(-1));
+const pedido = (tel) => db.pedidosPorTelefono(tel)[0];
+const ok = (m) => log('✔', m);
+
+(async () => {
+  let r, T = '51911000001';
+  // 1. Provincia: QR de la caja → precio → foto → promo → datos → agencia → seña → comprobante → plazo
+  r = await di(T, 'Hola'); assert.match(r.txt, /Bienvenid@ a ZÖE-PET[\s\S]*Cómo podemos ayudarte/); assert.deepStrictEqual(casillas(r[0]), ['🔥 Ver promociones', 'Modo de uso', 'Más opciones']);
+  r = await di(T, '🔥 Ver promociones'); assert.match(r[0].image.link, /promociones\.jpg/); assert.match(r.txt, /Cuál promoción deseas separar/); assert.strictEqual(casillas(r[1]).length, 3);
+  r = await di(T, '2 sprays · S/ 120'); assert.match(r.txt, /Lima o para provincia/);
+  r = await di(T, 'Provincia'); assert.match(r.txt, /por \*Shalom\*[\s\S]*DNI/);
+  r = await di(T, 'Rosa Elena Quispe Mamani\n45678912\n987 654 321\nJr. Lima 123\nJuliaca\nSan Román'); assert.match(r.txt, /agencia Shalom más cercana/);
+  r = await di(T, 'Shalom Av. Circunvalación, Juliaca'); assert.match(r.txt, /casi listo, Rosa[\s\S]*S\/ 120\.00[\s\S]*Circunvalación[\s\S]*seña de S\/ 20\.00[\s\S]*904880076 \(Titular Prueba\)[\s\S]*BANCO PRUEBA[\s\S]*captura de tu comprobante/); assert.match(r.at(-1).image.link, /qr\.png/);
+  let p = pedido(T); assert.deepStrictEqual([p.nombre, p.dni, p.celularDeclarado, p.direccion, p.distrito, p.provincia, p.tipoEnvio, p.total, p.unidades], ['Rosa Elena Quispe Mamani', '45678912', '51987654321', 'Jr. Lima 123', 'Juliaca', 'San Román', 'shalom', 120, 2]);
+  assert.match(dueno(), /Pedido nuevo #5001 \*por chat\*/);
+  r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.match(r.txt, /verificando tu pago/); assert.strictEqual(p.estado, 'pendiente_adelanto'); assert.match(dueno(), /mandó su comprobante[\s\S]*pagado 5001/);
+  let n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: 'pagado 5001' });
+  let t = wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join('\n'); if (ver) log('🤖 ' + t);
+  assert.match(t, /Pago recibido[\s\S]*Circunvalación[\s\S]*2 a 3 días/); assert.doesNotMatch(t, /cuál es la agencia|Google Maps/); assert.strictEqual(p.estado, 'por_enviar_shalom');
+  ok('Provincia: promo → datos → agencia → seña → comprobante → pago confirmado y plazo');
+
+  // 2. Lima, todo en un mensaje con etiquetas, en varios pasos y con una duda en medio
+  T = '51911000002';
+  r = await di(T, 'Hola precio'); assert.match(r.txt, /bienvenida a \*ZÖE-PET[\s\S]*Cuál promoción/i);
+  r = await di(T, 'la de 3 porfa'); assert.match(r.txt, /3 sprays por S\/ 150/);
+  r = await di(T, 'es para Lima'); assert.match(r.txt, /a tu puerta/); assert.doesNotMatch(r.txt, /Provincia:/);
+  r = await di(T, '¿y en cuántos días veo mejoras?'); assert.match(r.txt, /4 semanas[\s\S]*me falta/);
+  r = await di(T, '👤 Nombres y apellidos: Juan Paz\n🪪 DNI: 12345678\n📱 Celular:\n🏠 Dirección: Av. Brasil 5001, dpto 302\n📍 Distrito: Jesús María\n📌 Referencia: frente al parque'); assert.match(r.txt, /Solo me falta:[\s\S]*Nombres y apellidos/); assert.doesNotMatch(r.txt, /DNI:/);
+  r = await di(T, 'Juan Paz Soldán'); p = pedido(T);
+  assert.deepStrictEqual([p.nombre, p.direccion, p.distrito, p.provincia, p.tipoEnvio, p.total], ['Juan Paz Soldán', 'Av. Brasil 5001, dpto 302', 'Jesús María', 'Lima', 'aliclik', 150]);
+  assert.match(r.txt, /S\/ 130\.00\*, lo pagas \*cuando lo tengas en tus manos/); assert.strictEqual(db.pedido('5001').telefono, '51911000001');
+  assert.strictEqual((await yape('Yape! JUAN PAZ te envió un pago por S/ 20')).resultado, 'confirmado');
+  assert.match(wa.enviados.filter((m) => m.to === T).map(cuerpo).join('\n'), /24 horas[\s\S]*Google Maps/);
+  ok('Lima: duda a mitad del pedido, nombre corto se vuelve a pedir, Yape automático y 24 horas; "Av. 5001" no toca el pedido #5001');
+
+  // 3. Distrito de Lima sin motorizado → Shalom, y no conoce su agencia
+  T = '51911000003';
+  await di(T, 'quiero 2 frascos para Lima'); assert.strictEqual(venta.venta(T).paso, 'datos');
+  r = await di(T, 'Ana Torres Ruiz, 87654321, 999888777, Mz B Lt 4, Pucusana'); assert.match(r.txt, /Pucusana\* todavía no llega nuestro motorizado[\s\S]*agencia/);
+  r = await di(T, 'no sé cuál es'); assert.match(r.txt, /más cercana a \*Pucusana[\s\S]*casi listo/); assert.match(dueno(), /No conoce su agencia/);
+  r = await di(T, 'mejor quiero 3 sprays'); assert.match(r.txt, /S\/ 150\.00/); assert.strictEqual(pedido(T).total, 150); assert.strictEqual(db.pedidosPorTelefono(T).length, 1);
+  ok('Pucusana → Shalom; "no sé" la agencia → avisa al equipo; cambia de promo sin duplicar el pedido');
+
+  // 4. "Hacer mi pedido", pide cuenta, y cliente que vuelve por el QR de la caja
+  T = '51911000004'; r = await di(T, '🛒 Hacer mi pedido'); assert.match(r.txt, /Cuál promoción/); assert.ok(!(db.get().pausas || {})[T]);
+  T = '51911000005'; r = await di(T, 'Podría pasarme nro de cuenta para hacer el depósito'); assert.match(r.txt, /Elige tu promoción[\s\S]*Cuál promoción/);
+  T = '51911000001'; p = pedido(T); p.estado = 'entregado'; p.postventa = 'x'; db.guardarPedido(p);
+  r = await di(T, 'hola, quiero ver las promociones'); assert.match(r.txt, /Cuál promoción/);
+  await di(T, '1 spray · S/ 100'); await di(T, 'Trujillo'); r = await di(T, 'Nombre: Rosa Elena Quispe Mamani\nDNI: 45678912\nDistrito: Trujillo\nProvincia: Trujillo\nAgencia: Shalom Av. España'); assert.match(r.txt, /casi listo[\s\S]*Av\. España/);
+  assert.strictEqual(db.pedidosPorTelefono(T).length, 2); assert.strictEqual(pedido(T).tipoEnvio, 'shalom');
+  ok('"Hacer mi pedido" ya no llama a una persona; pide cuenta → promos; cliente que vuelve compra otra vez');
+
+  // 5. Dudas reales de clientes
+  const dudas = { 'Eso mata al hongo o solo alivia?': /ayuda a cuidar la piel/, 'Le aplico por todo el cuerpo': /Solo en la zona afectada/, 'Y como se le aplica': /Modo de uso[\s\S]*frota suavemente/, 'luego volvió el problema': /algo que la activa/,
+    'el yape a nombre de quién está?': /904880076\* a nombre de \*Titular Prueba/, 'Si fuera para provincia incluye envío ?': /ya lo incluye[\s\S]*Shalom/, 'es para mi gatita, es seguro?': /En gatos, consulta/, 'mi perro no se deja echar': /es normal/i, 'cuántos frascos necesito?': /Depende del tamaño/, 'Es efectivo, cierto?': /No es una cura/ };
+  let i = 10; for (const [q, re] of Object.entries(dudas)) { r = await di('519110000' + i++, q); assert.match(r.txt, re, q); assert.ok(r.some((m) => casillas(m).includes('🔥 Ver promociones')), q); }
+  r = await di('51911000030', 'tienen tienda física en Miraflores?'); assert.match(r.txt, /persona del equipo/); assert.match(dueno(), /no sé responder/);
+  r = await di('51911000031', '', { esImagen: true, mediaId: 'X' }); assert.match(r.txt, /Gracias por la foto/);
+  r = await di('51911000032', 'quiero 10 sprays'); assert.match(r.txt, /10 sprays/); assert.match(dueno(), /quiere \*10 sprays/);
+  r = await di('51911000033', 'Hola ZÖE-PET, mi engreído se rasca mucho y quiero más información (P1)'); assert.match(r.txt, /bienvenida/i);
+  r = await di('51911000034', 'tengo 2 perros y se rascan'); assert.ok(!venta.venta('51911000034'));
+  ok('Dudas reales de los chats, foto sin pedido, venta por mayor y anuncios');
+
+  // 6. Varios mensajes seguidos: una sola respuesta
+  require('../src/config').esperaDatosMs = 60; T = '51911000040';
+  await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
+  for (const x of ['Maria Angela Salas Vasquez', '70362620', 'Chincha Alta', 'Chincha']) await bot.mensajeCliente(T, { texto: x });
+  assert.strictEqual(wa.enviados.length, n); await new Promise((s) => setTimeout(s, 120));
+  assert.strictEqual(wa.enviados.length, n + 1); assert.match(cuerpo(wa.enviados.at(-1)), /agencia Shalom más cercana/);
+  ok('Datos en 4 mensajes seguidos → una sola respuesta');
+  log('\nVenta por chat: todas las pruebas pasaron ✅'); process.exit(0);
+})().catch((e) => { log('✖', e); process.exit(1); });

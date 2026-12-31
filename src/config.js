@@ -32,6 +32,8 @@ module.exports = {
   },
   // Reglas de venta
   adelanto: Number(e.ADELANTO || 20),
+  // Cuánto espera Zöe antes de responder cuando el cliente manda sus datos en varios mensajes seguidos
+  esperaDatosMs: Number(e.ESPERA_DATOS_MS ?? 7000),
   descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),
   // Recordatorio del día de reparto (contraentrega Lima): hora en que se envía y franja del motorizado
   recordatorioHora: Number(e.RECORDATORIO_HORA || 9),

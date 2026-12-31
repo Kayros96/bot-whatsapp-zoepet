@@ -57,6 +57,7 @@ app.post('/whatsapp', async (req, res) => {
           if (!tel) continue;
           const texto = (eco.text?.body || '').trim().toLowerCase();
           const pausas = (db.get().pausas ||= {});
+          if (texto !== '#zoe') require('./venta').terminar(tel); // lo atiendes tú: Zöe no retoma el pedido a medias
           if (texto === '#zoe') { delete pausas[tel]; console.log(`[PAUSA] Zöe reactivada con ${tel.slice(0, -4)}****`); }
           else { pausas[tel] = new Date(Date.now() + config.pausaHumanoHoras * 3600e3).toISOString(); console.log(`[PAUSA] Respondiste tú a ${tel.slice(0, -4)}**** → Zöe calla ${config.pausaHumanoHoras} h`); }
           db.guardar();

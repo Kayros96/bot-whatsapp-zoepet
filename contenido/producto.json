@@ -25,7 +25,7 @@
         "más información",
         "quiero info"
       ],
-      "texto": "🐾 *ZÖE-PET™ Pet Skin Treatment Spray*\nSpray de uso externo para el cuidado de la piel de *perros y gatos* 🐶🐱\n\n✅ *Antifúngico:* ayuda a combatir hongos y bacterias\n✅ *Alivio de la picazón:* calma la irritación y el enrojecimiento\n✅ *Hidrata y protege:* apoya la recuperación natural de la piel\n✅ *Fácil de aplicar en casa*, sin frotar\n\n📋 Frasco spray de *60 ml* con caja.\n\n🌎 *Un producto con trayectoria:* ZÖE-PET tiene *más de 2 años en el Perú* dando buenos resultados, y también lo usan familias en *Uruguay, Chile, Bolivia* y otros países de Sudamérica.\n🩺 Es *recomendado y respaldado por veterinarios en el Perú*.\n\n¿Quieres que te cuente *cómo se usa*, ver la *ficha técnica* o las *promociones*? 😊",
+      "texto": "🐾 *ZÖE-PET™ Pet Skin Treatment Spray*\nSpray de uso externo para el cuidado de la piel de *perros y gatos* 🐶🐱\n\n✅ *Antifúngico:* ayuda a combatir hongos y bacterias\n✅ *Alivio de la picazón:* calma la irritación y el enrojecimiento\n✅ *Hidrata y protege:* apoya la recuperación natural de la piel\n✅ *Fácil de aplicar en casa:* 2 rociadas y frotas suavemente\n\n📋 Frasco spray de *60 ml* con caja.\n\n🌎 *Un producto con trayectoria:* ZÖE-PET tiene *más de 2 años en el Perú* dando buenos resultados, y también lo usan familias en *Uruguay, Chile, Bolivia* y otros países de Sudamérica.\n🩺 Es *recomendado y respaldado por veterinarios en el Perú*.\n\n¿Quieres que te cuente *cómo se usa*, ver la *ficha técnica* o las *promociones*? 😊",
       "imagenes": [
         "presentacion.jpg"
       ]
@@ -105,9 +105,19 @@
         "modo uso",
         "uso",
         "como aplicar",
-        "cómo aplicar"
+        "cómo aplicar",
+        "forma de uso",
+        "aplicacion",
+        "aplicación",
+        "frotar",
+        "como le echo",
+        "como se echa",
+        "como se le echa",
+        "como se le aplica",
+        "como se aplica",
+        "instrucciones"
       ],
-      "texto": "📌 *Modo de uso*\n\n1️⃣ Limpia y seca la zona afectada.\n2️⃣ Agita el frasco antes de usar.\n3️⃣ Rocía *2 atomizadas* directamente sobre cada zona a tratar (las patitas o donde tenga el problema), a unos centímetros. Si son varias zonas, 2 atomizadas en cada una. No necesitas frotar.\n4️⃣ Aplica *2 veces al día* sobre el área afectada: *una en la mañana y una en la tarde*.\n5️⃣ Tratamiento recomendado: *1 mes*, aunque veas mejoría antes 🐾",
+      "texto": "🧴 *Modo de uso de ZÖE-PET* 🐾\n\n1️⃣ *Limpia y seca* bien la zona a tratar.\n2️⃣ *Agita* el frasco.\n3️⃣ Da *2 rociadas* sobre la zona y *frota suavemente*.\n4️⃣ Repite *en la mañana y en la tarde*, durante *4 semanas*, aunque lo veas mejor antes.\n\n📍 Si son varias zonas (patitas, lomo, barriga), da 2 rociadas en cada una.\n⚠️ Solo uso externo: evita ojos y boca. Si notas irritación, suspende su uso.\n🐱 En gatos, consulta antes a tu veterinario y evita que se laman.",
       "imagenes": [
         "modo-de-uso.jpg"
       ]
@@ -131,9 +141,16 @@
         "contraindicaciones",
         "alergia",
         "alergico",
-        "alérgico"
+        "alérgico",
+        "preñada",
+        "gestante",
+        "embarazada",
+        "lactando",
+        "dar de lactar",
+        "natural",
+        "quimicos"
       ],
-      "texto": "💜 Tranquil@, *ZÖE-PET™* está formulado específicamente para la piel de *perros y gatos*. Es de uso externo y su atomizador permite aplicarlo sin frotar, así no molestas la zona sensible.\n\n🌎 *Un producto con trayectoria:* ZÖE-PET tiene *más de 2 años en el Perú* dando buenos resultados, y también lo usan familias en *Uruguay, Chile, Bolivia* y otros países de Sudamérica.\n🩺 Es *recomendado y respaldado por veterinarios en el Perú*.\n\n¿Me cuentas qué tiene tu peludito? Así te oriento mejor 🐾",
+      "texto": "💜 *ZÖE-PET™* está formulado para la piel de *perros y gatos*. Es de *uso externo*: das 2 rociadas y frotas suavemente.\n\n🛡️ *Para usarlo con cuidado:*\n• Evita ojos y boca, y que se lama hasta que seque.\n• 🐱 En gatos, consulta antes a tu veterinario.\n• 🤰 No lo uses en hembras gestantes o lactando.\n• 🐶 Si es cachorrito o toma algún medicamento, pregúntale primero a tu veterinario.\n• Si notas irritación, suspende su uso.\n\n¿Me cuentas qué tiene tu peludito? Así te oriento mejor 🐾",
       "imagenes": []
     },
     {
@@ -173,7 +190,9 @@
         "cuánto sería"
       ],
       "texto": "🔥 *Promociones ZÖE-PET™*\n\n• 1 unidad: *S/ 100*\n• 2 unidades: *S/ 120* (¡ahorras S/ 80!)\n• 3 unidades: *S/ 150* (¡ahorras S/ 150!)\n\n🚚 *Envío gratis.* Separas con *S/ 20* de adelanto y el resto lo pagas al recibir (contraentrega) o al recoger en Shalom.",
-      "imagenes": []
+      "imagenes": [
+        "promociones.jpg"
+      ]
     },
     {
       "id": "envio",
@@ -201,9 +220,17 @@
         "agencia",
         "llegan",
         "tiempo de entrega",
-        "entrega"
+        "entrega",
+        "incluye envio",
+        "costo de envio",
+        "costo del envio",
+        "cuanto es el envio",
+        "cuanto cobran de envio",
+        "es contraentrega",
+        "no es contraentrega",
+        "pago al recibir"
       ],
-      "texto": "🚚 *Envío gratis a todo el Perú*\n\n• *Contraentrega* (zonas con cobertura): te lo llevamos a casa. Separas con S/ 20 y el resto lo pagas al courier.\n• *Shalom* (resto del país): separas con S/ 20, te descontamos S/ 8 para el flete y el saldo lo pagas cuando el pedido esté en tu agencia. Ahí te damos la clave para recogerlo.\n\n⏰ *Pedidos confirmados hasta las 11 PM salen al día siguiente* 🚀",
+      "texto": "🚚 *Envío GRATIS a todo el Perú* 🇵🇪 El precio de la promo ya lo incluye.\n\n🛵 *Lima y Callao:* te lo llevamos a tu casa. Llega en unas *24 horas* desde que confirmamos tu seña.\n🏪 *Provincia:* te lo enviamos por *Shalom* a la agencia más cercana. Llega en *2 a 3 días*, según la distancia.\n\n💳 *¿Cómo pagas?*\n1️⃣ Separas con *S/ 20* (se descuentan de tu total).\n2️⃣ El resto lo pagas *al recibirlo* en casa, o *cuando ya esté en tu agencia*.\n\n⏰ Lo confirmado hasta las 11 PM sale al día siguiente 🚀",
       "imagenes": []
     },
     {
@@ -239,6 +266,130 @@
       "imagenes": [
         "ficha-tecnica.jpg"
       ]
+    },
+    {
+      "id": "zonas",
+      "puntual": true,
+      "palabras": [
+        "todo el cuerpo",
+        "donde le echo",
+        "donde le aplico",
+        "donde se aplica",
+        "donde se le aplica",
+        "en que parte",
+        "en las patitas tambien",
+        "aplicarle en las patitas",
+        "aplico en las patitas",
+        "echar en las patitas",
+        "donde aplico"
+      ],
+      "texto": "🎯 *Solo en la zona afectada*, no hace falta en todo el cuerpo.\n\n🐾 Si se lame las patitas, aplícalo también ahí, entre los deditos: primero límpialas y sécalas bien.\n💦 Son *2 rociadas* por zona y frotas suavemente, *en la mañana y en la tarde*.\n⚠️ Evita ojos y boca.\n\n¿En qué parte tiene la molestia tu engreído?",
+      "imagenes": []
+    },
+    {
+      "id": "tiempo",
+      "puntual": true,
+      "palabras": [
+        "en cuantos dias",
+        "cuantos dias",
+        "a que dias",
+        "cuando vere",
+        "cuando se ve",
+        "ver mejoras",
+        "veo mejoras",
+        "cuando mejora",
+        "en cuanto tiempo",
+        "cuanto tiempo demora en",
+        "desde cuando hace efecto",
+        "rapido hace efecto",
+        "seguir con el spray",
+        "seguir aplicando",
+        "despues de las mejoras"
+      ],
+      "texto": "📅 El tratamiento es de *4 semanas*, en la mañana y en la tarde.\n\nCada piel es distinta, así que no puedo darte un día exacto. Lo que más ayuda es *ser constante* y *no cortarlo antes*, aunque ya lo veas mejor 💪\n\n🩺 Si no mejora o empeora, llévalo a tu veterinario para que lo revise.\n\n💡 Tómale una foto hoy y otra cada semana: así comparas cómo va 📸",
+      "imagenes": []
+    },
+    {
+      "id": "volvio",
+      "puntual": true,
+      "palabras": [
+        "volvio el problema",
+        "volvio a salir",
+        "volvio a aparecer",
+        "le volvio",
+        "rebrote",
+        "rebrota",
+        "regreso el problema",
+        "otra vez le salio",
+        "le salio otra vez"
+      ],
+      "texto": "😔 Te entiendo. En algunos engreídos la molestia vuelve, y casi siempre hay algo que la activa:\n\n🍗 *La comida:* algunos son sensibles al pollo u otros ingredientes.\n🌳 *Los paseos:* pasto, tierra o un lugar nuevo.\n💧 *La humedad* en patitas, orejas y pliegues.\n\n✅ *Qué hacer:* completa las *4 semanas*, seca bien sus patitas después de cada paseo y lava su camita.\n🩺 Si ya le pasó varias veces, un veterinario puede ver la causa.\n\n¿Le cambiaste la comida o se mudaron hace poco? 🐾",
+      "imagenes": []
+    },
+    {
+      "id": "cura",
+      "puntual": true,
+      "palabras": [
+        "mata el hongo",
+        "mata al hongo",
+        "elimina el hongo",
+        "elimina los hongos",
+        "cura",
+        "lo cura",
+        "curar",
+        "solo alivia",
+        "es efectivo",
+        "es efectiva",
+        "si funciona",
+        "funciona para"
+      ],
+      "texto": "💜 Te soy sincera: *ZÖE-PET ayuda a cuidar la piel y a calmar la picazón, el enrojecimiento y la irritación*. No es una cura milagrosa y cada engreído responde distinto.\n\n🌿 *Aloe vera:* calma y refresca\n🥥 *Aceite de coco:* hidrata la piel reseca\n💜 *Lavanda:* efecto calmante\n✨ *Plata coloidal:* complementa el cuidado de la piel\n\n📅 Se usa *mañana y tarde por 4 semanas*.\n🩺 Si tu veterinario ya le diagnosticó hongos o sarna, sigue también su tratamiento.\n🛡️ Tienes *30 días de garantía*.",
+      "imagenes": []
+    },
+    {
+      "id": "inquieto",
+      "puntual": true,
+      "palabras": [
+        "no se deja",
+        "se asusta",
+        "le da miedo",
+        "se pone inquieto",
+        "se mueve mucho",
+        "le tiene miedo",
+        "le asusta"
+      ],
+      "texto": "🐶 ¡Es normal! Al comienzo algunos se ponen inquietos con el sonido del spray.\n\n💡 *Truquitos que ayudan:*\n• Deja que huela el frasco antes.\n• Rocía en tus manos limpias y aplícalo con un masajito suave.\n• Háblale bonito y dale un premio al final 🦴\n\nEn unos días se acostumbra 💜",
+      "imagenes": []
+    },
+    {
+      "id": "titular",
+      "puntual": true,
+      "palabras": [
+        "a nombre de quien",
+        "nombre de quien",
+        "a quien le yapeo",
+        "quien es el titular",
+        "nombre del titular",
+        "sale otro nombre",
+        "a nombre de la empresa"
+      ],
+      "texto": "🔒 ¡Buena pregunta! El Yape es *{yape}*{titular}, este mismo número de WhatsApp.\n🏢 La empresa es *Kayros Global Holding S.A.C.*\n\nAntes de confirmar, revisa que el nombre coincida. Si te sale otro, no pagues y avísame 🐾",
+      "imagenes": []
+    },
+    {
+      "id": "cuantos",
+      "puntual": true,
+      "palabras": [
+        "cuantos necesito",
+        "cuantos frascos",
+        "cuanto dura",
+        "cuanto rinde",
+        "me alcanza",
+        "alcanza para",
+        "cuantos sprays necesito"
+      ],
+      "texto": "🧴 Depende del tamaño de tu engreído y de cuántas zonas vas a tratar.\n\n🐾 *Una zona pequeña:* con 1 frasco puedes empezar.\n🐾🐾 *Varias zonas, un perrito grande o más de un engreído:* te conviene llevar 2 o 3, para no quedarte a medias en las 4 semanas.\n\n¿De qué raza o tamaño es? 🐶",
+      "imagenes": []
     }
   ],
   "sintomas": {

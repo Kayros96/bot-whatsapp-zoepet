@@ -26,6 +26,9 @@ function detectar(texto) {
   // "info" general solo si no pidió algo más concreto
   // Si pregunta por malassezia, esa respuesta ya explica los síntomas
   if (temas.some((x) => x.id === 'malassezia')) temas = temas.filter((x) => x.id !== 'sintomas');
+  // Una duda puntual ("¿le echo en todo el cuerpo?") tiene su propia respuesta: no la mezclamos con las generales
+  const puntual = temas.filter((x) => x.puntual);
+  if (puntual.length) return [...puntual, ...temas.filter((x) => x.id === 'precios')];
   return temas.length > 1 ? temas.filter((x) => x.id !== 'info') : temas;
 }
 
@@ -34,20 +37,23 @@ function urlImagen(img) {
   return config.publicUrl ? `${config.publicUrl}/contenido/${encodeURIComponent(img)}` : null;
 }
 
-async function responder(wa, tel, temas) {
-  const c = contenido();
-  // La primera vez que le escribimos a un cliente, Zöe se presenta
+// La primera vez que le escribimos a un cliente, Zöe se presenta (después devuelve '')
+function presentacion(tel) {
   const db = require('./db');
   const d = db.get();
   d.presentados = d.presentados || {};
-  let intro = '';
-  if (!d.presentados[tel] && !db.pedidosPorTelefono(tel).length) {
-    d.presentados[tel] = new Date().toISOString();
-    db.guardar();
-    intro = `🐶 ¡Hola! Soy *${config.asesora}*, tu asesora de *${config.tienda}* 🐾\n\n`;
-  }
+  if (d.presentados[tel] || db.pedidosPorTelefono(tel).length) return '';
+  d.presentados[tel] = new Date().toISOString();
+  db.guardar();
+  return `🐶 ¡Hola! Te damos la bienvenida a *${config.tienda}* 💜 Soy *${config.asesora}*, tu asesora 🐾\n\n`;
+}
+
+async function responder(wa, tel, temas) {
+  const c = contenido();
+  const intro = presentacion(tel);
   for (const [i, t] of temas.slice(0, 3).entries()) {
-    await wa.enviarTexto(tel, (i === 0 ? intro : '') + String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || ''));
+    await wa.enviarTexto(tel, (i === 0 ? intro : '') + String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || '')
+      .replace(/\{yape\}/g, config.yape.numero).replace(/\{titular\}/g, config.yape.titular ? ` a nombre de *${config.yape.titular}*` : ''));
     for (const img of t.imagenes || []) {
       const u = urlImagen(img);
       if (u) await wa.enviarImagen(tel, u, '');
@@ -62,4 +68,4 @@ async function enviarAlConfirmar(wa, tel) {
   if (temas.length) await responder(wa, tel, temas);
 }
 
-module.exports = { detectar, responder, enviarAlConfirmar, ARCHIVO };
+module.exports = { presentacion, urlImagen, detectar, responder, enviarAlConfirmar, ARCHIVO };

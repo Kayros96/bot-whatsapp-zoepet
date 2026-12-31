@@ -209,13 +209,14 @@ const ok = (msg) => console.log('✔', msg);
   assert.ok(msgs('51988888888').some((x) => x.text && /Ficha técnica/.test(x.text.body)));
   await waMsg('51988888888', 'precio?');
   await espera();
-  assert.match(msgs('51988888888').pop().interactive.body.text, /promociones exclusivas del momento/);
+  assert.match(msgs('51988888888').pop().interactive.body.text, /Cuál promoción deseas separar/);
   { const b = msgs('51988888888').filter((x) => x.interactive?.type === 'button').pop();
-    assert.ok(b && b.interactive.action.buttons.some((x) => x.reply.title === 'Hacer mi pedido')); }
+    assert.ok(b && b.interactive.action.buttons.some((x) => x.reply.title === '3 sprays · S/ 150')); }
   await waMsg('51988888888', 'Hacer mi pedido');
   await espera();
-  { const u = msgs('51988888888').filter((x) => x.interactive?.type === 'cta_url').pop();
-    assert.ok(u && /myshopify/.test(u.interactive.action.parameters.url)); }
+  assert.match(msgs('51988888888').pop().interactive.body.text, /Cuál promoción deseas separar/);
+  assert.ok(!db.get().pausas?.['51988888888']); // ya no se confunde con "cómo va mi pedido"
+  assert.ok(!msgs('51988888888').some((x) => /myshopify/.test(JSON.stringify(x))));
   ok('Cliente pregunta → síntomas, modo de uso con imagen, ficha técnica y precios');
 
   // Durante un pago, preguntar info no rompe el flujo
@@ -485,11 +486,11 @@ Referencia: Óvalo Quiñones`);
     const bot = require('../src/bot');
     const antes = enviados.length;
     await bot.mensajeCliente('51911222666', { texto: 'Podría pasarme nro de cuenta para hacer el depósito' });
-    const b = enviados.slice(antes).find((x) => x.to === '51911222666');
-    assert.ok(b && b.type === 'interactive' && /registra tu pedido/.test(b.interactive.body.text), 'sin pedido: pide registrar en la web');
+    const b = enviados.slice(antes).find((x) => x.to === '51911222666' && x.type === 'interactive');
+    assert.ok(b && /Elige tu promoción[\s\S]*Cuál promoción deseas separar/.test(b.interactive.body.text), 'sin pedido: primero elige su promo, por chat');
     assert.ok(!/200-3008/.test(JSON.stringify(enviados.slice(antes))), 'no manda la cuenta sin pedido');
   }
-  ok('Sin pedido pide "nro de cuenta" → botón a la tienda para registrar el pedido');
+  ok('Sin pedido pide "nro de cuenta" → primero elige su promoción, por chat');
 
   console.log('\nTodas las pruebas pasaron ✅');
   srv.close(); hojaSrv.close(); claudeSrv.close();

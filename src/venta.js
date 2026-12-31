@@ -1,0 +1,301 @@
+// Venta completa por chat (clientes que llegan por el QR de la caja o escriben directo):
+//   promociones (foto) → elige promo → Lima o provincia → datos → agencia Shalom (si toca) → pedido y seña
+// Lo que lleva cada cliente se guarda en db.ventas[tel] = { paso, unidades, zona, datos, agencia, desde }
+const config = require('./config');
+const db = require('./db');
+const wa = require('./whatsapp');
+const info = require('./info');
+const { normalizarTelefono } = require('./util');
+
+const PROMOS = {
+  1: { total: 100, nombre: '1 spray', producto: '1 x Pack 1 unidad' },
+  2: { total: 120, nombre: '2 sprays', producto: '1 x Pack 2 unidades' },
+  3: { total: 150, nombre: '3 sprays', producto: '1 x Pack 3 unidades' },
+};
+const BOTONES_PROMO = [1, 2, 3].map((n) => [`promo${n}`, `${PROMOS[n].nombre} · S/ ${PROMOS[n].total}`]);
+const BOTONES_ZONA = [['lima', 'Lima o Callao'], ['provincia', 'Provincia']];
+const HORAS_VENTA = 24;
+
+const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = (s) => sinTildes(s).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+const ventas = () => (db.get().ventas ||= {});
+function venta(tel) {
+  const v = ventas()[tel];
+  if (!v) return null;
+  if (Date.now() - Date.parse(v.desde) > HORAS_VENTA * 3600e3) { terminar(tel); return null; }
+  return v;
+}
+function poner(tel, v) { ventas()[tel] = { datos: {}, ...v, desde: new Date().toISOString() }; db.guardar(); return ventas()[tel]; }
+function terminar(tel) { clearTimeout(esperas.get(tel)); esperas.delete(tel); if (ventas()[tel]) { delete ventas()[tel]; db.guardar(); } }
+
+// ---------- Entender al cliente ----------
+const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, primera: 1, segunda: 2, tercera: 3 };
+const UNIDAD = '(?:sprays?|unidad(?:es)?|frascos?|productos?|zoe ?pets?)';
+// Cuántos sprays quiere. `suelto` = ya le preguntamos la promo, así que vale "2", "la de dos", "el de 120".
+function leerPromo(texto, suelto) {
+  const t = norm(texto);
+  const n = (x) => NUM[x] || Number(x);
+  let m = t.match(new RegExp(`\\b(?:promo(?:cion)?|pack|oferta)\\s+(?:de\\s+|por\\s+|x\\s*)?(\\d{1,3}|una?|uno|dos|tres)\\b(?!\\s*soles)`)) || t.match(new RegExp(`\\b(\\d{1,3}|una?|uno|dos|tres)\\s+${UNIDAD}\\b`));
+  if (m) {
+    if (!suelto && !/\b(quiero|deseo|quisiera|separ\w*|dame|deme|llevo|mandame|enviame|pedir|comprar|necesito)\b/.test(t) && !/^\d sprays? s \d+$/.test(t)) return null;
+    return n(m[1]);
+  }
+  if (!suelto || t.split(' ').length > 7 || /\b(perr|gat|mascota|anos?|mes|dias?|vez|veces|hora)/.test(t)) return null;
+  if ((m = t.match(/\b(100|120|150)\b/))) return { 100: 1, 120: 2, 150: 3 }[m[1]];
+  if ((m = t.match(/\b(\d{1,3}|una?|uno|dos|tres|primera|segunda|tercera)\b/))) return n(m[1]);
+  return null;
+}
+
+const LINEA_BOT = /^(🐶|✍️|🎉|📝)|puedes copiar|para programarlo|me faltan|\(2 nombres/i;
+const CAMPOS = [
+  ['nombre', /^(?:nombres?(?:\s*(?:y|,|\/)?\s*apellidos?)?(?:\s+completos?)?|apellidos? y nombres?)$/],
+  ['dni', /^(?:dni|documento|c ?e|dni c ?e|carnet)$/],
+  ['celular', /^(?:celular|cel|telefono|numero(?: de)? (?:telefono|celular)|whatsapp|numero)$/],
+  ['direccion', /^(?:direccion(?: exacta| completa)?|domicilio)$/],
+  ['distrito', /^distrito$/],
+  ['provincia', /^(?:provincia|ciudad)$/],
+  ['departamento', /^(?:departamento|region)$/],
+  ['referencia', /^(?:referencia|ref)$/],
+  ['agencia', /^(?:agencia(?: de)?(?: shalom)?(?: mas cercan[ao])?|shalom)$/],
+];
+const RE_DIRECCION = /\b(av|avda|avenida|jr|jiron|calle|ca|psje|pasaje|mz|mza|manzana|lt|lote|urb|urbanizacion|asoc|aahh|block|dpto|cdra|cuadra|carretera|km|sector|condominio|nro|sn)\b/;
+
+// Lee los datos como los escribe la gente: con etiquetas, sueltos por líneas o separados por comas
+function leerDatos(texto, tiene, esZona) {
+  const d = {};
+  let lineas = String(texto || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  if (lineas.length === 1 && lineas[0].split(',').length >= 3) lineas = lineas[0].split(',').map((l) => l.trim()).filter(Boolean);
+  for (const linea of lineas) {
+    if (LINEA_BOT.test(linea)) continue;
+    const l = linea.replace(/^[^\p{L}\p{N}]+/u, '').replace(/\*/g, '');
+    const e = l.match(/^([^:=]{2,40})\s*[:=]\s*(.*)$/);
+    const campo = e && CAMPOS.find(([, re]) => re.test(norm(e[1])));
+    if (campo) {
+      const v = e[2].trim();
+      if (!v) continue;
+      if (campo[0] === 'dni') { const x = v.replace(/[\s.-]/g, '').match(/\d{8,9}/); if (x) d.dni = x[0]; }
+      else if (campo[0] === 'celular') { const x = v.replace(/\D/g, '').match(/(?:51)?9\d{8}$/); if (x) d.celular = normalizarTelefono(x[0]); }
+      else d[campo[0]] = v;
+      continue;
+    }
+    // Sin etiqueta: primero los números, que no se confunden
+    let resto = l;
+    const cel = resto.match(/(?:^|\D)((?:\+?51[\s-]?)?9\d{2}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/);
+    if (cel) { d.celular ||= normalizarTelefono(cel[1]); resto = resto.replace(cel[1], ' '); }
+    const dni = resto.match(/(?:^|\D)(\d{8})(?!\d)/);
+    if (dni) { d.dni ||= dni[1]; resto = resto.replace(dni[1], ' '); }
+    resto = resto.replace(/\b(dni|cel(ular)?|tel[eé]fono|mi nombre es|me llamo|soy|vivo en)\b\s*:?/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '');
+    if (!/\p{L}{2,}/u.test(resto)) continue;
+    const n = norm(resto);
+    if (/\b(shalom|agencia)\b/.test(n)) { d.agencia ||= resto; continue; }
+    if (/^(ref|referencia|frente|al frente|cerca|al costado|altura|a la altura|por el|por la)\b/.test(n)) { d.referencia ||= resto; continue; }
+    if (RE_DIRECCION.test(n) || /\d/.test(n)) { if (!d.direccion) d.direccion = resto; else d.referencia ||= resto; continue; }
+    if (esZona(resto)) { // "Ate", "Trujillo", "Lima"…
+      if (!d.distrito && !tiene.distrito) d.distrito = resto; else if (!d.provincia) d.provincia = resto;
+      continue;
+    }
+    if (!d.nombre && !tiene.nombre && n.split(' ').length >= 2 && n.split(' ').length <= 6) { d.nombre = resto; continue; }
+    if (!d.nombre && tiene.nombre && tiene.nombre.split(/\s+/).length < 3) { // completó el nombre que estaba corto
+      if (n.split(' ').length >= 3) { d.nombre = resto; continue; }
+      if (tiene.distrito) { d.nombre = `${tiene.nombre} ${resto}`; continue; }
+    }
+    if (!tiene.distrito && !d.distrito && (tiene.nombre || d.nombre) && n.split(' ').length <= 5) d.distrito = resto;
+    else if (!tiene.provincia && !d.provincia && (tiene.distrito || d.distrito) && n.split(' ').length <= 4) d.provincia = resto;
+  }
+  return d;
+}
+
+const ETIQUETA = {
+  nombre: '👤 Nombres y apellidos:', dni: '🪪 DNI:', celular: '📱 Celular:', direccion: '🏠 Dirección:',
+  distrito: '📍 Distrito:', provincia: '📍 Provincia:', referencia: '📌 Referencia:',
+};
+function faltan(v, tel) {
+  const d = v.datos, f = [];
+  // 3 palabras bastan: muchas personas tienen un solo nombre
+  if (String(d.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length < 3) f.push('nombre');
+  if (!/^\d{8,9}$/.test(d.dni || '')) f.push('dni');
+  if (!d.celular && !/^\d{9,15}$/.test(tel)) f.push('celular'); // si no lo escribe, vale el de su WhatsApp
+  if (!d.direccion && v.zona === 'lima') f.push('direccion'); // en Shalom se recoge en agencia
+  if (!d.distrito) f.push('distrito');
+  if (!d.provincia && v.zona === 'provincia') f.push('provincia');
+  return f;
+}
+
+// ---------- Mensajes ----------
+async function mandarPromos(tel, intro = '', extra = {}) {
+  poner(tel, { paso: 'promo', ...extra });
+  const foto = info.urlImagen('promociones.jpg');
+  if (foto) await wa.enviarImagen(tel, foto, '');
+  return wa.enviarBotones(tel, [
+    `${info.presentacion(tel)}${intro}🔥 *¡Estas son nuestras promociones!* 🐶🐱`,
+    '',
+    '🧴 1 spray: *S/ 100*',
+    '🧴🧴 2 sprays: *S/ 120*. ¡El segundo te sale a S/ 20! ⭐',
+    '🧴🧴🧴 3 sprays: *S/ 150*. ¡A mitad de precio! 💥',
+    '',
+    '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
+    '',
+    '🐾 *¿Cuál promoción deseas separar?*',
+  ].join('\n'), BOTONES_PROMO);
+}
+
+const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${PROMOS[v.unidades].total}* 💜\n\n`}📍 *¿Tu envío es para Lima o para provincia?*`, BOTONES_ZONA);
+
+function pedirDatos(tel, v) {
+  v.paso = 'datos'; poner(tel, v);
+  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'celular', 'direccion', 'distrito', 'referencia'] : ['nombre', 'dni', 'celular', 'direccion', 'distrito', 'provincia', 'referencia'];
+  return wa.enviarTexto(tel, [
+    v.zona === 'lima'
+      ? '🛵 *¡Genial! En Lima y Callao te lo llevamos a tu puerta* 🏠'
+      : '🚚 *¡Llegamos a todo el Perú!* A provincia te lo enviamos por *Shalom* 🏪, a la agencia que te quede más cerca.',
+    '',
+    '📝 Para preparar tu envío, mándame estos datos. Puedes copiar y completar:',
+    '',
+    ...campos.filter((c) => !v.datos[c]).map((c) => ETIQUETA[c]),
+    '',
+    '🔒 Solo los usamos para tu envío 🐾',
+  ].join('\n'));
+}
+
+const pedirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); return wa.enviarTexto(tel, `${intro}🏪 *¿Cuál es la agencia Shalom más cercana a ti?*\nEscríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").\n\n🤔 Si no la conoces, escribe *no sé* y te ayudamos a ubicarla.`); };
+
+const pedirLoQueFalta = (tel, f, algo) => wa.enviarTexto(tel, [
+  algo ? '✅ ¡Anotado! Solo me falta:' : '🐾 Para preparar tu envío me falta:', '', ...f.map((c) => ETIQUETA[c]),
+  ...(f.includes('nombre') ? ['', '💡 Escríbelo completo, como en tu DNI (nombre y dos apellidos). Lo piden para entregarte el pedido.'] : []),
+].join('\n'));
+
+// El cliente suele mandar sus datos en varios mensajes seguidos: esperamos un momento antes de responder
+const esperas = new Map();
+function luego(tel, fn) {
+  clearTimeout(esperas.get(tel));
+  if (!config.esperaDatosMs) return fn();
+  esperas.set(tel, setTimeout(() => { esperas.delete(tel); Promise.resolve(fn()).catch((e) => console.error('venta:', e)); }, config.esperaDatosMs));
+}
+
+// ---------- Paso a paso ----------
+// h = { zonaDe(texto) → 'lima' | 'provincia' | null, tipoEnvio(datos), crearPedido(tel, venta), cambiarPromo(numero, unidades) }
+// Devuelve true si el mensaje ya quedó atendido aquí.
+async function atender(tel, { texto = '', esImagen }, h) {
+  const v = venta(tel);
+  if (!v || !v.paso) return false;
+  if (/^\s*(cancelar|ya no|ya no quiero|no gracias|despues|luego)\b/i.test(sinTildes(texto)) && texto.length < 40) {
+    terminar(tel);
+    await wa.enviarTexto(tel, '💜 ¡No hay problema! Cuando quieras, escríbeme *promociones* y seguimos 🐾');
+    return true;
+  }
+  if (esImagen) {
+    if (v.paso === 'promo') return false;
+    await wa.enviarTexto(tel, '📸 ¡Gracias por la foto! No puedo leer los datos de una imagen 🙈 ¿Me los escribes en un mensajito, por favor? 🐾');
+    return true;
+  }
+  if (!texto.trim()) return false;
+
+  // Cambia de promo a mitad de camino ("mejor quiero 3 sprays")
+  const promo = leerPromo(texto, v.paso === 'promo');
+  if (promo !== null && (v.paso === 'promo' || v.paso === 'zona' || /\b(mejor|cambi|quiero|promo)/i.test(texto))) {
+    if (!PROMOS[promo]) { await porMayor(tel, promo, texto); return true; }
+    if (v.numero) { terminar(tel); await h.cambiarPromo(tel, v.numero, promo); return true; }
+    v.unidades = promo;
+    if (v.paso === 'promo' || v.paso === 'zona') {
+      // "Quiero 2 sprays para Trujillo": ya dijo la zona
+      const z = v.zona || (/lima|callao|provincia| para | a /i.test(` ${texto} `) ? h.zonaDe(texto) : null);
+      v.paso = 'zona'; poner(tel, v);
+      if (z) { v.zona = z; await pedirDatos(tel, v); return true; }
+      await pedirZona(tel, v); return true;
+    }
+    poner(tel, v);
+    await wa.enviarTexto(tel, `✅ ¡Listo! Lo cambié a *${PROMOS[promo].nombre} por S/ ${PROMOS[promo].total}* 💜`);
+    if (!/\n/.test(texto)) { await repetir(tel, v); return true; }
+  }
+  if (v.paso === 'promo') return false; // preguntó otra cosa: responde el resto del bot
+
+  // Una duda a mitad del pedido: se responde y se retoma donde estaba
+  const pregunta = /[?¿]|^\s*(c[oó]mo|cu[aá]nto|cu[aá]ndo|cu[aá]l|d[oó]nde|qu[eé]|tiene|sirve|puedo)\b/i.test(texto);
+  const etiquetado = /^[^\p{L}\n]*(nombre|dni|direcci|distrito|provincia|celular)/imu.test(texto);
+  if (pregunta && !etiquetado) {
+    if (v.paso === 'agencia' && /\b(cual|donde|no se)\b/.test(norm(texto)) && !info.detectar(texto).some((t) => t.id !== 'envio')) { /* sigue abajo: no conoce su agencia */ }
+    else {
+      const temas = info.detectar(texto);
+      if (temas.length) await info.responder(wa, tel, temas);
+      else {
+        h.anotar(tel, texto);
+        await wa.avisarDueno(`❓ ${tel} está haciendo su pedido por chat y pregunta: "${texto.slice(0, 300)}". No tengo esa respuesta: contéstale desde la app.`);
+        await wa.enviarTexto(tel, '💜 ¡Buena pregunta! Ya se la pasé a una persona del equipo para que te responda por aquí 🙌');
+        return true;
+      }
+      await repetir(tel, v);
+      return true;
+    }
+  }
+
+  if (v.paso === 'zona') {
+    // Le acabamos de preguntar la zona: un lugar que no conocemos ("Juliaca") es provincia
+    const z = h.zonaDe(texto) || (norm(texto).split(' ').length <= 4 && !/^(si|ok|ya|listo|bueno|gracias|hola|no)\b/.test(norm(texto)) ? 'provincia' : null);
+    if (!z) { await pedirZona(tel, v, '🐾 '); return true; }
+    v.zona = z;
+    await pedirDatos(tel, v);
+    return true;
+  }
+
+  if (v.paso === 'datos') {
+    const leido = leerDatos(texto, v.datos, (x) => Boolean(h.zonaConocida(x)));
+    const { agencia, ...datos } = leido;
+    if (agencia) v.agencia = agencia;
+    Object.assign(v.datos, datos);
+    // Se equivocó de zona: escribió un distrito de Lima en "provincia" o al revés
+    const real = v.datos.provincia ? h.zonaDe(v.datos.provincia) : null;
+    if (real) v.zona = real;
+    poner(tel, v);
+    const algo = Object.keys(leido).length > 0;
+    await luego(tel, async () => {
+      const w = venta(tel);
+      if (!w || w.paso !== 'datos') return;
+      const f = faltan(w, tel);
+      if (f.length) return pedirLoQueFalta(tel, f, algo);
+      return cerrar(tel, w, h);
+    });
+    return true;
+  }
+
+  if (v.paso === 'agencia') {
+    if (norm(texto).length < 3 || /^(si|ok|okey|listo|ya|gracias|bueno|claro)$/.test(norm(texto))) { await pedirAgencia(tel, v, ''); return true; }
+    v.agencia = /\b(no se|no conozco|no sabria|cual|donde|ayuda)\b/.test(norm(texto)) ? 'Por confirmar' : texto.trim().slice(0, 200);
+    poner(tel, v);
+    if (v.agencia === 'Por confirmar') await wa.enviarTexto(tel, `🙌 ¡No te preocupes! Buscamos la agencia Shalom más cercana a *${v.datos.distrito}* y te la confirmamos por aquí 🏪`);
+    await cerrar(tel, v, h);
+    return true;
+  }
+  return false;
+}
+
+async function cerrar(tel, v, h) {
+  const tipo = v.zona === 'provincia' ? 'shalom' : h.tipoEnvio({ ...v.datos, provincia: v.datos.provincia || 'Lima' });
+  if (tipo === 'shalom' && !v.agencia) {
+    return pedirAgencia(tel, v, v.zona === 'provincia'
+      ? '✅ *¡Ya tengo tus datos!* Tu envío irá por *Shalom* 🚚📦\n\n'
+      : `✅ *¡Ya tengo tus datos!* A *${v.datos.distrito}* todavía no llega nuestro motorizado, así que te lo enviamos por *Shalom* 🚚📦\n\n`);
+  }
+  terminar(tel);
+  return h.crearPedido(tel, { ...v, tipoEnvio: tipo });
+}
+
+function repetir(tel, v) {
+  if (v.paso === 'zona') return pedirZona(tel, v, '🐾 Sigamos con tu pedido. ');
+  if (v.paso === 'agencia') return pedirAgencia(tel, v, '🐾 Sigamos con tu pedido.\n\n');
+  return pedirLoQueFalta(tel, faltan(v, tel), false);
+}
+
+async function porMayor(tel, n, texto) {
+  terminar(tel);
+  await wa.enviarTexto(tel, `🤩 ¡Qué gran pedido! Para *${n} sprays* te atiende una persona del equipo. Te escribe por aquí en breve 💜`);
+  return wa.avisarDueno(`🛒 ${tel} quiere *${n} sprays*: "${texto.slice(0, 200)}". Le dije que lo atiende una persona. Respóndele desde la app.`);
+}
+
+// "Quiero 2 sprays" sin haber visto las promociones
+async function empezarConPromo(tel, n, texto, h) {
+  poner(tel, { paso: 'promo' });
+  return atender(tel, { texto }, h);
+}
+
+module.exports = { PROMOS, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, empezarConPromo, BOTONES_PROMO };

@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node test/simulacion.js"
+    "test": "node test/simulacion.js && node test/venta.js"
   },
   "engines": {
     "node": ">=18"
