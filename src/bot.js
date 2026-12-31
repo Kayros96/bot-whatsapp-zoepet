@@ -177,6 +177,14 @@ const esLima = (p) => enLimaCallao(p);
 const plazo = (p) => (p.tipoEnvio === 'shalom'
   ? (esLima(p) ? '⏱️ Llega a tu agencia Shalom en *1 a 2 días*' : '⏱️ Llega a tu agencia Shalom en *2 a 3 días*, según la distancia')
   : esLima(p) && !p.horasCourier ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)' : `⏱️ Entrega en aprox. *${horasTxt(p)}* desde el despacho`);
+// Shalom: con la seña confirmada antes de las 5 PM sale el mismo día; después, mañana a primera hora
+const corteTxt = () => `${config.shalomCorteHora % 12 || 12} ${config.shalomCorteHora >= 12 ? 'PM' : 'AM'}`;
+const antesDelCorte = (iso) => new Date((iso ? Date.parse(iso) : Date.now()) - 5 * 3600e3).getUTCHours() < config.shalomCorteHora;
+const salidaShalom = (p) => (antesDelCorte((p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto')?.confirmado)
+  ? '📦 Tu pedido *sale hoy mismo* por Shalom 🚀' : '📦 Tu pedido *sale mañana a primera hora* por Shalom 🚀');
+const promesaShalom = () => (antesDelCorte()
+  ? `📦 Si confirmamos tu seña antes de las *${corteTxt()}*, tu pedido *sale hoy mismo*. Después de esa hora, sale mañana a primera hora 🚀`
+  : '📦 Con tu seña confirmada hoy, tu pedido *sale mañana a primera hora* 🚀');
 const horasTxt = (p) => (p.horasCourier ? `${p.horasCourier} horas` : '2 a 3 días');
 const PIDE_MAPS = '📍 *Último paso:* envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Así el courier llega exacto y tu pedido no se pierde 🛵🐾';
 
@@ -185,7 +193,7 @@ function explicarEnvio(p) {
     return `🚚 *Envío GRATIS a tu domicilio* (contraentrega)\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando te llegue\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🏪 *Envío a tu agencia Shalom más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${plazo(p)}`;
+    return `🏪 *Envío a tu agencia Shalom más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 Quedan *${soles(saldoContraentrega(p))}*, y de ahí te descontamos el flete de Shalom (S/ 8 a 12 según tu guía)\n${promesaShalom()}\n${plazo(p)}`;
   }
   return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura (Lima y principales ciudades): te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincias con courier: 24 a 72 horas · Shalom: 1 a 3 días`;
 }
@@ -243,6 +251,7 @@ function separarPorChat(p) {
     p.tipoEnvio === 'shalom'
       ? `💵 El resto, *${saldo}*, lo pagas *recién cuando tu pedido llegue a la agencia* (ahí te descontamos el flete).`
       : p.tipoEnvio === 'aliclik' ? `💵 El resto, *${saldo}*, lo pagas *cuando lo tengas en tus manos*.` : `💵 El resto, *${saldo}*, lo pagas al recibirlo.`,
+    p.tipoEnvio === 'shalom' ? promesaShalom() : '',
     '',
     '📸 *Envíame la captura de tu comprobante* y, apenas confirmemos tu pago, programo tu envío y te digo cuándo llega 🚀',
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
@@ -331,7 +340,7 @@ function filasCarga() {
 async function enviarCarga(tel) {
   const filas = filasCarga();
   const fecha = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  // Corte 11 PM: lo que entra hasta las 11 PM sale al día siguiente (Lima 8 AM, Provincia 2 PM)
+  // Corte 11 PM: lo que entra hasta las 11 PM sale al día siguiente (Shalom: con seña antes de las 5 PM sale el mismo día)
   const limaAhora = new Date(Date.now() - 5 * 3600e3);
   const diaDespacho = new Date(limaAhora.getTime() + (limaAhora.getUTCHours() >= 14 ? 24 * 3600e3 : 0));
   const despacho = diaDespacho.toISOString().slice(0, 10).split('-').reverse().join('/');
@@ -339,7 +348,7 @@ async function enviarCarga(tel) {
   const nombre = guardarFoto(pdf, 'pdf');
   const n = (f) => filas.filter(f).length;
   const u = (x) => filas.filter((f) => f.promo === x).length;
-  const texto = `📄 Despacho ${despacho} (Lima 8 AM · Provincia 2 PM) · Pedidos: ${filas.length} (Lima ${n((f) => f.esLima)} · Provincia ${n((f) => !f.esLima)}) · X1: ${u('X1')} · X2: ${u('X2')} · X3: ${u('X3')}`;
+  const texto = `📄 Despacho ${despacho} (Lima 8 AM · Shalom a primera hora) · Pedidos: ${filas.length} (Lima ${n((f) => f.esLima)} · Provincia ${n((f) => !f.esLima)}) · X1: ${u('X1')} · X2: ${u('X2')} · X3: ${u('X3')}`;
   if (!config.publicUrl) return wa.enviarTexto(tel, texto + '\n(Falta PUBLIC_URL para mandar el PDF)');
   const dia = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   return wa.enviarDocumento(tel, `${config.publicUrl}/guias/${nombre}`, `Pedidos-a-cargar-${dia}.pdf`, texto);
@@ -388,13 +397,13 @@ function mensajeTrasAdelanto(p) {
     return `${base}\n\n🚚 *Te lo llevamos a:*\n📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.\n${plazo(p)}\n📦 Te avisaremos cuando salga. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom' && p.agenciaShalom) { // ya eligió su agencia al pedir por chat
-    return `${base}\n\n🏪 *Va por Shalom. Tu agencia:* ${agenciaTxt(p)}\n${plazo(p)}\n\n📄 Apenas lo despachemos te mando tu *guía* para que lo sigas paso a paso.\n💵 Tu saldo de *${soles(saldoContraentrega(p))}* se paga *recién cuando llegue a tu agencia*. De ahí te descontamos el flete de Shalom, porque *el envío lo cubrimos nosotros* 🎁\n🔑 Con ese pago te doy tu *clave de recojo*.\n\n¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
+    return `${base}\n\n🏪 *Va por Shalom. Tu agencia:* ${agenciaTxt(p)}\n${salidaShalom(p)}\n${plazo(p)}\n\n📄 Apenas lo despachemos te mando tu *guía* para que lo sigas paso a paso.\n💵 Tu saldo de *${soles(saldoContraentrega(p))}* se paga *recién cuando llegue a tu agencia*. De ahí te descontamos el flete de Shalom, porque *el envío lo cubrimos nosotros* 🎁\n🔑 Con ese pago te doy tu *clave de recojo*.\n\n¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom') {
     const intro = p.sinCobertura
       ? `🐾 Revisamos tu zona y el servicio de *courier contraentrega no tiene llegada* a ese destino 😔\nPero no te preocupes: *te lo enviamos a la agencia Shalom más cercana* 🏪`
       : '🏪 Tu pedido va por *Shalom*.';
-    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Recuerda: tu seña de ${soles(ADELANTO())} se *descuenta del total*. Quedan *${soles(saldoContraentrega(p))}*, y de ahí *te descontamos el flete de Shalom* (S/ 8 a 12, según tu guía).\n📄 Esta tarde te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}\n🔑 El monto restante se paga *solo cuando tu pedido ya esté en destino* y estés en la agencia para recogerlo; ahí te damos tu *clave de recojo*.`;
+    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Recuerda: tu seña de ${soles(ADELANTO())} se *descuenta del total*. Quedan *${soles(saldoContraentrega(p))}*, y de ahí *te descontamos el flete de Shalom* (S/ 8 a 12, según tu guía).\n${salidaShalom(p)}\n📄 Apenas lo despachemos te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}\n🔑 El monto restante se paga *solo cuando tu pedido ya esté en destino* y estés en la agencia para recogerlo; ahí te damos tu *clave de recojo*.`;
   }
   return `${base}\n\n🚚 Estamos revisando la cobertura de tu zona: si llega contraentrega te lo llevamos a casa, si no, a la agencia Shalom más cercana. Te confirmamos hoy mismo 🐶💜`;
 }
@@ -417,6 +426,7 @@ async function confirmarPagoInterno(p, pago, como) {
       }
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
+      (p.tipoEnvio === 'shalom' ? (antesDelCorte() ? `\n🚀 *Shalom: envíalo HOY* (seña antes de las ${corteTxt()}).` : '\n🌅 *Shalom: envíalo mañana a primera hora.*') : '') +
       (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "contraentrega ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
   } else if (etapa === 'esperando_saldo') {
     p.estado = 'saldo_pagado';

@@ -32,6 +32,7 @@ module.exports = {
   },
   // Reglas de venta
   adelanto: Number(e.ADELANTO || 20),
+  shalomCorteHora: Number(e.SHALOM_CORTE_HORA || 17), // seña confirmada antes de esta hora (Lima): sale hoy por Shalom; después, mañana a primera hora
   // Cuánto espera Zöe antes de responder cuando el cliente manda sus datos en varios mensajes seguidos
   esperaDatosMs: Number(e.ESPERA_DATOS_MS ?? 7000),
   descuentoShalom: Number(e.DESCUENTO_SHALOM || 8),

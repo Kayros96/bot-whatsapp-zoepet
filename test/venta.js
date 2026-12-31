@@ -87,6 +87,18 @@ const ok = (m) => log('✔', m);
   r = await di('51911000034', 'tengo 2 perros y se rascan'); assert.ok(!venta.venta('51911000034'));
   ok('Dudas reales de los chats, foto sin pedido, venta por mayor y anuncios');
 
+  // Corte de Shalom: antes de las 5 PM (Lima) sale hoy; desde las 5 PM, mañana a primera hora
+  for (const [hora, promesa, salida] of [['21:59', /antes de las \*5 PM\*[\s\S]*sale hoy mismo/, /sale hoy mismo/], ['22:00', /confirmada hoy[\s\S]*sale mañana a primera hora/, /sale mañana a primera hora/], ['04:30', /confirmada hoy/, /sale mañana a primera hora/], ['13:00', /antes de las/, /sale hoy mismo/]]) {
+    const RealDate = Date, fijo = Date.parse(`2027-01-05T${hora}:00Z`);
+    global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [fijo])); } static now() { return fijo; } };
+    T = '519110001' + hora.replace(':', '').slice(0, 2);
+    await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro'); assert.match(r.txt, promesa, hora);
+    n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` });
+    t = wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join('\n'); assert.match(t, salida, hora); assert.ok(!(/sale hoy/.test(t) && /Tu pedido \*sale mañana/.test(t)));
+    global.Date = RealDate;
+  }
+  ok('Shalom: seña antes de las 5 PM → sale hoy; desde las 5 PM → sale mañana a primera hora');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
