@@ -101,6 +101,27 @@ const ok = (m) => log('✔', m);
   }
   ok('Shalom: seña antes de las 5 PM → sale hoy; desde las 5 PM → sale mañana a primera hora');
 
+  // Fin de semana y feriados (horas en UTC; Lima = UTC-5). 2027-01-09 es sábado
+  let k = 0;
+  for (const [cuando, promesa, salida, feriados] of [
+    ['2027-01-08T23:00', /sale mañana a primera hora/, /agendado[\s\S]*sale mañana a primera hora/], // viernes 6 PM → sábado
+    ['2027-01-09T21:00', /sale hoy mismo[\s\S]*sale el lunes a primera hora/, /sale hoy mismo/], // sábado 4 PM
+    ['2027-01-10T01:00', /separado y agendado[\s\S]*sale el lunes a primera hora/, /separado y agendado[\s\S]*sale el lunes a primera hora/], // sábado 8 PM
+    ['2027-01-10T15:00', /sale mañana lunes a primera hora/, /separado y agendado[\s\S]*sale mañana lunes a primera hora/], // domingo 10 AM
+    ['2027-01-11T01:00', /sale mañana lunes/, /sale mañana lunes a primera hora/], // domingo 8 PM
+    ['2027-01-11T15:00', /sale hoy mismo/, /sale hoy mismo/], // lunes 10 AM
+    ['2026-12-31T23:00', /sale el sábado/, /sale el sábado a primera hora/, ['2027-01-01']], // feriado
+  ]) {
+    const RealDate = Date, fijo = Date.parse(`${cuando}:00Z`), fer = require('../src/config'); fer.shalomFeriados = feriados || [];
+    global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [fijo])); } static now() { return fijo; } };
+    T = '5191100020' + k++;
+    await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro'); assert.match(r.txt, promesa, cuando);
+    n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` });
+    t = wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join('\n'); assert.match(t, salida, cuando); assert.match(t, /comprobante de envío/);
+    global.Date = RealDate; fer.shalomFeriados = [];
+  }
+  ok('Shalom: viernes noche → sábado; sábado noche y domingo → lunes, separado y agendado; feriados');
+
   // Ubicación de Google Maps dentro del pedido: Shalom con nombre del lugar, link con texto y quien no conoce su agencia
   T = '51911000050'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román');
   r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1, name: 'Shalom Juliaca', address: 'Jr. Loreto 100' } }); assert.match(r.txt, /Agencia: \*Shalom Juliaca, Jr\. Loreto 100/);
@@ -115,7 +136,7 @@ const ok = (m) => log('✔', m);
   ok('Google Maps: agencia compartida, link con texto, sin agencia conocida y ubicación a mitad del pedido');
 
   // Pedido que llega desde la web: directo a la seña, con la cuenta clara para 1, 2 y 3 unidades
-  let k = 60;
+  k = 60;
   for (const [u, total, resto, shalom] of [[1, 100, '80.00', '72.00'], [2, 120, '100.00', '92.00'], [3, 150, '130.00', '122.00']]) for (const lima of [true, false]) {
     T = '519110000' + k++;
     r = await di(T, `🐶 ¡Hola ZÖE-PET! Quiero hacer este pedido 🐾\n\n🛍️ 1 x Pack ${u} ${u > 1 ? 'unidades' : 'unidad'}: S/\u00a0${total}\n💰 Total: S/\u00a0${total}\n🚚 Envío gratis\n\n👤 Nombre: Rosa Quispe Mamani\n🪪 DNI / C.E.: 100000${k}\n📱 Celular: 987654321\n🏠 Dirección: Av. Lima 123\n📍 Distrito: ${lima ? 'Miraflores' : 'Yunguyo'}\n📍 Provincia: ${lima ? 'Lima' : 'Yunguyo'}\n📍 Departamento: ${lima ? 'Lima' : 'Puno'}\n\n✅ Deseo confirmar mi pedido 💜`);

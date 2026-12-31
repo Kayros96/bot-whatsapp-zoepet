@@ -179,16 +179,41 @@ function tipoEnvioPorDireccion(p) {
 const LINEA = '┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
 const esLima = (p) => enLimaCallao(p);
 const plazo = (p) => (p.tipoEnvio === 'shalom'
-  ? (esLima(p) ? '⏱️ Llega a tu agencia Shalom en *1 a 2 días*' : '⏱️ Llega a tu agencia Shalom en *2 a 3 días*, según la distancia')
+  ? (esLima(p) ? '⏱️ Llega a tu agencia Shalom en *1 a 2 días* desde que sale' : '⏱️ Llega a tu agencia Shalom en *2 a 3 días* desde que sale, según la distancia')
   : esLima(p) && !p.horasCourier ? '⏱️ Entrega en *24 horas* (al día siguiente de tu pago)' : `⏱️ Entrega en aprox. *${horasTxt(p)}* desde el despacho`);
-// Shalom: con la seña confirmada antes de las 5 PM sale el mismo día; después, mañana a primera hora
+// Shalom: con la seña confirmada antes de las 5 PM sale el mismo día; después, el siguiente día de envío.
+// Los domingos no hay envíos: sábado después de las 5 PM y todo el domingo salen el lunes. SHALOM_FERIADOS agrega otras fechas.
 const corteTxt = () => `${config.shalomCorteHora % 12 || 12} ${config.shalomCorteHora >= 12 ? 'PM' : 'AM'}`;
-const antesDelCorte = (iso) => new Date((iso ? Date.parse(iso) : Date.now()) - 5 * 3600e3).getUTCHours() < config.shalomCorteHora;
-const salidaShalom = (p) => (antesDelCorte((p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto')?.confirmado)
-  ? '📦 Tu pedido *sale hoy mismo* por Shalom 🚀' : '📦 Tu pedido *sale mañana a primera hora* por Shalom 🚀');
-const promesaShalom = () => (antesDelCorte()
-  ? `📦 Si confirmamos tu seña antes de las *${corteTxt()}*, tu pedido *sale hoy mismo*. Después de esa hora, sale mañana a primera hora 🚀`
-  : '📦 Con tu seña confirmada hoy, tu pedido *sale mañana a primera hora* 🚀');
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const DIA_MS = 24 * 3600e3;
+const enLima = (iso) => (iso ? Date.parse(iso) : Date.now()) - 5 * 3600e3;
+const sinEnvio = (ms) => new Date(ms).getUTCDay() === 0 || config.shalomFeriados.includes(new Date(ms).toISOString().slice(0, 10));
+// Día (hora de Lima, a medianoche) en que sale lo confirmado en ese momento; `tras` fuerza "después del corte"
+function diaSalida(iso, tras = false) {
+  const t = enLima(iso);
+  let d = Math.floor(t / DIA_MS) * DIA_MS;
+  if (tras || new Date(t).getUTCHours() >= config.shalomCorteHora) d += DIA_MS;
+  while (sinEnvio(d)) d += DIA_MS;
+  return d;
+}
+function cuandoSale(d) {
+  const n = Math.round((d - Math.floor(enLima() / DIA_MS) * DIA_MS) / DIA_MS);
+  const dia = DIAS[new Date(d).getUTCDay()];
+  if (n <= 0) return 'hoy mismo';
+  if (n > 1) return `el ${dia} a primera hora`;
+  return dia === 'lunes' ? 'mañana lunes a primera hora' : 'mañana a primera hora';
+}
+// Si la seña es de otro día y el pedido recién se programa, cuenta desde ahora
+const salidaDe = (p) => Math.max(diaSalida((p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto')?.confirmado), diaSalida());
+const saleHoy = (d) => cuandoSale(d) === 'hoy mismo';
+const salidaShalom = (p) => {
+  const d = salidaDe(p);
+  return saleHoy(d) ? '📦 Tu pedido *sale hoy mismo* por Shalom 🚀'
+    : `✅ Tu producto ya está *separado y agendado*\n📦 Tu pedido *sale ${cuandoSale(d)}* por Shalom 🚀`;
+};
+const promesaShalom = () => (saleHoy(diaSalida())
+  ? `📦 Si confirmamos tu seña antes de las *${corteTxt()}*, tu pedido *sale hoy mismo*. Después de esa hora, queda separado y sale ${cuandoSale(diaSalida(null, true))} 🚀`
+  : `📦 Con tu seña confirmada hoy, tu producto queda *separado y agendado*, y *sale ${cuandoSale(diaSalida())}* 🚀`);
 const horasTxt = (p) => (p.horasCourier ? `${p.horasCourier} horas` : '2 a 3 días');
 const PIDE_MAPS = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Mándala desde el lugar donde recibirás tu pedido: así el courier llega exacto y tu pedido no se pierde 🛵🐾';
 const PIDE_MAPS_AGENCIA = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos la *ubicación de Google Maps de tu agencia Shalom* 🏪\n\n1️⃣ Busca "Shalom" en Google Maps y elige la más cercana a ti.\n2️⃣ Toca *Compartir*, copia el link y pégalo aquí.\n\nAsí tu pedido llega a la agencia correcta 🐾';
@@ -421,13 +446,13 @@ function mensajeTrasAdelanto(p) {
     return `${base}\n\n🚚 *Te lo llevamos a:*\n📍 ${[p.direccion, p.distrito, p.provincia].filter(Boolean).join(', ')}\n\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al courier.\n${plazo(p)}\n📦 Te avisaremos cuando salga. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom' && p.agenciaShalom) { // ya eligió su agencia al pedir por chat
-    return `${base}\n\n🏪 *Va por Shalom. Tu agencia:* ${agenciaTxt(p)}\n${salidaShalom(p)}\n${plazo(p)}\n\n📄 Apenas lo despachemos te mando tu *guía* para que lo sigas paso a paso.\n${cuentaShalom(p)}\n\n¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
+    return `${base}\n\n🏪 *Va por Shalom. Tu agencia:* ${agenciaTxt(p)}\n${salidaShalom(p)}\n${plazo(p)}\n\n📄 Apenas lo despachemos te mando tu *comprobante de envío* (la guía) para que lo sigas paso a paso.\n${cuentaShalom(p)}\n\n¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜`;
   }
   if (p.tipoEnvio === 'shalom') {
     const intro = p.sinCobertura
       ? `🐾 Revisamos tu zona y el servicio de *courier contraentrega no tiene llegada* a ese destino 😔\nPero no te preocupes: *te lo enviamos a la agencia Shalom más cercana* 🏪`
       : '🏪 Tu pedido va por *Shalom*.';
-    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Tu seña de ${soles(ADELANTO())} ya se descontó del total.\n${cuentaShalom(p)}\n${salidaShalom(p)}\n📄 Apenas lo despachemos te mando tu *guía* para que hagas el seguimiento.\n${plazo(p)}`;
+    return `${p.sinCobertura ? '' : base + '\n\n'}${intro}\n\n📍 ¿Nos confirmas *cuál es la agencia Shalom más cercana* a ti? (distrito y agencia, ej: "Shalom Av. Arequipa, Lince")\n\n💜 Tu seña de ${soles(ADELANTO())} ya se descontó del total.\n${cuentaShalom(p)}\n${salidaShalom(p)}\n📄 Apenas lo despachemos te mando tu *comprobante de envío* (la guía) para que hagas el seguimiento.\n${plazo(p)}`;
   }
   return `${base}\n\n🚚 Estamos revisando la cobertura de tu zona: si llega contraentrega te lo llevamos a casa, si no, a la agencia Shalom más cercana. Te confirmamos hoy mismo 🐶💜`;
 }
@@ -450,7 +475,7 @@ async function confirmarPagoInterno(p, pago, como) {
       }
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
-      (p.tipoEnvio === 'shalom' ? (antesDelCorte() ? `\n🚀 *Shalom: envíalo HOY* (seña antes de las ${corteTxt()}).` : '\n🌅 *Shalom: envíalo mañana a primera hora.*') : '') +
+      (p.tipoEnvio === 'shalom' ? (saleHoy(diaSalida()) ? `\n🚀 *Shalom: envíalo HOY* (seña antes de las ${corteTxt()}).` : `\n🌅 *Shalom: envíalo ${cuandoSale(diaSalida())}.*`) : '') +
       (p.estado === 'por_definir_envio' ? `\n¿Cómo lo enviamos? Responde "contraentrega ${p.numero}" o "shalom ${p.numero}".` : `\nEnvío: ${p.tipoEnvio}.`));
   } else if (etapa === 'esperando_saldo') {
     p.estado = 'saldo_pagado';
