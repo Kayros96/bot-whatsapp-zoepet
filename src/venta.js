@@ -51,7 +51,7 @@ const LINEA_BOT = /^(🐶|✍️|🎉|📝)|puedes copiar|para programarlo|me fa
 const CAMPOS = [
   ['nombre', /^(?:nombres?(?:\s*(?:y|,|\/)?\s*apellidos?)?(?:\s+completos?)?|apellidos? y nombres?)$/],
   ['dni', /^(?:dni|documento|c ?e|dni c ?e|carnet)$/],
-  ['celular', /^(?:celular|cel|telefono|numero(?: de)? (?:telefono|celular)|whatsapp|numero)$/],
+  ['celular', /^(?:celular con whatsapp|celular whatsapp|whatsapp|wsp|celular|cel|telefono|numero(?: de)? (?:telefono|celular)|whatsapp|numero)$/],
   ['direccion', /^(?:direccion(?: exacta| completa)?|domicilio)$/],
   ['distrito', /^distrito$/],
   ['provincia', /^(?:provincia|ciudad)$/],
@@ -59,6 +59,8 @@ const CAMPOS = [
   ['referencia', /^(?:referencia|ref)$/],
   ['agencia', /^(?:agencia(?: de)?(?: shalom)?(?: mas cercan[ao])?|shalom)$/],
 ];
+// "El mismo", "este número", "Celular: este mismo" = el WhatsApp desde el que escribe
+const RE_MISMO = /^(?:(?:celular|cel|telefono|whatsapp|numero)(?: con whatsapp)? )?(?:es )?(?:(?:el|al|a) )?(?:este|mismo|mi)(?: mismo)?(?: (?:numero|celular|cel|whatsapp|wsp|wasap))?(?: (?:de )?(?:whatsapp|wsp|wasap|donde|desde|del|que).*)?$/;
 const RE_DIRECCION = /\b(av|avda|avenida|jr|jiron|calle|ca|psje|pasaje|mz|mza|manzana|lt|lote|urb|urbanizacion|asoc|aahh|block|dpto|cdra|cuadra|carretera|km|sector|condominio|nro|sn)\b/;
 
 // Lee los datos como los escribe la gente: con etiquetas, sueltos por líneas o separados por comas
@@ -67,7 +69,7 @@ function leerDatos(texto, tiene, esZona) {
   let lineas = String(texto || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
   if (lineas.length === 1 && lineas[0].split(',').length >= 3) lineas = lineas[0].split(',').map((l) => l.trim()).filter(Boolean);
   for (const linea of lineas) {
-    if (LINEA_BOT.test(linea)) continue;
+    if (LINEA_BOT.test(linea) || RE_MISMO.test(norm(linea))) continue;
     const l = linea.replace(/^[^\p{L}\p{N}]+/u, '').replace(/\*/g, '');
     const e = l.match(/^([^:=]{2,40})\s*[:=]\s*(.*)$/);
     const campo = e && CAMPOS.find(([, re]) => re.test(norm(e[1])));
@@ -107,15 +109,15 @@ function leerDatos(texto, tiene, esZona) {
 }
 
 const ETIQUETA = {
-  nombre: '👤 Nombres y apellidos:', dni: '🪪 DNI:', celular: '📱 Celular:', direccion: '🏠 Dirección:',
+  nombre: '👤 Nombres y apellidos:', dni: '🪪 DNI:', celular: '📱 Celular con WhatsApp:', direccion: '🏠 Dirección:',
   distrito: '📍 Distrito:', provincia: '📍 Provincia:', referencia: '📌 Referencia:',
 };
-function faltan(v, tel) {
+function faltan(v) {
   const d = v.datos, f = [];
   // 3 palabras bastan: muchas personas tienen un solo nombre
   if (String(d.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length < 3) f.push('nombre');
   if (!/^\d{8,9}$/.test(d.dni || '')) f.push('dni');
-  if (!d.celular && !/^\d{9,15}$/.test(tel)) f.push('celular'); // si no lo escribe, vale el de su WhatsApp
+  if (!d.celular) f.push('celular'); // siempre: el courier confirma la entrega por ahí
   if (!d.direccion && v.zona === 'lima') f.push('direccion'); // en Shalom se recoge en agencia
   if (!d.distrito) f.push('distrito');
   if (!d.provincia && v.zona === 'provincia') f.push('provincia');
@@ -154,6 +156,7 @@ function pedirDatos(tel, v) {
     '',
     ...campos.filter((c) => !v.datos[c]).map((c) => ETIQUETA[c]),
     '',
+    '📲 Pon un celular con WhatsApp que tengas a la mano: por ahí confirman tu entrega.',
     '🔒 Solo los usamos para tu envío 🐾',
   ].join('\n'));
 }
@@ -163,6 +166,7 @@ const pedirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); ret
 const pedirLoQueFalta = (tel, f, algo) => wa.enviarTexto(tel, [
   algo ? '✅ ¡Anotado! Solo me falta:' : '🐾 Para preparar tu envío me falta:', '', ...f.map((c) => ETIQUETA[c]),
   ...(f.includes('nombre') ? ['', '💡 Escríbelo completo, como en tu DNI (nombre y dos apellidos). Lo piden para entregarte el pedido.'] : []),
+  ...(f.includes('celular') ? ['', '📲 El courier te llama o te escribe a ese número para confirmar la entrega. Si es este mismo WhatsApp, responde *el mismo*.'] : []),
 ].join('\n'));
 
 // El cliente suele mandar sus datos en varios mensajes seguidos: esperamos un momento antes de responder
@@ -176,9 +180,20 @@ function luego(tel, fn) {
 // ---------- Paso a paso ----------
 // h = { zonaDe(texto) → 'lima' | 'provincia' | null, tipoEnvio(datos), crearPedido(tel, venta), cambiarPromo(numero, unidades) }
 // Devuelve true si el mensaje ya quedó atendido aquí.
-async function atender(tel, { texto = '', esImagen }, h) {
+// `mapa` = { url, nombre }: ubicación de Google Maps que mandó en este mensaje
+async function atender(tel, { texto = '', esImagen, mapa }, h) {
   const v = venta(tel);
   if (!v || !v.paso) return false;
+  if (mapa) {
+    v.ubicacion = mapa.url; v.ubicacionAgencia = v.paso === 'agencia';
+    poner(tel, v);
+    if (v.paso === 'agencia') texto = texto.trim() || mapa.nombre || 'no sé';
+    if (!texto.trim()) {
+      await wa.enviarTexto(tel, '📍 ¡Gracias! Ya guardé tu ubicación 🙌');
+      if (v.paso === 'promo') await mandarPromos(tel, '', { ubicacion: v.ubicacion }); else await repetir(tel, v);
+      return true;
+    }
+  }
   if (/^\s*(cancelar|ya no|ya no quiero|no gracias|despues|luego)\b/i.test(sinTildes(texto)) && texto.length < 40) {
     terminar(tel);
     await wa.enviarTexto(tel, '💜 ¡No hay problema! Cuando quieras, escríbeme *promociones* y seguimos 🐾');
@@ -243,6 +258,7 @@ async function atender(tel, { texto = '', esImagen }, h) {
     const { agencia, ...datos } = leido;
     if (agencia) v.agencia = agencia;
     Object.assign(v.datos, datos);
+    if (!v.datos.celular && /^\d{9,15}$/.test(tel) && texto.split(/\n|,/).some((l) => RE_MISMO.test(norm(l)))) { v.datos.celular = tel; leido.celular = tel; }
     // Se equivocó de zona: escribió un distrito de Lima en "provincia" o al revés
     const real = v.datos.provincia ? h.zonaDe(v.datos.provincia) : null;
     if (real) v.zona = real;
@@ -251,7 +267,7 @@ async function atender(tel, { texto = '', esImagen }, h) {
     await luego(tel, async () => {
       const w = venta(tel);
       if (!w || w.paso !== 'datos') return;
-      const f = faltan(w, tel);
+      const f = faltan(w);
       if (f.length) return pedirLoQueFalta(tel, f, algo);
       return cerrar(tel, w, h);
     });
@@ -283,7 +299,7 @@ async function cerrar(tel, v, h) {
 function repetir(tel, v) {
   if (v.paso === 'zona') return pedirZona(tel, v, '🐾 Sigamos con tu pedido. ');
   if (v.paso === 'agencia') return pedirAgencia(tel, v, '🐾 Sigamos con tu pedido.\n\n');
-  return pedirLoQueFalta(tel, faltan(v, tel), false);
+  return pedirLoQueFalta(tel, faltan(v), false);
 }
 
 async function porMayor(tel, n, texto) {

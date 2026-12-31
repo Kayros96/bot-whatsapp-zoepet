@@ -186,7 +186,11 @@ const promesaShalom = () => (antesDelCorte()
   ? `📦 Si confirmamos tu seña antes de las *${corteTxt()}*, tu pedido *sale hoy mismo*. Después de esa hora, sale mañana a primera hora 🚀`
   : '📦 Con tu seña confirmada hoy, tu pedido *sale mañana a primera hora* 🚀');
 const horasTxt = (p) => (p.horasCourier ? `${p.horasCourier} horas` : '2 a 3 días');
-const PIDE_MAPS = '📍 *Último paso:* envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Así el courier llega exacto y tu pedido no se pierde 🛵🐾';
+const PIDE_MAPS = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Mándala desde el lugar donde recibirás tu pedido: así el courier llega exacto y tu pedido no se pierde 🛵🐾';
+const PIDE_MAPS_AGENCIA = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos la *ubicación de Google Maps de tu agencia Shalom* 🏪\n\n1️⃣ Busca "Shalom" en Google Maps y elige la más cercana a ti.\n2️⃣ Toca *Compartir*, copia el link y pégalo aquí.\n\nAsí tu pedido llega a la agencia correcta 🐾';
+const PIDE_MAPS_CERCA = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos tu *ubicación actual* (📎 → Ubicación → Enviar mi ubicación actual) y te confirmamos cuál es la *agencia Shalom más cercana* a ti 🏪🐾';
+const pideMapa = (p) => (p.tipoEnvio !== 'shalom' ? PIDE_MAPS : p.agenciaShalom === 'Por confirmar' ? PIDE_MAPS_CERCA : PIDE_MAPS_AGENCIA);
+const faltaMapa = (p) => !p.ubicacion || (p.tipoEnvio === 'shalom' && p.agenciaShalom !== 'Por confirmar' && !p.ubicacionAgencia);
 
 function explicarEnvio(p) {
   if (p.tipoEnvio === 'aliclik') {
@@ -281,7 +285,7 @@ async function aHoja(p) {
   if (!adel) return; // solo pedidos con adelanto pagado
   const lima = new Date(Date.parse(adel.confirmado) - 5 * 3600e3).toISOString();
   const fila = {
-    fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.telefono,
+    fecha: lima.slice(0, 10), hora: lima.slice(11, 16), pedido: p.numero, cliente: p.nombre, celular: p.celularDeclarado || p.telefono,
     canal: canal(p), promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || '',
     total: p.total, adelanto: adel.monto, saldo: p.tipoEnvio === 'shalom' ? saldoShalom(p) : saldoContraentrega(p),
     dni: p.dni || '', ubicacion: p.ubicacion || '', descuento: descuentoDe(p) || '', flete: p.tipoEnvio === 'shalom' ? (p.flete || '') : (p.tarifaCourier || tarifaDistrito(p)?.precio || ''), referencia: p.referencia || '',
@@ -330,7 +334,7 @@ function iniciarResumenAutomatico() {
 const POR_CARGAR = ['por_definir_envio', 'por_subir_aliclik', 'por_enviar_shalom'];
 function filasCarga() {
   return db.todos().filter((p) => POR_CARGAR.includes(p.estado)).reverse().map((p) => ({
-    numero: p.numero, nombre: p.nombre, telefono: p.telefono,
+    numero: p.numero, nombre: p.nombre, telefono: p.celularDeclarado || p.telefono,
     zona: [p.distrito, p.provincia, p.departamento].filter(Boolean).join(' / '),
     canal: canal(p), esLima: esLima(p), agencia: p.agenciaShalom || '',
     promo: p.unidades >= 1 && p.unidades <= 3 ? 'X' + p.unidades : '', unidades: p.unidades || 0, total: p.total,
@@ -421,8 +425,8 @@ async function confirmarPagoInterno(p, pago, como) {
     if (p.telefono) {
       await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
       if (wa.puedeTextoLibre(p.telefono)) {
-        if (!p.ubicacion && !(p.origen === 'chat' && p.tipoEnvio === 'shalom')) await wa.enviarTexto(p.telefono, PIDE_MAPS);
         await info.enviarAlConfirmar(wa, p.telefono);
+        if (faltaMapa(p)) await wa.enviarTexto(p.telefono, pideMapa(p)); // al final, para que sea lo último que ve
       }
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
@@ -877,10 +881,11 @@ const ventaBot = {
       numero: numeroNuevo(), telefono: tel, origen: 'chat', total: promo.total, unidades: v.unidades, productos: [promo.producto],
       nombre: d.nombre, dni: d.dni, celularDeclarado: d.celular || '', direccion: d.direccion || '', distrito: d.distrito, provincia,
       departamento: d.departamento || (v.zona === 'lima' ? provincia : ''), referencia: d.referencia || '', tipoEnvio: v.tipoEnvio, agenciaShalom: v.tipoEnvio === 'shalom' ? v.agencia : '',
+      ubicacion: v.ubicacion || '', ubicacionAgencia: Boolean(v.ubicacionAgencia),
     };
     const conocido = reconocerCliente(datos, '');
     const p = await nuevoPedido(datos);
-    await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : ''}`);
+    await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). 📱 ${p.celularDeclarado}. Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : ''}`);
     if (p.estado !== 'pendiente_adelanto') return; // ya había pagado y se confirmó
     return pedirSenaChat(p);
   },
@@ -908,12 +913,16 @@ async function siguientePasoDatos(p, tel) {
   await enviarQR(tel, ADELANTO());
 }
 
-function guardarUbicacion(p, { texto, ubicacion }) {
-  let u = null;
-  if (ubicacion?.latitude) u = `https://maps.google.com/?q=${ubicacion.latitude},${ubicacion.longitude}`;
-  else { const m = String(texto || '').match(MAPS); if (m) u = m[1]; }
-  if (!u) return false;
-  p.ubicacion = u;
+function leerMapa({ texto, ubicacion }) {
+  if (ubicacion?.latitude) return { url: `https://maps.google.com/?q=${ubicacion.latitude},${ubicacion.longitude}`, nombre: [ubicacion.name, ubicacion.address].filter(Boolean).join(', ') };
+  const m = String(texto || '').match(MAPS);
+  return m ? { url: m[1], nombre: '' } : null;
+}
+// Lo que escribió junto al link ("Shalom Av. España https://maps…"); "mi ubicación" no dice nada nuevo
+const sinMapa = (texto) => { const t = String(texto || '').replace(MAPS, '').trim(); return /ubicaci[oó]n|\bmapa?s?\b|^(aqu[ií]|ah[ií]|esta? es|este|listo|ya)\b/i.test(t) && t.length < 45 ? '' : t; };
+function guardarUbicacion(p, mapa) {
+  p.ubicacion = mapa.url;
+  if (p.tipoEnvio === 'shalom' && p.agenciaShalom !== 'Por confirmar') p.ubicacionAgencia = true;
   db.guardarPedido(p);
   aHoja(p);
   return true;
@@ -947,9 +956,10 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // Está haciendo su pedido por chat (promo → zona → datos → agencia)
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (!esVideo && !ubicacion && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto, esImagen }, ventaBot)) return;
+  const mapa = leerMapa({ texto, ubicacion });
+  if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa }, ventaBot)) return;
 
-  const m = texto.match(/#?\s*(\d{4,7})\b/);
+  const m = !mapa && texto.match(/#?\s*(\d{4,7})\b/); // los números de un link de Maps no son un pedido
   let p = m && db.pedido(m[1]);
   // El número de una dirección o de un DNI no es un número de pedido: solo si escribe "pedido 5001", "#5001" o el número solo
   if (p && p.telefono !== tel && !/(pedido|orden|#)\D{0,8}\d|^\D{0,3}\d+\D{0,3}$/i.test(texto)) p = null;
@@ -987,9 +997,15 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   }
 
   // Ubicación de Google Maps (mensaje de ubicación o link)
-  if (p && guardarUbicacion(p, { texto, ubicacion })) {
-    await wa.enviarTexto(tel, '📍 ¡Gracias! Guardamos tu ubicación para que el courier llegue exacto 🛵');
-    if (!texto || MAPS.test(texto.trim()) && texto.trim().split(/\s+/).length === 1) return;
+  if (p && mapa) {
+    guardarUbicacion(p, mapa);
+    texto = sinMapa(texto) || (p.pideAgencia ? mapa.nombre : '');
+    const shalom = p.tipoEnvio === 'shalom';
+    await wa.enviarTexto(tel, !shalom ? '📍 ¡Gracias! Guardamos tu ubicación para que el courier llegue exacto 🛵'
+      : p.agenciaShalom === 'Por confirmar' ? '📍 ¡Gracias! Con tu ubicación te confirmamos por aquí la agencia Shalom más cercana 🏪'
+        : `📍 ¡Gracias! Guardamos la ubicación de tu agencia Shalom 🏪${p.pideAgencia && !texto ? '\n\n¿Me escribes también el *nombre o la dirección* de esa agencia?' : ''}`);
+    if ((p.pagos || []).length && p.estado !== 'entregado') await wa.avisarDueno(`📍 Ubicación de #${p.numero} (${p.nombre})${shalom ? ` · Shalom: ${p.agenciaShalom || 'agencia por confirmar'}` : ''}:\n${mapa.url}`);
+    if (!texto) return;
   }
 
   // Si al pedido le faltan datos, lo que escriba se usa para completarlos

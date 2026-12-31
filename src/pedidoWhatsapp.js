@@ -57,7 +57,7 @@ function leerPedidoWhatsapp(texto) {
 }
 
 // ---------- Datos obligatorios para programar el envío ----------
-const MAPS = /(https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*)/i;
+const MAPS = /(https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|share\.google|g\.co\/kgs)\S*)/i;
 
 const ETIQUETAS = {
   nombre: '👤 *Nombres y apellidos completos* (2 nombres y 2 apellidos, como en tu DNI)',
