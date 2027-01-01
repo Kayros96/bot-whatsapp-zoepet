@@ -5,7 +5,7 @@ const vale = require('./vale');
 
 const COLUMNAS = ['WhatsApp', 'Nombre', 'Primera compra', 'Última compra', 'Compras', 'Última promoción', 'Total comprado', 'Llegó por', 'Estado del último pedido',
   'Código del vale', 'Vale vence', 'Estado del vale', '¿Acepta promociones?',
-  'Cupón del sorteo', 'Nombre en el cupón', 'Fecha del cupón', '¿Autoriza publicar su foto?']; // talonario del sorteo: al final, para no mover las columnas que ya lee el Excel de Drive
+  'Cupón del sorteo', 'Nombre en el cupón', 'Fecha del cupón', '¿Autoriza publicar su foto?', 'Premios que puede ganar']; // talonario del sorteo: al final, para no mover las columnas que ya lee el Excel de Drive
 const ESTADO = { entregado: 'Entregado', devuelto: 'Devuelto', saldo_pagado: 'Por recoger', esperando_saldo: 'Enviado', en_aliclik: 'En camino' };
 const dia = (iso) => new Date(Date.parse(iso) - 5 * 3600e3).toISOString().slice(0, 10);
 const sena = (p) => (p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto');
@@ -18,7 +18,7 @@ function estadoVale(tel) {
   if (vale.de(tel)) return 'Vencido';
   return config.vale.nuevos ? 'Se le da al recibir' : 'Sin vale';
 }
-const cupon = (tel) => { const r = db.get().sorteo?.[tel]; return r?.cupon ? [r.cupon, r.nombre, dia(r.emitido), r.usoFoto?.acepta ? 'Sí' : 'No'] : ['', '', '', '']; };
+const cupon = (tel) => { const r = db.get().sorteo?.[tel]; return r?.cupon ? [r.cupon, r.nombre, dia(r.emitido), ...(r.usoFoto?.acepta ? ['Sí', 2] : ['No', 1])] : ['', '', '', '', '']; };
 // Vale, permiso de promociones y cupón del sorteo
 function promo(tel) {
   const v = vale.de(tel), permiso = db.get().permisos?.[tel];
