@@ -349,7 +349,8 @@ const ok = (m) => log('✔', m);
     p.estado = 'esperando_saldo'; p.tipoEnvio = 'shalom'; db.guardarPedido(p); // guía enviada, todavía en camino
     for (const x of ['gracias', 'listo']) { r = await di(T, x); assert.strictEqual(r.length, 0, x); }
     libre(); r = await di(T, '¿cuándo llega?'); assert.strictEqual(r.length, 0); assert.match(dueno(), /cuándo llega/);
-    for (const x of ['ya llegó a la agencia', '¿a qué cuenta pago?']) { r = await di(T, x); assert.match(r.txt, /Yape/, x); }
+    for (const x of ['ya llegó a la agencia', '¿a qué cuenta pago?']) { libre(); r = await di(T, x); assert.strictEqual(r.length, 0, x); assert.ok(dueno().includes(x)); }
+    for (const x of [['ya pagué'], ['', { esImagen: true, mediaId: 'X' }]]) { r = await di(T, ...x); assert.strictEqual(r.length, 0); assert.match(dueno(), /Le falta pagar[\s\S]*respóndeme: pagado/); }
     p.enAgencia = new Date().toISOString(); db.guardarPedido(p); r = await di(T, 'gracias'); assert.strictEqual(r.length, 0); r = await di(T, 'listo'); assert.match(r.txt, /esperando un Yape/); p.tipoEnvio = 'aliclik';
     p.estado = 'en_aliclik'; db.guardarPedido(p); r = await di(T, 'ya me llegó'); assert.strictEqual(p.estado, 'entregado'); assert.ok(r.length); r = await di(T, 'gracias'); assert.strictEqual(r.length, 0); r = await di(T, 'modo de uso'); assert.match(r.txt, /rociadas/);
     ok('Pedido pagado: "gracias" sin respuesta, dudas al dueño, y siguen reclamo, promociones, saldo y "ya me llegó"'); }
