@@ -407,7 +407,9 @@ const ok = (m) => log('✔', m);
     const manda = async (t, x = {}) => { const a = wa.enviados.length; await bot.mensajeCliente(duenoN, { texto: t, ...x }); return wa.enviados.slice(a).filter((m) => m.to === T); };
     const shalom = async (tel) => { T = tel; await di(T, 'quiero 2 sprays para provincia'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011155, Sunampe, Chincha'); await di(T, 'Shalom Sunampe'); p = pedido(T); await manda(`pagado ${p.numero}`); const g = await manda(`${p.numero} 8`, { esImagen: true, mediaId: 'X' }); assert.doesNotMatch(cuerpo(g[0]), /libro/); return manda(`pagado ${p.numero}`); };
     r = await shalom('51911000801'); assert.doesNotMatch(r.map(cuerpo).join(), /libro/); await manda(`libro ${p.numero}`); assert.match(dueno(), /apagado/);
-    li.activo = true; assert.ok(!require('../src/libro').activo() || fs.existsSync('contenido/' + li.archivo), 'sin el PDF no se ofrece'); li.archivo = 'ficha-tecnica.jpg';
+    li.activo = true; li.clave = ''; assert.ok(!require('../src/libro').activo(), 'sin la clave no se ofrece');
+    const original = [li.archivo, li.clave], prueba = path.join(os.tmpdir(), `libro-${process.pid}`); li.clave = 'ab'.repeat(32); fs.writeFileSync(prueba, require('../src/libro').cifrar(Buffer.from('%PDF prueba'), li.clave)); li.archivo = path.relative('contenido', prueba);
+    assert.strictEqual(require('../src/libro').archivo().toString(), '%PDF prueba'); assert.ok(!fs.readFileSync(prueba).includes('%PDF')); assert.ok(!fs.readdirSync('contenido').some((f) => f.endsWith('.pdf')), 'el libro no va abierto en el repositorio público');
     r = await di('51911000802', 'promociones'); assert.match(r.txt, /De regalo con tu compra.*gatos\* \*GRATIS\*\n📸 Cuando recibas/); assert.strictEqual(r.length, 1); li.precio = 70; r = await di('51911000802', 'promociones'); assert.match(r.txt, /gatos\* ~S\/ 70~ \*GRATIS\*/); assert.strictEqual(r.length, 1); li.precio = 0;
     r = await di('51911000801', '', { esVideo: true }); assert.ok(!r.some(doc), 'no se le ofreció: no lo recibe solo');
     r = await shalom('51911000803'); assert.match(r.map(cuerpo).join(), /Clave|clave/); assert.match(cuerpo(r[0]), /Cuando recojas tu producto, mándame.*foto o video/);
@@ -431,7 +433,7 @@ const ok = (m) => log('✔', m);
     // Su lista: sin el 00 no sale nada; con 00 le llega a cada uno, una sola vez
     const lista = async (t) => { const a = wa.enviados.length; await bot.mensajeCliente(duenoN, { texto: t }); return wa.enviados.slice(a).filter(doc); };
     assert.strictEqual((await lista(`${num.video} ${num.foto}`)).length, 0); assert.match(dueno(), /Repite la lista con \*00\*/);
-    r = await lista(`${num.video}, ${num.foto}\n#${num.lima} ${num.sin} ${num.tarde} 9999 00`); assert.deepStrictEqual(r.map((m) => m.to), ['51911000804', '51911000805']); assert.match(r[0].document.caption, /Gracias por compartir[\s\S]*libro digital[\s\S]*sin pedirte permiso/);
+    r = await lista(`${num.video}, ${num.foto}\n#${num.lima} ${num.sin} ${num.tarde} 9999 00`); assert.deepStrictEqual(r.map((m) => m.to), ['51911000804', '51911000805']); assert.match(r[0].document.caption, /Gracias por compartir[\s\S]*libro digital[\s\S]*sin pedirte permiso/); assert.ok(r[0].document.id && !r[0].document.link);
     assert.match(dueno(), new RegExp(`enviado a 2:\\* #${num.video}, #${num.foto}\n.*24 h.*#${num.tarde}\n.*entregados.*#${num.lima}\n.*No tengo su foto.*#${num.sin}\\.[^\n]*\n.*No encuentro: #9999`));
     assert.ok(!guardadas.some((f) => fs.existsSync(path.join(lib.carpeta(), f))), 'al entregar se borran sus fotos');
     r = await lista(`${num.foto} 00`); assert.strictEqual(r.length, 0); assert.match(dueno(), /Ya lo tenían/);
@@ -439,7 +441,7 @@ const ok = (m) => log('✔', m);
     T = '51911000808'; r = await di(T, 'hola'); assert.strictEqual(r.filter(doc).length, 1, 'sale cuando vuelve a escribir'); r = await di(T, 'gracias'); assert.ok(!r.some(doc));
     T = '51911000806'; r = await manda(`entregado ${num.lima}`); assert.strictEqual(r.length, 1); assert.ok(cuerpo(r[0]).length <= 1024); r = await lista(`${num.lima} 00`); assert.strictEqual(r.length, 1); r = await di(T, '', foto); assert.strictEqual(r.length, 0);
     await manda(`libro ${num.sin}`); assert.match(dueno(), /Libro enviado/);
-    li.activo = false; li.archivo = 'libro-primeros-auxilios.pdf'; }
+    li.activo = false; [li.archivo, li.clave] = original; fs.rmSync(prueba); }
   ok('Libro de regalo: apagado, resumen de la noche, lista con 00, una sola vez, Shalom y contra entrega');
 
   // 6. Varios mensajes seguidos: una sola respuesta

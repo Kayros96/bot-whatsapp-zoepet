@@ -1,5 +1,5 @@
 // Regalo por la compra: libro digital de primeros auxilios para perros y gatos.
-// Apagado mientras LIBRO_ACTIVO no sea "true" o no esté el PDF en contenido/.
+// Apagado mientras LIBRO_ACTIVO no sea "true" o no se pueda abrir el libro con LIBRO_CLAVE.
 // Requisitos: pedido pagado por completo y una foto o un video de su mascota con el producto.
 // Las fotos del día se juntan en silencio; en la noche el dueño recibe un PDF y confirma con una lista que termina en 00 ("5009 5010 00").
 // Las fotos son de clientes: se guardan fuera de las carpetas públicas y se borran al entregar el libro.
@@ -11,7 +11,20 @@ const db = require('./db');
 const wa = require('./whatsapp');
 
 const NOMBRE = 'libro digital de primeros auxilios para perros y gatos';
-const activo = () => config.libro.activo && Boolean(config.publicUrl) && fs.existsSync(path.join(__dirname, '..', 'contenido', config.libro.archivo));
+const cifrar = (pdf, clave) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', Buffer.from(clave, 'hex'), iv), x = Buffer.concat([c.update(pdf), c.final()]); return Buffer.concat([iv, c.getAuthTag(), x]); };
+// El libro se vende y el repositorio es público: el archivo está cifrado y solo se abre con LIBRO_CLAVE (scripts/libro.js)
+let abierto = {};
+function archivo() {
+  const { archivo: nombre, clave } = config.libro;
+  if (abierto.de === nombre + clave) return abierto.pdf;
+  abierto = { de: nombre + clave, pdf: null };
+  try {
+    const b = fs.readFileSync(path.join(__dirname, '..', 'contenido', nombre)), d = crypto.createDecipheriv('aes-256-gcm', Buffer.from(clave, 'hex'), b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28)); abierto.pdf = Buffer.concat([d.update(b.subarray(28)), d.final()]);
+  } catch (e) { console.error('libro: no se pudo abrir el archivo', e.message); }
+  return abierto.pdf;
+}
+const activo = () => config.libro.activo && Boolean(archivo());
 const tachado = () => (config.libro.precio > 0 ? `~S/ ${config.libro.precio}~ ` : '');
 const alVender = () => `🎁 *¡De regalo con tu compra!* 📖 Libro digital de *Primeros auxilios para perros y gatos* ${tachado()}*GRATIS*\n📸 Cuando recibas tu producto, envíanos una foto o video de tu engreído con su ZÖE-PET y te mandamos tu libro por aquí.`; // texto aprobado
 const reclamalo = (ya) => `🎁 *¡Reclama tu ${NOMBRE}!* 📘 ${tachado()}*GRATIS*\n${ya ? 'M' : 'Cuando recojas tu producto, m'}ándame por aquí una *foto o video* de tu mascota con su ZÖE-PET, o mientras se lo aplicas 🐶🐱`;
@@ -46,7 +59,7 @@ function ofrecer(p, ya) {
 }
 async function entregar(p, tel = p.telefono) {
   p.libroEnviado = new Date().toISOString(); db.guardarPedido(p); // antes de enviar: nunca sale dos veces
-  const r = await wa.enviarDocumento(tel, `${config.publicUrl}/contenido/${encodeURIComponent(config.libro.archivo)}`, 'Primeros-auxilios-perros-y-gatos-ZOE-PET.pdf',
+  const r = await wa.enviarDocumentoPrivado(tel, archivo(), 'Primeros-auxilios-perros-y-gatos-ZOE-PET.pdf',
     `🥰 *¡Gracias por compartir a tu engreído!*\n🎁 Aquí tienes tu *${NOMBRE}* 📘\n\n🩺 Ante una emergencia, llévalo al veterinario lo antes posible.\n🔒 No publicaremos tu foto ni tu video sin pedirte permiso.`);
   if (r?.error) { delete p.libroEnviado; db.guardarPedido(p); return r; }
   delete p.libroAprobado; borrarFotos(p); db.guardarPedido(p);
@@ -146,4 +159,4 @@ async function enviarLista(numeros) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { activo, alVender, toca, recibir, ofrecer, entregar, pagadoTotal, pendientes, pdf, enviarResumen, revisar, leerLista, enviarLista, borrarFotos, carpeta };
+module.exports = { activo, cifrar, archivo, alVender, toca, recibir, ofrecer, entregar, pagadoTotal, pendientes, pdf, enviarResumen, revisar, leerLista, enviarLista, borrarFotos, carpeta };
