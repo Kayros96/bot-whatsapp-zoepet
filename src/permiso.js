@@ -1,4 +1,5 @@
-// Permiso para enviar promociones: se pregunta una vez, con la compra ya programada, a quien compró con el vale.
+// Permiso para enviar promociones: se pregunta una vez, con la compra ya programada, a todo el que compra.
+// Apagado mientras PREGUNTA_PROMOS no sea "true".
 // Se guarda qué aceptó, cuándo y el texto exacto que leyó, por si alguien reclama.
 const config = require('./config');
 const db = require('./db');
@@ -22,7 +23,7 @@ function guardar(tel, acepta, extra = {}) {
 }
 // Devuelve true si preguntó. `p` ya tiene la seña pagada.
 async function preguntar(p) {
-  if (!p?.telefono || p.codigoDescuento !== config.vale.codigo || p.permisoPreguntado || permisos()[p.telefono]?.acepta) return false;
+  if (!config.preguntaPromos || !p?.telefono || p.permisoPreguntado || permisos()[p.telefono]) return false; // quien ya respondió no vuelve a recibirla
   if (!wa.puedeTextoLibre(p.telefono)) return false; // fuera de las 24 h WhatsApp no deja mandar botones
   p.permisoPreguntado = new Date().toISOString();
   db.guardarPedido(p);

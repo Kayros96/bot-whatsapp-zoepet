@@ -490,7 +490,7 @@ async function confirmarPagoInterno(p, pago, como) {
         ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}).\n\n💜 *¡Gracias por tu compra y por tu confianza en ZÖE-PET!*\n\n🧴 *Cómo aplicarlo:*\n• *2 veces al día* (mañana y tarde)\n• *2 atomizadas* en cada zona que quieras tratar: en las patitas o donde tenga el problema\n• Si son varias zonas, 2 atomizadas en cada una\n• Tratamiento de *1 mes*, aunque veas mejoría antes 🐾`
         : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
     }
-    // Con vale: si aún no le preguntamos por las promociones, va ahora (el botón de Facebook sale con su respuesta)
+    // Si aún no le preguntamos por las promociones, va ahora (el botón de Facebook sale con su respuesta)
     if (p.telefono && !(await permiso.preguntar(p)) && !p.facebookEnviado) await botonFacebook(p.telefono).catch(() => {});
     await wa.avisarDueno(`Saldo Shalom recibido: pedido #${p.numero} – ${soles(pago.monto)}.${p.guia?.clave ? ' Clave enviada al cliente.' : ' ⚠️ No tengo la clave: envíala con "clave ' + p.numero + ' XXXX".'}`);
   } else {
@@ -990,7 +990,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
 
-  // Respondió si quiere recibir promociones (después de su compra con vale)
+  // Respondió si quiere recibir promociones (después de su compra)
   if (permiso.esRespuesta(boton)) {
     const acepta = boton === permiso.SI;
     const ped = db.pedidosPorTelefono(tel).find((x) => x.permisoPreguntado);
