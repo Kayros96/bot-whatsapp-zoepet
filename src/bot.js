@@ -1445,7 +1445,7 @@ async function comandoDueno(texto, opts = {}) {
     if (!/^51\d{9}$/.test(t || '')) return responder('Ej: vale 987654321');
     if (!vale.abierto() || vale.usado(t)) return responder(vale.usado(t) ? 'Ese cliente ya usó su vale.' : 'El vale ya venció.');
     vale.dar(t);
-    return responder(`Listo ✅ ${t} tiene su vale ${config.vale.codigo} de ${soles(config.vale.monto)}. Cuando pida promociones verá el precio con descuento.`);
+    return responder(`Listo ✅ ${t} tiene su vale ${config.vale.codigo} de ${soles(config.vale.monto)}, hasta el ${vale.fecha(t)}. Cuando pida promociones verá el precio con descuento.`);
   }
   if (c === 'descuento') {
     const monto = Number(String(args[0] || '').replace(',', '.'));

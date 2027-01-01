@@ -22,7 +22,7 @@ const cupon = (tel) => { const r = db.get().sorteo?.[tel]; return r?.cupon ? [r.
 // Vale, permiso de promociones y cupón del sorteo
 function promo(tel) {
   const v = vale.de(tel), permiso = db.get().permisos?.[tel];
-  return [v || vale.usado(tel) ? config.vale.codigo : '', v ? v.hasta || config.vale.hasta : '', estadoVale(tel), permiso ? (permiso.acepta ? 'Sí' : 'No') : db.get().sinPromociones?.[tel] ? 'No' : 'Sin responder', ...cupon(tel)];
+  return [v || vale.usado(tel) ? config.vale.codigo : '', vale.hasta(tel), estadoVale(tel), permiso ? (permiso.acepta ? 'Sí' : 'No') : db.get().sinPromociones?.[tel] ? 'No' : 'Sin responder', ...cupon(tel)];
 }
 function filas() {
   const porTel = new Map();
