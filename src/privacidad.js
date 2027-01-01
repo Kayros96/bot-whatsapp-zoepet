@@ -12,7 +12,7 @@ module.exports = (app) => {
 <h2>Qué datos usamos</h2>
 <p>Cuando nos escribes por WhatsApp para comprar, guardamos tu nombre, número de WhatsApp, DNI, dirección de entrega, los mensajes del pedido y los datos de tu pago (nombre del titular y monto).</p>
 <h2>Para qué</h2>
-<p>Solo para atender tu pedido: confirmar el pago, coordinar la entrega con el courier o la agencia Shalom, enviarte el seguimiento y darte la guía de uso del producto. No vendemos ni compartimos tus datos con terceros, salvo con la empresa de envío para entregar tu pedido.</p>
+<p>Para atender tu pedido: confirmar el pago, coordinar la entrega con el courier o la agencia Shalom, enviarte el seguimiento y darte la guía de uso del producto. Solo si lo aceptas, también te enviamos promociones y códigos de descuento por WhatsApp; puedes dejar de recibirlos cuando quieras escribiendo "no quiero promociones". No vendemos ni compartimos tus datos con terceros, salvo con la empresa de envío para entregar tu pedido.</p>
 <h2>Cuánto tiempo</h2>
 <p>Guardamos los datos mientras sean necesarios para el pedido, garantías y obligaciones tributarias.</p>
 <h2>Tus derechos</h2>

@@ -5,6 +5,7 @@ const config = require('./config');
 const db = require('./db');
 const wa = require('./whatsapp');
 const info = require('./info');
+const vale = require('./vale');
 const { normalizarTelefono } = require('./util');
 
 const PROMOS = {
@@ -12,7 +13,8 @@ const PROMOS = {
   2: { total: 120, nombre: '2 sprays', producto: '1 x Pack 2 unidades' },
   3: { total: 150, nombre: '3 sprays', producto: '1 x Pack 3 unidades' },
 };
-const BOTONES_PROMO = [1, 2, 3].map((n) => [`promo${n}`, `${PROMOS[n].nombre} · S/ ${PROMOS[n].total}`]);
+const precio = (tel, n) => PROMOS[n].total - vale.monto(tel); // con su vale, si lo tiene
+const botonesPromo = (tel) => [1, 2, 3].map((n) => [`promo${n}`, `${PROMOS[n].nombre} · S/ ${precio(tel, n)}`]);
 const BOTONES_ZONA = [['lima', 'Lima o Callao'], ['provincia', 'Provincia']];
 const HORAS_VENTA = 24;
 
@@ -42,7 +44,7 @@ function leerPromo(texto, suelto) {
     return n(m[1]);
   }
   if (!suelto || t.split(' ').length > 7 || /\b(perr|gat|mascota|anos?|mes|dias?|vez|veces|hora)/.test(t)) return null;
-  if ((m = t.match(/\b(100|120|150)\b/))) return { 100: 1, 120: 2, 150: 3 }[m[1]];
+  if ((m = t.match(/\b(100|120|150|90|110|140)\b/))) return { 100: 1, 120: 2, 150: 3, 90: 1, 110: 2, 140: 3 }[m[1]]; // 90, 110 y 140: con vale
   if ((m = t.match(/\b(\d{1,3}|una?|uno|dos|tres|primera|segunda|tercera)\b/))) return n(m[1]);
   return null;
 }
@@ -127,6 +129,7 @@ function faltan(v) {
 // ---------- Mensajes ----------
 async function mandarPromos(tel, intro = '', extra = {}) {
   poner(tel, { paso: 'promo', ...extra });
+  if (vale.vigente(tel)) return mandarPromosVale(tel, intro);
   const foto = info.urlImagen('promociones.jpg');
   if (foto) await wa.enviarImagen(tel, foto, '');
   return wa.enviarBotones(tel, [
@@ -139,10 +142,26 @@ async function mandarPromos(tel, intro = '', extra = {}) {
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
-  ].join('\n'), BOTONES_PROMO);
+  ].join('\n'), botonesPromo(tel));
+}
+// Las mismas promociones con el precio anterior tachado y el del vale
+async function mandarPromosVale(tel, intro) {
+  const foto = info.urlImagen(vale.de(tel)?.origen === 'entrega' ? 'promociones-con-vale-guardado.jpg' : 'promociones-con-vale.jpg');
+  if (foto) await wa.enviarImagen(tel, foto, '');
+  const fila = (n) => `${'🧴'.repeat(n)} ${PROMOS[n].nombre}: ~S/ ${PROMOS[n].total}~ *S/ ${precio(tel, n)}*`;
+  return wa.enviarBotones(tel, [
+    `${info.presentacion(tel)}${intro}🎁 *¡Tu vale ${config.vale.codigo} está activo!* Tienes S/ ${config.vale.monto} menos en la promoción que elijas 🐶🐱`,
+    '',
+    fila(1), fila(2), fila(3),
+    '',
+    '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
+    `📅 Vale por un solo pedido, hasta el ${vale.fecha(tel)}.`,
+    '',
+    '🐾 *¿Cuál promoción deseas separar?*',
+  ].join('\n'), botonesPromo(tel));
 }
 
-const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${PROMOS[v.unidades].total}* 💜\n\n`}📍 *¿Tu envío es para Lima o para provincia?*`, BOTONES_ZONA);
+const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${precio(tel, v.unidades)}* 💜\n\n`}📍 *¿Tu envío es para Lima o para provincia?*`, BOTONES_ZONA);
 
 function pedirDatos(tel, v) {
   v.paso = 'datos'; poner(tel, v);
@@ -220,7 +239,7 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
       await pedirZona(tel, v); return true;
     }
     poner(tel, v);
-    await wa.enviarTexto(tel, `✅ ¡Listo! Lo cambié a *${PROMOS[promo].nombre} por S/ ${PROMOS[promo].total}* 💜`);
+    await wa.enviarTexto(tel, `✅ ¡Listo! Lo cambié a *${PROMOS[promo].nombre} por S/ ${precio(tel, promo)}* 💜`);
     if (!/\n/.test(texto)) { await repetir(tel, v); return true; }
   }
   if (v.paso === 'promo') return false; // preguntó otra cosa: responde el resto del bot
@@ -314,4 +333,4 @@ async function empezarConPromo(tel, n, texto, h) {
   return atender(tel, { texto }, h);
 }
 
-module.exports = { PROMOS, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, empezarConPromo, BOTONES_PROMO };
+module.exports = { PROMOS, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, empezarConPromo };
