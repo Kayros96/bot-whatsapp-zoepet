@@ -32,6 +32,8 @@ const ok = (m) => log('✔', m);
   ok('Un comando = un solo bloque: al terminar se apaga y los días siguientes no sale nada');
   await dif.comando(['bloque', '2']); assert.strictEqual(await dif.revisar(lima('04', '12:00')), 3); assert.strictEqual(d.difusion.activa, true); assert.strictEqual(await dif.revisar(lima('05', '10:05')), 97); assert.strictEqual(d.difusion.activa, false);
   await dif.comando(['bloque', '3']); assert.strictEqual(await dif.revisar(lima('06', '10:05')), 30); assert.match(wa.enviados.at(-1).text.body, /último bloque/);
+  { const t17 = '51977000017'; d.difusion.clientes.push({ tel: t17, nombre: 'Luz', bloque: 17 }); const k = wa.enviados.length; assert.match(await dif.comando(['bloque', '17']), /falta aprobar su mensaje/); assert.strictEqual(d.difusion.activa, false);
+    Object.assign(d.difusion, { activa: true, bloque: 17 }); assert.strictEqual(await dif.revisar(lima('07', '11:00')), 0); assert.strictEqual(wa.enviados.length, k); d.difusion.activa = false; d.difusion.clientes.pop(); ok('Los bloques 17 en adelante no se pueden enviar todavía'); }
   d.ultimoMensaje[tels[2]] = '2026-12-01T00:00:00Z'; // ya no está conversando
   await dif.comando(['bloque', '1']); assert.strictEqual(await dif.revisar(lima('08', '10:05')), 1, 'solo quien estaba conversando');
   assert.strictEqual(new Set(plantillas().map((m) => m.to)).size, plantillas().length); assert.match(await dif.comando(['bloque', '3']), /no queda nadie/);

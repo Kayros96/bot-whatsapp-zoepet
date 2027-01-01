@@ -31,6 +31,8 @@ function cargar(lista) {
   return clientes.length;
 }
 
+// Hasta qué bloque sirve este mensaje: agradece una compra. Del 17 en adelante (por confirmar y no recogieron) no se envía hasta que tengan su propio mensaje aprobado
+const CON_MENSAJE = 16;
 const delBloque = (n) => est().clientes.filter((c) => c.bloque === n);
 // Agencia Shalom (id de contenido/agencias-shalom.json) donde recogió su última compra, o 0. Solo las reconocidas sin dudas; se le pregunta, no se da por hecha
 const agenciaDe = (tel) => est().clientes.find((c) => c.tel.slice(-9) === String(tel || '').replace(/\D/g, '').slice(-9))?.agencia || 0;
@@ -66,7 +68,7 @@ let enviando = false;
 // Se llama cada 10 minutos. Completa los 100 del día; si el servidor se reinicia a medias, sigue donde quedó
 async function revisar(ms = Date.now(), espera = config.dryRun ? 0 : 1500) {
   const e = est(), hoy = hoyLima(ms), hora = new Date(ms - 5 * 3600e3).getUTCHours();
-  if (!e.activa || !e.bloque || enviando || hora < HORA_INICIO || hora >= HORA_FIN) return 0;
+  if (!e.activa || !e.bloque || e.bloque > CON_MENSAJE || enviando || hora < HORA_INICIO || hora >= HORA_FIN) return 0;
   const deHoy = () => Object.values(e.enviados).filter((x) => x.dia === hoy).length;
   const cupo = POR_DIA - deHoy();
   if (cupo <= 0) return 0;
@@ -91,9 +93,9 @@ async function revisar(ms = Date.now(), espera = config.dryRun ? 0 : 1500) {
     }
     // Recorrió todo el bloque: se apaga. El siguiente necesita otro comando. (Si se acabó el cupo del día, sigue mañana con el mismo bloque)
     if (e.activa && !delBloque(e.bloque).some((c) => !excluido(c.tel, ms))) {
-      const saltados = delBloque(e.bloque).filter((c) => !e.enviados[c.tel]).length, sigue = e.clientes.some((c) => c.bloque === e.bloque + 1);
+      const saltados = delBloque(e.bloque).filter((c) => !e.enviados[c.tel]).length, sigue = e.bloque < CON_MENSAJE && e.clientes.some((c) => c.bloque === e.bloque + 1);
       e.activa = false; db.guardar();
-      await wa.avisarDueno(`🏁 Terminó el *bloque ${e.bloque}*: salieron ${deHoy()} mensajes hoy${saltados ? ` y salté a ${saltados} (están conversando, ya pidieron o no quieren promociones)` : ''}.\n\n${resumen()}\n\n${sigue ? `No saldrá nada más hasta que escribas *campaña bloque ${e.bloque + 1}*.` : 'Era el último bloque.'}`);
+      await wa.avisarDueno(`🏁 Terminó el *bloque ${e.bloque}*: salieron ${deHoy()} mensajes hoy${saltados ? ` y salté a ${saltados} (están conversando, ya pidieron o no quieren promociones)` : ''}.\n\n${resumen()}\n\n${sigue ? `No saldrá nada más hasta que escribas *campaña bloque ${e.bloque + 1}*.` : 'Era el último bloque con mensaje aprobado.'}`);
     }
   } finally { enviando = false; }
   return n;
@@ -191,6 +193,7 @@ async function comando(args) {
   if (que === 'iniciar') return 'Ahora se autoriza bloque por bloque. Ej: campaña bloque 1';
   if (que === 'bloque') {
     const n = Number(args[1]), ultimo = Math.max(0, ...e.clientes.map((c) => c.bloque));
+    if (n > CON_MENSAJE) return `🔒 Desde el bloque ${CON_MENSAJE + 1} falta aprobar su mensaje: son clientes por confirmar o que no recogieron. No se envió nada.`;
     if (!config.vale.activo) return 'Falta encender el vale de la campaña (VALE_ACTIVO).';
     if (!ultimo) return 'Falta cargar la lista de clientes.';
     if (args.length !== 2 || !delBloque(n).length) return `Dime qué bloque autorizas, del 1 al ${ultimo}. Ej: campaña bloque 1`;
