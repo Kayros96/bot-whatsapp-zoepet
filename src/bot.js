@@ -24,8 +24,9 @@ const sorteo = require('./sorteo');
 const difusion = require('./difusion');
 const noFunciono = require('./noFunciono');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
-const { soles, parecidoNombres, normalizarTelefono } = require('./util');
+const { soles, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
+const { leerComprobante } = require('./leerComprobante');
 
 const ahora = () => new Date().toISOString();
 const ADELANTO = () => config.adelanto;
@@ -271,7 +272,7 @@ function instruccionesPago(p) {
     config.yape.otrosDatos ? '🏦 *¿Transferencia?* Escríbeme *cuenta* y te paso los números' : '',
     config.qrImagen ? '🔳 *QR:* está en la imagen. ¿Dudas? Escríbeme *cómo escaneo*' : '',
     '',
-    '📸 *Envíame la captura de tu comprobante* y programo tu envío 🚀',
+    '📸 *Envíame la captura de tu comprobante*, que se vea el *código de seguridad*, y programo tu envío 🚀',
   ].filter((x, i, arr) => x !== '' || arr[i - 1] !== '').join('\n');
 }
 
@@ -302,7 +303,7 @@ function separarPorChat(p) {
       : p.tipoEnvio === 'aliclik' ? `💵 El resto, *${saldo}*, lo pagas *cuando lo tengas en tus manos*.` : `💵 El resto, *${saldo}*, lo pagas al recibirlo.`,
     p.tipoEnvio === 'shalom' ? promesaShalom() : '',
     '',
-    '📸 *Envíame la captura de tu comprobante* y te confirmo cuándo llega 🚀',
+    '📸 *Envíame la captura de tu comprobante*, que se vea el *código de seguridad*, y te confirmo cuándo llega 🚀',
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 
@@ -321,7 +322,7 @@ function cuentasPorEscrito(monto) {
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
     ...(config.yape.otrosDatos ? ['', config.yape.otrosDatos] : []),
     '',
-    '📸 Al pagar, *envíame la captura de tu comprobante* por aquí 🐾',
+    '📸 Al pagar, *envíame la captura de tu comprobante*, que se vea el *código de seguridad*, por aquí 🐾',
   ].join('\n');
 }
 // "¿Cómo escaneo el QR?" → pasos y video
@@ -493,7 +494,7 @@ async function conFichaYFacebook(p, texto) {
 async function confirmarPagoInterno(p, pago, como) {
   const etapa = p.estado;
   p.pagos = [...(p.pagos || []), { ...pago, etapa, confirmado: ahora(), como }];
-  p.pideNombre = false;
+  p.pideCodigo = false;
   if (etapa === 'pendiente_adelanto') {
     p.estado = p.tipoEnvio === 'aliclik' ? 'por_subir_aliclik' : p.tipoEnvio === 'shalom' ? 'por_enviar_shalom' : 'por_definir_envio';
     if (p.tipoEnvio === 'shalom' && !p.agenciaShalom) p.pideAgencia = true;
@@ -526,87 +527,127 @@ async function confirmarPagoInterno(p, pago, como) {
   }
 }
 
-// Busca un Yape que llegó y quedó sin asignar.
-// Solo se asigna si el nombre del titular del Yape coincide con el cliente (o con el nombre que nos da).
-// Nunca por monto solo: llegan Yapes de otras personas.
-async function buscarPagoSuelto(p, { nombre, codigo } = {}) {
-  const monto = faltaPagar(p);
-  if (monto === null) return false;
-  const d = db.get();
-  const mismos = d.pagosSinPedido.map((x, i) => ({ x, i })).filter(({ x }) => Math.abs(x.monto - monto) < 0.01);
-  let i = -1;
-  // Código de seguridad del Yape (3 dígitos): sale en la notificación del dueño y en el comprobante del cliente
-  const porCodigo = codigo ? mismos.filter(({ x }) => x.codigo && String(x.codigo) === String(codigo)) : [];
-  if (porCodigo.length === 1) i = porCodigo[0].i;
-  else if (nombre) {
-    const ok = mismos.filter(({ x }) => parecidoNombres(nombre, x.nombre) >= 0.5);
-    if (ok.length === 1) i = ok[0].i;
-  } else {
-    const porNombre = mismos.filter(({ x }) => parecidoNombres(p.nombre, x.nombre) >= 0.5);
-    if (porNombre.length === 1) i = porNombre[0].i;
-  }
-  if (i === -1) return mismos.length ? 'pedir_nombre' : false;
-  const [pago] = d.pagosSinPedido.splice(i, 1);
+// ---------- Confirmar por código de seguridad ----------
+// Lo que identifica un pago es su código de seguridad: el de la notificación REAL de Yape debe ser el mismo del
+// comprobante del cliente. El nombre no decide (puede pagar otra persona) y el monto solo, tampoco.
+const MAX_CODIGOS = 5; // códigos distintos que puede probar un cliente por cobro: son 3 cifras, no se adivinan a la suerte
+const enPlazo = (fecha) => Date.now() - Date.parse(fecha) < config.yape.horasPendiente * 3600e3;
+const codigosDe = (p) => (p.codigosPago || []).filter((c) => c.etapa === p.estado && enPlazo(c.recibido)).map((c) => c.codigo);
+const cabeEnDeuda = (p, pago) => faltaPagar(p) !== null && pago.monto <= faltaPagar(p) + 0.01;
+
+// Anota el código que mandó el cliente. false = ya probó demasiados
+function anotarCodigo(p, codigo, via) {
+  const actuales = (p.codigosPago || []).filter((c) => c.etapa === p.estado);
+  if (actuales.some((c) => c.codigo === codigo)) return true;
+  if (actuales.length >= MAX_CODIGOS) return false;
+  p.codigosPago = [...(p.codigosPago || []), { codigo, via, etapa: p.estado, recibido: ahora() }];
+  db.guardarPedido(p);
+  return true;
+}
+// Código escrito por el cliente: "418", "4 1 8", "mi código es 418". Nunca un monto ("pagué 120 soles")
+function codigoEscrito(texto, loEspera) {
+  const t = String(texto || '').trim();
+  if (/S\/|\bsoles?\b/i.test(t)) return null;
+  const suelto = t.match(/^\D{0,3}(\d)[\s.-]?(\d)[\s.-]?(\d)\D{0,3}$/);
+  if (suelto) return suelto.slice(1).join('');
+  const m = t.match(/^\D{0,40}(\d{3})\D{0,20}$/);
+  return m && (loEspera || /c[oó]d/i.test(t)) ? m[1] : null;
+}
+// ¿Ese código ya se usó para pagar otro pedido?
+const codigoUsado = (p, codigo) => db.todos().find((o) => o.numero !== p.numero
+  && [...(o.pagos || []), ...(o.parciales || [])].some((x) => x.codigo === codigo && enPlazo(x.recibido || x.confirmado)));
+
+// Saca de la lista el Yape con ese código. Un Yape sale una sola vez: no puede pagar dos pedidos
+function tomarPago(p, sirve = () => true) {
+  const d = db.get(), codigos = codigosDe(p);
+  const l = d.pagosSinPedido.filter((x) => x.codigo && codigos.includes(x.codigo) && enPlazo(x.recibido) && sirve(x));
+  if (l.length !== 1) return null;
+  d.pagosSinPedido.splice(d.pagosSinPedido.indexOf(l[0]), 1);
   db.guardar();
-  await confirmarPago(p, pago, 'automático');
+  return l[0];
+}
+
+// Busca entre los Yapes recibidos el que tiene el código que mandó el cliente.
+// true = se confirmó o se sumó como parte · 'pedir_codigo' = hay un Yape de ese monto y falta su código · false = no hay nada
+async function buscarPagoSuelto(p) {
+  const falta = faltaPagar(p);
+  if (falta === null) return false;
+  const d = db.get(), codigos = codigosDe(p);
+  const suyos = d.pagosSinPedido.filter((x) => x.codigo && codigos.includes(x.codigo) && enPlazo(x.recibido));
+  const deMas = suyos.filter((x) => !cabeEnDeuda(p, x));
+  for (const x of deMas.filter((y) => !y.avisadoDeMas)) {
+    x.avisadoDeMas = true; db.guardar();
+    await wa.avisarDueno(`⚠️ El pedido #${p.numero} (${p.nombre}) mandó el código ${x.codigo} y coincide con un Yape de ${soles(x.monto)}, pero debía ${soles(falta)}. No lo confirmé: si es correcto, "asignar ${d.pagosSinPedido.indexOf(x) + 1} ${p.numero}".`);
+  }
+  const validos = suyos.filter((x) => cabeEnDeuda(p, x));
+  if (!validos.length) return !codigos.length && d.pagosSinPedido.some((x) => x.codigo && enPlazo(x.recibido) && Math.abs(x.monto - falta) < 0.01) ? 'pedir_codigo' : false;
+  // El mismo código en dos pedidos (o dos Yapes con ese código): lo decide una persona
+  const otros = esperandoPago().filter((o) => o.numero !== p.numero && validos.some((x) => codigosDe(o).includes(x.codigo) && cabeEnDeuda(o, x)));
+  if (otros.length || validos.length > 1) {
+    await wa.avisarDueno(`⚠️ No confirmé el pago del pedido #${p.numero}: el código ${validos[0].codigo} ${otros.length ? `también lo mandó el pedido ${otros.map((o) => '#' + o.numero).join(', ')}` : 'aparece en más de un Yape'}. Revisa los comprobantes y usa "pagos" y "asignar".`);
+    return false;
+  }
+  const pago = tomarPago(p, (x) => x === validos[0]);
+  await aplicarPago(p, pago);
   return true;
 }
 
-const PIDE_NOMBRE = (monto) => `Nos llegaron varios pagos de ${soles(monto)} 🙌 Para ubicar el tuyo, escríbeme el *código de seguridad* de 3 dígitos que sale en tu comprobante de Yape 🔢 (o el *nombre del titular* con el que pagaste).`;
+// Aplica un Yape ya identificado por su código: completo, o en partes (yapea 90 y luego 2 para un saldo de 92)
+async function aplicarPago(p, pago) {
+  if (!pagadoParcial(p) && Math.abs(faltaPagar(p) - pago.monto) < 0.01) return confirmarPago(p, pago, 'código de seguridad');
+  p.parciales = [...(p.parciales || []), { ...pago, etapa: p.estado }];
+  p.pideCodigo = false;
+  const falta = faltaPagar(p);
+  db.guardarPedido(p);
+  if (falta <= 0.01) {
+    const total = p.parciales.filter((x) => x.etapa === p.estado);
+    const suma = total.reduce((s, x) => s + Number(x.monto || 0), 0);
+    return confirmarPago(p, { ...pago, monto: suma, partes: total.map((x) => x.monto) }, 'código de seguridad (en partes)');
+  }
+  if (p.telefono) await wa.enviarTexto(p.telefono, `✅ Recibimos tu Yape de *${soles(pago.monto)}* 🙌\nTe falta *${soles(falta)}* para completar tu ${p.estado === 'pendiente_adelanto' ? 'adelanto' : 'saldo'} de *${soles(montoEsperado(p))}*. Apenas lo yapees, envíame la captura y te confirmo 🐾`);
+  await wa.avisarDueno(`Yape parcial de ${soles(pago.monto)} de ${pago.nombre} para el pedido #${p.numero}. Falta ${soles(falta)}.`);
+}
+
+const PIDE_CODIGO = (monto) => `Gracias 🙌 Estoy verificando tu pago de ${soles(monto)}. Para confirmarlo, escríbeme el *código de seguridad* de 3 dígitos que sale en tu comprobante de Yape 🔢\n\n_Si pagaste por Plin o transferencia, no lleva código: una persona del equipo lo revisa._`;
+
+// "pagado 1005": si su Yape ya está en la lista, se usa ese para que no quede libre y pague otro pedido
+function confirmarAMano(p, como) {
+  const monto = montoEsperado(p);
+  const pago = tomarPago(p, (x) => Math.abs(x.monto - faltaPagar(p)) < 0.01);
+  return confirmarPago(p, { nombre: 'confirmado a mano', ...pago, monto }, como);
+}
 
 // ---------- Yape ----------
 async function pagoYapeRecibido(pago) {
   pago = { ...pago, recibido: ahora() };
-
-  // ¿Pago en partes? (el cliente yapea 90 y luego 2 para un saldo de 92). Solo si el titular coincide con el cliente.
-  const porNombre = esperandoPago()
-    .map((p) => ({ p, s: Math.max(parecidoNombres(pago.nombre, p.nombre), parecidoNombres(pago.nombre, p.nombreYape)) }))
-    .filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s);
-  const unico = porNombre.length && porNombre[0].s > (porNombre[1]?.s || 0) ? porNombre[0].p : null;
-  if (unico && (pagadoParcial(unico) > 0 || pago.monto < faltaPagar(unico) - 0.01)) {
-    const p = unico;
-    p.parciales = [...(p.parciales || []), { ...pago, etapa: p.estado }];
-    const falta = faltaPagar(p);
-    db.guardarPedido(p);
-    if (falta <= 0.01) {
-      const total = (p.parciales || []).filter((x) => x.etapa === p.estado);
-      const suma = total.reduce((s, x) => s + Number(x.monto || 0), 0);
-      await confirmarPago(p, { ...pago, monto: suma, nombre: pago.nombre, partes: total.map((x) => x.monto) }, 'automático (en partes)');
-      return { resultado: 'confirmado', pedido: p.numero };
-    }
-    if (p.telefono) await wa.enviarTexto(p.telefono, `✅ Recibimos tu Yape de *${soles(pago.monto)}* 🙌\nTe falta *${soles(falta)}* para completar tu ${p.estado === 'pendiente_adelanto' ? 'adelanto' : 'saldo'} de *${soles(montoEsperado(p))}*. Apenas lo yapees, te confirmo 🐾`);
-    await wa.avisarDueno(`Yape parcial de ${soles(pago.monto)} de ${pago.nombre} para el pedido #${p.numero}. Falta ${soles(falta)}.`);
-    return { resultado: 'parcial', pedido: p.numero };
-  }
-
-  const candidatos = esperandoPago().filter((p) => Math.abs(faltaPagar(p) - pago.monto) < 0.01);
-
-  // Solo confirmamos solo si el pago es de la persona que estamos atendiendo: monto + nombre del titular.
-  // Llegan Yapes de otras personas (pedidos tomados a mano, etc.), así que el monto solo NUNCA basta.
-  let elegido = null;
-  if (candidatos.length) {
-    const puntajes = candidatos
-      .map((p) => ({ p, s: Math.max(parecidoNombres(pago.nombre, p.nombre), parecidoNombres(pago.nombre, p.nombreYape)) }))
-      .sort((a, b) => b.s - a.s);
-    if (puntajes[0].s >= 0.5 && puntajes[0].s > (puntajes[1]?.s || 0)) elegido = puntajes[0].p;
-  }
-  if (elegido) {
-    await confirmarPago(elegido, pago, 'automático');
-    return { resultado: 'confirmado', pedido: elegido.numero };
-  }
-
   const d = db.get();
+
+  // El dueño ya lo había confirmado a mano con "pagado": se anota ahí para que ese Yape no pague otro pedido
+  for (const p of pago.codigo ? db.todos() : []) {
+    const x = (p.pagos || []).find((y) => !y.codigo && /^manual/.test(y.como || '') && enPlazo(y.confirmado) && Math.abs(y.monto - pago.monto) < 0.01
+      && (p.codigosPago || []).some((c) => c.codigo === pago.codigo && c.etapa === y.etapa));
+    if (x) { Object.assign(x, { codigo: pago.codigo, nombre: pago.nombre, recibido: pago.recibido }); db.guardarPedido(p); return { resultado: 'confirmado', pedido: p.numero }; }
+  }
+
   d.pagosSinPedido.push(pago);
   db.guardar();
-  for (const p of candidatos.filter((c) => c.clienteDiceQuePago && c.telefono)) {
-    p.pideNombre = true;
-    db.guardarPedido(p);
-    await wa.enviarTexto(p.telefono, PIDE_NOMBRE(pago.monto));
+  for (const p of pago.codigo ? esperandoPago().filter((x) => codigosDe(x).includes(pago.codigo)) : []) {
+    const antes = p.estado;
+    if (await buscarPagoSuelto(p) === true) return { resultado: p.estado === antes ? 'parcial' : 'confirmado', pedido: p.numero };
   }
-  const n = d.pagosSinPedido.length;
-  await wa.avisarDueno(candidatos.length
-    ? `Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre}. Hay ${candidatos.length} pedidos esperando ese monto (${candidatos.map((p) => '#' + p.numero).join(', ')}); le pregunté el titular a quienes dijeron que pagaron. Si sabes cuál es: "asignar ${n} NUMERO".`
-    : `Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre} que no coincide con ningún pedido. Si es de un pedido: "asignar ${n} NUMERO".`);
+
+  // Nadie mandó todavía ese código: se le pide a quien dijo que pagó ese monto
+  const candidatos = esperandoPago().filter((p) => Math.abs(faltaPagar(p) - pago.monto) < 0.01);
+  for (const p of pago.codigo ? candidatos.filter((c) => c.clienteDiceQuePago && c.telefono && !codigosDe(c).length && !c.pideCodigo) : []) {
+    p.pideCodigo = true;
+    db.guardarPedido(p);
+    await wa.enviarTexto(p.telefono, PIDE_CODIGO(pago.monto));
+  }
+  const n = d.pagosSinPedido.indexOf(pago) + 1;
+  const lista = candidatos.map((p) => '#' + p.numero).join(', ');
+  await wa.avisarDueno(`Llegó un Yape de ${soles(pago.monto)} de ${pago.nombre || '¿?'}${pago.codigo ? ` (código ${pago.codigo})` : ''}. ` + (pago.codigo
+    ? (candidatos.length ? `Esperan ese monto: ${lista}. Lo confirmo cuando un cliente mande ese código.` : 'Ningún pedido espera ese monto.')
+    : `Vino sin código de seguridad, así que no lo confirmo solo.${candidatos.length ? ` Esperan ese monto: ${lista}.` : ''}`) + ` Si sabes de quién es: "asignar ${n} NUMERO".`);
   return { resultado: candidatos.length ? 'ambiguo' : 'sin_pedido' };
 }
 
@@ -1083,9 +1124,27 @@ const enCamino = (p) => p.estado === 'esperando_saldo' && !p.enAgencia && !p.seg
 const esperaEntrega = (p) => Boolean(p && (PAGADO.includes(p.estado) || enCamino(p)) && !p.pideAgencia && !db.pedidosPorTelefono(p.telefono).some((x) => montoEsperado(x) !== null && !enCamino(x)));
 // Paga el restante sin que se lo pidan: si el Yape ya entró se confirma (y recibe su clave); si no, lo revisa el dueño
 async function pagoEnSilencio(p, tel, foto, texto = '') {
-  if (await buscarPagoSuelto(p, {}) === true) return;
+  const r = await revisarCodigo(p, { foto, texto });
+  if (r.listo) return;
   p.clienteDiceQuePago = ahora(); db.guardarPedido(p);
-  await wa.avisarDueno(`📸 *#${p.numero}* (${p.nombre || tel}) ${foto ? 'mandó una foto, puede ser su comprobante' : `escribió: "${texto.slice(0, 200)}"`}. Le falta pagar ${soles(montoEsperado(p))} y no veo ese Yape.${foto ? `\nMírala: ${config.publicUrl}/guias/${foto}` : ''}\nSi ya entró a tu cuenta, respóndeme: pagado ${p.numero}. No le contesté al cliente.`);
+  // Hay un Yape de ese monto esperando dueño: solo falta que el cliente diga su código
+  const pide = r.busca === 'pedir_codigo' && !p.pideCodigo;
+  if (pide) { p.pideCodigo = true; db.guardarPedido(p); await wa.enviarTexto(tel, PIDE_CODIGO(faltaPagar(p))); }
+  await wa.avisarDueno(`📸 *#${p.numero}* (${p.nombre || tel}) ${foto ? 'mandó una foto, puede ser su comprobante' : `escribió: "${texto.slice(0, 200)}"`}. Le falta pagar ${soles(faltaPagar(p))} y no veo ese Yape${r.codigo ? ` (código ${r.codigo})` : ''}.${r.nota}${foto ? `\nMírala: ${config.publicUrl}/guias/${foto}` : ''}\nSi ya entró a tu cuenta, respóndeme: pagado ${p.numero}. ${pide ? 'Le pedí su código de seguridad.' : 'No le contesté al cliente.'}`);
+}
+// Saca el código del comprobante (foto) o del texto y busca ese Yape. listo = ya quedó confirmado (o no debía nada)
+async function revisarCodigo(p, { foto, texto }) {
+  let codigo = codigoEscrito(texto, p.pideCodigo), via = 'texto';
+  if (!codigo && foto) {
+    const buffer = (() => { try { return fs.readFileSync(path.join(config.guiasDir, foto)); } catch { return null; } })();
+    codigo = (await leerComprobante(buffer))?.codigo || null; via = 'captura';
+  }
+  if (faltaPagar(p) === null) return { listo: true }; // se confirmó mientras leía la foto
+  const limite = codigo ? !anotarCodigo(p, codigo, via) : false;
+  const busca = limite ? false : await buscarPagoSuelto(p);
+  const usado = busca !== true && codigo && codigoUsado(p, codigo);
+  const nota = limite ? `\n⚠️ Ya mandó ${MAX_CODIGOS} códigos distintos: no reviso más solo.` : usado ? `\n⚠️ Ojo: el código ${codigo} ya pagó el pedido #${usado.numero}. Puede ser un comprobante repetido.` : '';
+  return { listo: busca === true, busca, codigo, nota };
 }
 async function pasarDuda(p, tel, que) {
   // Varios mensajes seguidos del mismo cliente son un solo aviso
@@ -1297,7 +1356,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     && (esperaEntrega(p) || montoEsperado(p) === null || /gracias/i.test(texto))) return; // "listo" con un saldo pendiente puede ser que ya pagó
   if (esperaEntrega(p) && !boton && !RE_HACER_PEDIDO.test(plano) && !RE_PROMOS.test(plano) && !(p.estado === 'saldo_pagado' && p.guia?.clave && /\bclave\b/i.test(texto))) {
     if (!esImagen && !esVideo && !texto.trim()) return; // un sticker
-    if (enCamino(p) && !esImagen && RE_PAGUE.test(texto)) return pagoEnSilencio(p, tel, '', texto);
+    if (enCamino(p) && !esImagen && !esVideo && (RE_PAGUE.test(texto) || codigoEscrito(texto, p.pideCodigo))) return pagoEnSilencio(p, tel, '', texto);
     if (!esImagen && !esVideo) { anotarPregunta(tel, texto); return pasarDuda(p, tel, `"${texto.slice(0, 300)}"`); }
     if (libro.toca(p)) return paraLibro(p, tel, { esVideo, mediaId, texto });
     const foto = esImagen && mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
@@ -1321,7 +1380,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   const abierto = p && !cerrado ? p : null;
   const sinPedido = !abierto;
   const quierePedir = !esImagen && RE_HACER_PEDIDO.test(plano);
-  const enEspera = abierto && (abierto.pideNombre || abierto.pideAgencia);
+  const enEspera = abierto && (abierto.pideCodigo || abierto.pideAgencia);
 
   // "Quiero 2 sprays": va directo, sin repetirle las promociones
   const directo = !esImagen && !enEspera ? venta.leerPromo(texto, false) : null;
@@ -1402,27 +1461,17 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   const monto = montoEsperado(p);
   if (monto !== null) {
     if (!esImagen && !p.faltan?.length && !RE_PAGUE.test(texto) && (RE_CUENTA_ESCRITA.test(plano) || RE_PIDE_CUENTA.test(plano))) return wa.enviarTexto(tel, cuentasPorEscrito(monto));
-    const nombre = p.pideNombre && /[a-záéíóúñ]{2,}.*\s+[a-záéíóúñ]{2,}/i.test(texto) && !RE_PAGUE.test(texto)
-      ? texto.replace(/^(perd[oó]n,?\s*)?(es|soy|a nombre de|el titular es|titular:?)\s+/i, '').trim() : null;
-    const codigo = (String(texto).match(/(?:^|\D)(\d{3})(?!\d)/) || [])[1] || null;
-    if (esImagen || RE_PAGUE.test(texto) || nombre || (codigo && /^\D{0,40}\d{3}\D{0,20}$/.test(texto))) {
-      const r = await buscarPagoSuelto(p, { nombre, codigo });
-      if (r === true) return;
+    if (esImagen || RE_PAGUE.test(texto) || codigoEscrito(texto, p.pideCodigo)) {
+      const r = await revisarCodigo(p, { foto: fotoComprobante, texto });
+      if (r.listo) return;
+      const falta = faltaPagar(p);
       p.clienteDiceQuePago = ahora();
-      // Transferencias y Plin no siempre llegan como aviso de Yape: el dueño revisa la captura y confirma con un mensaje
-      if (fotoComprobante) await wa.avisarDueno(`📸 #${p.numero} (${p.nombre}) mandó su comprobante de ${soles(monto)}. Aún no veo ese pago en Yape.\nMíralo: ${config.publicUrl}/guias/${fotoComprobante}\nSi ya entró a tu cuenta, respóndeme: pagado ${p.numero}`);
-      if (nombre) p.nombreYape = nombre;
-      if (r === 'pedir_nombre') {
-        p.pideNombre = true;
-        db.guardarPedido(p);
-        if (nombre) {
-          await wa.avisarDueno(`El cliente del pedido #${p.numero} dice que pagó ${soles(monto)} con el Yape de "${nombre}", pero no lo encuentro. Revisa con "pagos" y usa "asignar".`);
-          return wa.enviarTexto(tel, `No encuentro un pago de ${soles(monto)} con ese nombre 🤔 Ya le avisé a un asesor para que lo revise; te escribimos en breve.`);
-        }
-        return wa.enviarTexto(tel, PIDE_NOMBRE(monto));
-      }
+      p.pideCodigo = !codigosDe(p).length;
       db.guardarPedido(p);
-      return wa.enviarTexto(tel, `Gracias 🙌 Estoy verificando tu pago de ${soles(monto)} directamente en nuestra cuenta. Apenas aparezca te confirmo por aquí y te digo cuándo llega tu pedido 🚚${p.estado === 'pendiente_adelanto' && !esImagen ? '\n📸 Si aún no me mandaste la captura de tu comprobante, envíamela, por favor.' : ''}`);
+      // Transferencias y Plin no llevan código: el dueño revisa la captura y confirma con un mensaje
+      if (fotoComprobante || r.nota) await wa.avisarDueno(`📸 #${p.numero} (${p.nombre}) mandó su ${fotoComprobante ? 'comprobante' : 'código'} de ${soles(falta)}${r.codigo ? ` (código ${r.codigo})` : ''}. Aún no veo ese pago en Yape.${r.nota}${fotoComprobante ? `\nMíralo: ${config.publicUrl}/guias/${fotoComprobante}` : ''}\nSi ya entró a tu cuenta, respóndeme: pagado ${p.numero}`);
+      if (p.pideCodigo) return wa.enviarTexto(tel, PIDE_CODIGO(falta));
+      return wa.enviarTexto(tel, `Gracias 🙌 Estoy verificando tu pago de ${soles(falta)}${r.codigo ? ` con el código *${r.codigo}*` : ''} directamente en nuestra cuenta. Apenas aparezca te confirmo por aquí y te digo cuándo llega tu pedido 🚚${r.codigo ? '\n_Si ese no es tu código de seguridad, escríbeme el correcto._' : ''}`);
     }
     if (p.estado === 'pendiente_adelanto' && p.faltan?.length) return wa.enviarTexto(tel, pedirDatos(p, p.faltan));
     if (p.estado === 'pendiente_adelanto' && (!p.instruccionesEnviadas || m)) {
@@ -1580,7 +1629,7 @@ async function comandoDueno(texto, opts = {}) {
   }
   if (c === 'pagos') {
     const l = db.get().pagosSinPedido;
-    return responder(l.length ? l.map((x, i) => `${i + 1}. ${soles(x.monto)} de ${x.nombre} (${x.recibido.slice(0, 16).replace('T', ' ')})`).join('\n') : 'No hay Yapes sin asignar.');
+    return responder(l.length ? l.map((x, i) => `${i + 1}. ${soles(x.monto)} de ${x.nombre}${x.codigo ? ` · código ${x.codigo}` : ''} (${x.recibido.slice(0, 16).replace('T', ' ')})`).join('\n') : 'No hay Yapes sin asignar.');
   }
   if (c === 'asignar') {
     const d = db.get();
@@ -1596,7 +1645,7 @@ async function comandoDueno(texto, opts = {}) {
     const p = buscar(num);
     if (!p) return;
     if (montoEsperado(p) === null) return responder(`El pedido #${num} no está esperando pagos (${ESTADOS[p.estado]}).`);
-    return confirmarPago(p, { monto: montoEsperado(p), nombre: 'confirmado a mano' }, 'manual');
+    return confirmarAMano(p, 'manual');
   }
   if (c === 'aliclik' || c === 'shalom') {
     const p = buscar(num);
@@ -1712,6 +1761,6 @@ module.exports = {
   reconocerCliente, buscarCliente, tipoEnvioPorDireccion,
   resumen, iniciarResumenAutomatico, iniciarCargaAutomatica, filasCarga, enviarCarga, horaLima, recordatoriosReparto,
   ESTADOS, montoEsperado, saldoShalom, fleteShalom, saldoContraentrega, filaAliclik,
-  nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,
+  nuevoPedido, elegirEnvio, pagoYapeRecibido, confirmarPago, confirmarAMano, enviarGuia, resumenGuia, cambiarFlete, guardarFoto, marcarEnAliclik, marcarEntregado,
   mensajeCliente, comandoDueno,
 };

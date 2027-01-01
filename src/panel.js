@@ -66,7 +66,7 @@ module.exports = function panel(app) {
       } else if (!p) return res.status(404).json({ error: 'Pedido no encontrado' });
       else if (accion === 'pagado') {
         if (bot.montoEsperado(p) === null) return res.status(400).json({ error: 'Ese pedido no espera pagos' });
-        await bot.confirmarPago(p, { monto: bot.montoEsperado(p), nombre: 'confirmado a mano' }, 'manual (panel)');
+        await bot.confirmarAMano(p, 'manual (panel)');
       } else if (accion === 'aliclik' || accion === 'shalom') await bot.elegirEnvio(p, accion);
       else if (accion === 'subido') await bot.marcarEnAliclik(p);
       else if (accion === 'entregado') await bot.marcarEntregado(p);
@@ -164,7 +164,7 @@ function alertar(t){const m=document.getElementById('lista');m.insertAdjacentHTM
 function pintar(){
  document.getElementById('tabs').innerHTML=TABS.map(([k,t,f])=>{const n=f?D.pedidos.filter(f).length:D.pagosSinPedido.length;return '<button class="'+(k===tab?'on':'')+'" onclick="tab=\\''+k+'\\';pintar()">'+t+(n?'<b>'+n+'</b>':'')+'</button>'}).join('');
  const m=document.getElementById('lista');
- if(tab==='yapes'){m.innerHTML=D.pagosSinPedido.length?D.pagosSinPedido.map((x,i)=>{const ops=D.pedidos.filter(p=>p.espera!==null&&Math.abs(p.espera-x.monto)<.01);return '<div class="card"><div class="top"><span class="n">'+S(x.monto)+'</span><span class="s">'+esc(x.recibido.slice(0,16).replace('T',' '))+'</span></div><div>de <b>'+esc(x.nombre)+'</b></div><div class="row"><select id="as'+i+'">'+(ops.length?ops:D.pedidos.filter(p=>p.espera!==null)).map(p=>'<option value="'+p.numero+'">#'+p.numero+' '+esc(p.nombre)+' (espera '+S(p.espera)+')</option>').join('')+'</select><button class="btn" onclick="accion(\\'asignar\\',document.getElementById(\\'as'+i+'\\').value,{indice:'+i+'})">Asignar</button></div></div>'}).join(''):'<div class="empty">Todos los Yapes están asignados 🎉</div>';return}
+ if(tab==='yapes'){m.innerHTML=D.pagosSinPedido.length?D.pagosSinPedido.map((x,i)=>{const ops=D.pedidos.filter(p=>p.espera!==null&&Math.abs(p.espera-x.monto)<.01);return '<div class="card"><div class="top"><span class="n">'+S(x.monto)+'</span><span class="s">'+esc(x.recibido.slice(0,16).replace('T',' '))+'</span></div><div>de <b>'+esc(x.nombre)+'</b>'+(x.codigo?' · código <b>'+esc(x.codigo)+'</b>':' · sin código')+'</div><div class="row"><select id="as'+i+'">'+(ops.length?ops:D.pedidos.filter(p=>p.espera!==null)).map(p=>'<option value="'+p.numero+'">#'+p.numero+' '+esc(p.nombre)+' (espera '+S(p.espera)+')</option>').join('')+'</select><button class="btn" onclick="accion(\\'asignar\\',document.getElementById(\\'as'+i+'\\').value,{indice:'+i+'})">Asignar</button></div></div>'}).join(''):'<div class="empty">Todos los Yapes están asignados 🎉</div>';return}
  const f=TABS.find(t=>t[0]===tab)[2],l=D.pedidos.filter(f);
  let extra='';
  if(tab==='aliclik'&&l.length)extra='<div class="card"><b>'+l.length+' pedido(s) por subir.</b><div class="s">Descarga el Excel, súbelo a Aliclik y luego marca "Ya lo subí" (el bot avisa a cada cliente).</div><div class="row"><a class="btn" href="/api/aliclik.csv">⬇️ Descargar Excel (CSV)</a><button class="btn sec" onclick="if(confirm(\\'¿Marcar los '+l.length+' como subidos y avisar a los clientes?\\'))Promise.all(D.pedidos.filter(p=>p.estado===\\'por_subir_aliclik\\').map(p=>fetch(\\'/api/accion\\',{method:\\'POST\\',headers:{\\'Content-Type\\':\\'application/json\\'},body:JSON.stringify({accion:\\'subido\\',numero:p.numero})}))).then(cargar)">✅ Marcar todos subidos</button></div></div>';

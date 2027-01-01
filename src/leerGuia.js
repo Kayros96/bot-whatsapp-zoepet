@@ -60,4 +60,4 @@ async function leerGuia(buffer, mediaType = 'image/jpeg') {
   }
 }
 
-module.exports = { leerGuia, interpretar };
+module.exports = { leerGuia, interpretar, getCliente };

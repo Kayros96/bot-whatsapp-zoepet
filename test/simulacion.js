@@ -10,8 +10,15 @@ const hojaSrv = http.createServer((req, res) => { let b = ''; req.on('data', (c)
 process.env.SHEETS_WEBHOOK_URL = 'http://localhost:4999/exec?clave=x';
 // Claude falso: "lee" una guía Shalom con TOTAL S/ 12.00
 const lecturas = [];
+let codigoCaptura = null; // lo que "se lee" en la captura de Yape
 const claudeSrv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
-  lecturas.push(JSON.parse(b));
+  const pide = JSON.parse(b);
+  if (/CÓDIGO DE SEGURIDAD/.test(JSON.stringify(pide))) {
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+      content: [{ type: 'text', text: JSON.stringify({ codigo: codigoCaptura, legible: Boolean(codigoCaptura) }) }] }));
+  }
+  lecturas.push(pide);
   res.setHeader('content-type', 'application/json');
   res.end(JSON.stringify({ id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'end_turn', stop_sequence: null,
     usage: { input_tokens: 1, output_tokens: 1 },
@@ -37,6 +44,14 @@ const post = (url, body, headers = {}) =>
   fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.text() }));
 const waMsg = (from, texto, extra = {}) => post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: extra.image ? 'image' : extra.video ? 'video' : 'text', text: { body: texto }, ...(extra.image ? { image: { id: 'MEDIA1', caption: texto } } : {}) }] } }] }] });
 const yape = (texto) => post('/yape', { titulo: 'Confirmación de Pago', texto }, { 'x-clave': 'clave123' }).then((r) => JSON.parse(r.body));
+// Paga con Yape: llega la notificación real con su código y el cliente manda ese mismo código
+let codPrueba = 200;
+const paga = async (tel, quien, monto) => {
+  const cod = String(codPrueba++);
+  const r = await yape(`Yape! ${quien} te envió un pago por S/ ${monto}. El cód. de seguridad es: ${cod}`);
+  assert.ok(!['confirmado', 'parcial'].includes(r.resultado), 'sin el código del cliente no se confirma');
+  await waMsg(tel, `mi código es ${cod}`); await espera();
+};
 const espera = () => new Promise((r) => setTimeout(r, 40));
 const msgs = (to) => enviados.filter((m) => m.to === to);
 // último mensaje con texto (ignora fotos sin descripción, como la ficha técnica)
@@ -69,7 +84,11 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(db.pedido('1001').estado === 'por_subir_aliclik', false);
   db.get().pagosSinPedido.length = 0;
   ok('Yape de OTRA persona con el mismo monto → NO confirma el pedido (avisa al equipo para verificar)');
-  assert.strictEqual((await yape('Yape! ANA TORRES te envió un pago por S/ 20')).resultado, 'confirmado');
+  assert.strictEqual((await yape('Yape! ANA TORRES te envió un pago por S/ 20')).resultado, 'ambiguo');
+  assert.strictEqual(db.pedido('1001').estado, 'pendiente_adelanto');
+  db.get().pagosSinPedido.length = 0;
+  ok('Mismo nombre y monto pero sin código de seguridad → tampoco confirma solo');
+  await paga('51912345678', 'PEDRO GOMEZ', 20);
   assert.ok(reciente('51912345678', /Recibimos tu adelanto[\s\S]*Al recibirlo pagas \*S\/ 100\.00\*/));
   assert.strictEqual(db.pedido('1001').estado, 'por_subir_aliclik');
   ok('Adelanto real → pasa a "Por subir a Aliclik"');
@@ -108,7 +127,7 @@ const ok = (msg) => console.log('✔', msg);
   assert.match(ultimo('51987651234'), /verificando/);
   ok('Captura del cliente → se guarda como comprobante, pero NO confirma el pago');
 
-  await yape('Yape! LUIS ROJAS te envió un pago por S/ 20');
+  await paga('51987651234', 'LUIS ROJAS', 20);
   assert.strictEqual(db.pedido('1002').estado, 'por_enviar_shalom');
   assert.ok(reciente('51987651234', /courier contraentrega no tiene llegada[\s\S]*cuál es la agencia Shalom más cercana/));
   assert.ok(!/Google Maps/.test(JSON.stringify(msgs('51987651234'))), 'ya no pide la ubicación');
@@ -127,7 +146,7 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(db.pedido('1002').flete, 10);
   ok('Foto de la guía con "1002 10" → flete S/ 10, cliente recibe un solo mensaje: guía, aviso y gracias (clave aún no)');
 
-  assert.strictEqual((await yape('Yape! LUIS ROJAS te envió un pago por S/ 90')).resultado, 'confirmado');
+  await paga('51987651234', 'LUIS ROJAS', 90);
   assert.match(ultimo('51987651234'), /clave para recoger en Shalom es: \*1234\*/);
   assert.strictEqual(db.pedido('1002').pagos.length, 2);
   ok('Saldo S/ 90 real → envía la clave = 4 últimos dígitos del cliente (1234)');
@@ -138,16 +157,22 @@ const ok = (msg) => console.log('✔', msg);
   await waMsg('51944444444', 'pedido 1003');
   await waMsg('51944444444', 'ya yapeé');
   await espera();
-  assert.strictEqual((await yape('Yape! ELVIS VALENCIA te envió un pago por S/ 20')).resultado, 'ambiguo');
-  assert.match(ultimo('51944444444'), /código de seguridad[\s\S]*nombre del titular/);
+  assert.match(ultimo('51944444444'), /código de seguridad/);
+  assert.strictEqual((await yape('Yape! ELVIS VALENCIA te envió un pago por S/ 20. El cód. de seguridad es: 731')).resultado, 'ambiguo');
   await waMsg('51944444444', 'Elvis Valencia');
+  await espera();
+  assert.strictEqual(db.pedido('1003').estado, 'pendiente_adelanto', 'el nombre no confirma');
+  await waMsg('51944444444', '731');
   await espera();
   assert.ok(reciente('51944444444', /Recibimos tu adelanto/));
   assert.strictEqual(db.pedido('1004').estado, 'pendiente_adelanto');
-  ok('Dos pedidos esperando S/ 20 y paga otra persona → pregunta el titular y confirma el correcto');
+  ok('Dos pedidos esperando S/ 20 y paga otra persona → solo el código confirma, y confirma el correcto');
 
-  assert.deepStrictEqual(await yape('Yape! CARLA DIAZ te envió un pago por S/ 20'), { resultado: 'confirmado', pedido: '1004' });
-  ok('Titular = cliente → confirma directo');
+  await waMsg('51955555555', 'pedido 1004'); await espera();
+  await waMsg('51955555555', 'mi código es 732'); await espera();
+  assert.match(ultimo('51955555555'), /verificando[\s\S]*732/);
+  assert.deepStrictEqual(await yape('Yape! JUAN OTRO te envió un pago por S/ 20. El cód. de seguridad es: 732'), { resultado: 'confirmado', pedido: '1004' });
+  ok('El cliente manda el código antes que llegue el Yape → se confirma apenas llega');
 
   // ===== Sin cobertura configurada: decides tú =====
   process.env.X = '';
@@ -161,7 +186,7 @@ const ok = (msg) => console.log('✔', msg);
   await pedido(1005, 120, '966666666', 'Juan', 'Paz', 'Cusco', 'Cusco');
   await waMsg('51966666666', 'pedido 1005');
   await espera();
-  await yape('Yape! JUAN PAZ te envió un pago por S/ 20');
+  await paga('51966666666', 'JUAN PAZ', 20);
   const r = await post('/api/guia', { numero: '1005', foto: 'data:image/png;base64,iVBORw0KGgo=' }, { 'x-clave': 'panel123' });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(db.pedido('1005').estado, 'esperando_saldo');
@@ -259,7 +284,7 @@ Referencia: Parque ejemplo`);
   assert.match(msgs('51900011133').find((x) => /RESUMEN DE TU PEDIDO/.test(x.image?.caption || '')).image.caption, /24 horas/);
   assert.match(msgs('51900011133').find((x) => /RESUMEN DE TU PEDIDO/.test(x.image?.caption || '')).image.caption, /#5001[\s\S]*Pack 2 unidades[\s\S]*Calle Inventada 100, San Isidro, Lima[\s\S]*S\/ 100\.00\*, lo pagas al courier/);
   assert.match(ultimo('51900000000'), /Pedido nuevo #5001/);
-  await yape('Yape! JUAN CARLOS FICTICIO te envió un pago por S/ 20');
+  await paga('51900011133', 'JUAN CARLOS FICTICIO', 20);
   assert.ok(!/Google Maps/.test(JSON.stringify(msgs('51900011133'))), 'ya no pide la ubicación');
   await post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from: '51900011133', type: 'location', location: { latitude: -12.0977, longitude: -77.0365 } }] } }] }] });
   await espera();
@@ -305,7 +330,7 @@ Referencia: Parque ejemplo`);
   // Distrito de Lima que no está en el tarifario → tu personal elige el canal en la hoja
   await pedido(1020, 120, '911122233', 'Rosa', 'Quispe', 'Mi Peru', 'Callao');
   await waMsg('51911122233', 'pedido 1020');
-  await yape('Yape! ROSA QUISPE te envió un pago por S/ 20');
+  await espera(); await paga('51911122233', 'ROSA QUISPE', 20);
   assert.strictEqual(db.pedido('1020').estado, 'por_definir_envio');
   let rh = await post('/api/hoja', { pedido: '1020', canal: 'Shalom Lima', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
   assert.strictEqual(JSON.parse(rh.body).estado, 'por_enviar_shalom');
@@ -316,7 +341,7 @@ Referencia: Parque ejemplo`);
   await pedido(1021, 100, '911122244', 'Juan', 'Rios', 'Mi Peru', 'Callao');
   await waMsg('51911122244', 'pedido 1021');
   await espera();
-  await yape('Yape! JUAN RIOS te envió un pago por S/ 20');
+  await paga('51911122244', 'JUAN RIOS', 20);
   await post('/api/hoja', { pedido: '1021', canal: 'Contraentrega Lima', estado: 'Confirmado' }, { 'x-clave': 'panel123' });
   rh = await post('/api/hoja', { pedido: '1021', canal: 'Contraentrega Lima', estado: 'Cargado' }, { 'x-clave': 'panel123' });
   assert.strictEqual(JSON.parse(rh.body).estado, 'en_aliclik');
@@ -428,18 +453,32 @@ Referencia: Parque ejemplo`);
   await pedido(1040, 120, '944400011', 'Rosa', 'Valdez', 'Cusco', 'Cusco');
   await waMsg('51944400011', 'pedido 1040');
   await espera();
-  assert.strictEqual((await yape('Yape! ROSA VALDEZ te envió un pago por S/ 15')).resultado, 'parcial');
+  await paga('51944400011', 'ROSA VALDEZ', 15);
   assert.ok(reciente('51944400011', /Te falta \*S\/ 5\.00\*/));
   assert.strictEqual(db.pedido('1040').estado, 'pendiente_adelanto');
-  assert.strictEqual((await yape('Yape! ROSA VALDEZ te envió un pago por S/ 5')).resultado, 'confirmado');
+  await paga('51944400011', 'OTRA PERSONA', 5);
   assert.notStrictEqual(db.pedido('1040').estado, 'pendiente_adelanto');
-  ok('Pago en partes (15 + 5) del mismo titular → avisa lo que falta y confirma al completar');
+  ok('Pago en partes (15 + 5), cada una con su código → avisa lo que falta y confirma al completar');
 
   await pedido(1041, 120, '944400022', 'Christian Nicolas', 'Cardenas Cornejo', 'Ate', 'Lima');
   await waMsg('51944400022', 'pedido 1041');
   await espera();
-  assert.strictEqual((await yape('Christian Car* te envió un pago por S/ 20. El cód. de seguridad es: 629')).resultado, 'confirmado');
-  ok('"Christian Car*" (apellido cortado) = Christian Nicolas Cardenas Cornejo → confirma');
+  // El bot LEE el código en la captura y lo compara con el de la notificación
+  codigoCaptura = '629';
+  await waMsg('51944400022', '', { image: true }); await espera(); await espera();
+  assert.strictEqual(db.pedido('1041').codigosPago?.[0]?.codigo, '629');
+  assert.strictEqual(db.pedido('1041').estado, 'pendiente_adelanto', 'la captura sola no confirma');
+  assert.strictEqual((await yape('Juan Sar* te envió un pago por S/ 20. El cód. de seguridad es: 629')).resultado, 'confirmado');
+  ok('Captura con código 629 + Yape real 629 de otro nombre → confirma');
+
+  // El mismo comprobante mandado por otro cliente no vuelve a pagar
+  await pedido(1043, 120, '944400044', 'Pepe', 'Vivo', 'Ate', 'Lima');
+  await waMsg('51944400044', 'pedido 1043'); await espera();
+  await waMsg('51944400044', '', { image: true }); await espera(); await espera();
+  assert.strictEqual(db.pedido('1043').estado, 'pendiente_adelanto');
+  assert.match(ultimo('51900000000'), /ya pagó el pedido #1041/);
+  db.pedido('1043').estado = 'cancelado'; codigoCaptura = null;
+  ok('Comprobante ya usado en otro pedido → no confirma y avisa al dueño');
 
   await pedido(1042, 120, '944400033', 'Lucia', 'Paredes', 'Ate', 'Lima');
   await waMsg('51944400033', 'pedido 1042');

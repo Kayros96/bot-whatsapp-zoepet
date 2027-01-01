@@ -61,7 +61,8 @@ const ok = (m) => log('✔', m);
   r = await di(T, 'es este mismo número'); p = pedido(T); assert.strictEqual(p.celularDeclarado, T);
   assert.deepStrictEqual([p.nombre, p.direccion, p.distrito, p.provincia, p.tipoEnvio, p.total], ['Juan Paz Soldán', 'Av. Brasil 5001, dpto 302', 'Jesús María', 'Lima', 'aliclik', 150]);
   assert.match(r.txt, /S\/ 130\.00\*, lo pagas \*cuando lo tengas en tus manos/); assert.strictEqual(db.pedido('5001').telefono, '51911000001');
-  assert.strictEqual((await yape('Yape! JUAN PAZ te envió un pago por S/ 20')).resultado, 'confirmado');
+  assert.strictEqual((await yape('Yape! OTRA PERSONA te envió un pago por S/ 20. El cód. de seguridad es: 345')).resultado, 'ambiguo');
+  await di(T, '345'); assert.strictEqual(p.pagos[0].codigo, '345');
   assert.match(wa.enviados.filter((m) => m.to === T).map(cuerpo).join('\n'), /24 horas/);
   ok('Lima: duda a mitad del pedido, nombre corto se vuelve a pedir, Yape automático y 24 horas; "Av. 5001" no toca el pedido #5001');
 

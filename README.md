@@ -9,7 +9,7 @@
 3. **Llega el Yape**: tu Android reenvía la notificación *real* al bot y el bot confirma el adelanto. Una captura sola **nunca** confirma un pago, pero se guarda como comprobante y la ves en el panel.
 4. **Contraentrega:** el pedido aparece en *Subir a Aliclik*. Descargas el Excel, lo subes a Aliclik y tocas "Ya lo subí". El bot avisa al cliente cuánto pagará al courier. No hay guía; Aliclik hace el resto.
 5. **Shalom:** el bot pregunta la agencia. Cuando despachas, le mandas al bot la **foto de la guía** con el número de pedido (o la subes en el panel). El cliente recibe la guía y el saldo a pagar (total − 20 − 8). Cuando llega a la agencia y yapea el saldo, el bot le manda la **clave de recojo** (por defecto, los 4 últimos dígitos de su celular).
-6. Si dos personas pagan el mismo monto y el nombre no coincide, el bot pregunta el **titular del Yape**. Si no cuadra, te avisa a ti.
+6. **El código de seguridad decide.** El pago se confirma solo cuando el código de 3 dígitos del comprobante del cliente es el mismo de la notificación real de Yape. El nombre puede ser otro. Cada Yape paga un solo pedido.
 
 **Saldos Shalom:** promo 1 (S/ 100) → S/ 72 · promo 2 (S/ 120) → S/ 92 · promo 3 (S/ 150) → S/ 122.
 
@@ -61,7 +61,7 @@
 
 > El bot entiende avisos de **Yape** ("te envió un pago por S/ ...") y avisos tipo **"Recibiste S/ ... de ..."** (Plin, BBVA, Interbank). Si también quieres que vea los depósitos a las cuentas BBVA/Interbank de la empresa, crea otra macro igual con la app del banco como disparador.
 >
-> **Montos repetidos:** tu notificación de Yape trae el nombre completo de quien paga (ej. *"Yape! ELVIS VALENCIA te envió un pago por S/ 92"*). Si el nombre coincide con el del pedido, se confirma solo. Si hay dos pedidos de S/ 92 y el nombre no coincide con ninguno, el bot le pregunta al cliente el **nombre del titular del Yape** con el que pagó y solo confirma si cuadra con un pago real. Si no cuadra, te avisa a ti.
+> **Código de seguridad:** el bot lo lee de la captura (con `ANTHROPIC_API_KEY`) o se lo pide escrito al cliente. Un aviso sin código (Plin, transferencia) no se confirma solo: usa "pagos" y "asignar", o "pagado 1005".
 >
 > ✅ Probado con el formato real de tu notificación: título *"Confirmación de Pago"* y texto *"Yape! NOMBRE te envió un pago por S/ 92"*.
 >
