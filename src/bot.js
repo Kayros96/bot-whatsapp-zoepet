@@ -807,7 +807,26 @@ async function marcarEntregadoInterno(p) {
     p.postventa = ahora();
     db.guardarPedido(p);
     await postventa(p);
+    vale.darPorEntrega(p.telefono);
+    await avisarVale(p.telefono);
   }
+}
+// Le entrega su vale para la próxima compra. Fuera de las 24 h de WhatsApp queda pendiente hasta que vuelva a escribir
+async function avisarVale(tel) {
+  const v = vale.de(tel);
+  if (!v?.porAvisar || !wa.puedeTextoLibre(tel)) return;
+  v.porAvisar = false; db.guardar();
+  if (!vale.vigente(tel)) return;
+  const foto = info.urlImagen('vale-proxima-compra.jpg');
+  if (foto) await wa.enviarImagen(tel, foto, '');
+  await wa.enviarTexto(tel, [
+    `🎁 *¡Este vale de S/ ${config.vale.monto} es tuyo!* Gracias por tu compra 💜`,
+    '',
+    `Guárdalo para más adelante: te descuenta S/ ${config.vale.monto} en la promoción que elijas.`,
+    `🏷️ Código: *${config.vale.codigo}* · 📅 Vence el *${vale.fecha(tel)}*`,
+    '',
+    'Cuando quieras usarlo, escríbeme *promociones* y te muestro tus precios con descuento 🐾',
+  ].join('\n'));
 }
 
 // ---------- Postventa y clientes recurrentes ----------
@@ -875,7 +894,7 @@ async function recibirTestimonio(p, tel, { esVideo }) {
 
 // Pedido nuevo de alguien que ya compró: lo reconocemos por celular, DNI o código
 function reconocerCliente(p, texto = '') {
-  // Vale de antiguo cliente: no se junta con el descuento de cliente recurrente, vale el mayor
+  // Vale: no se junta con el descuento de cliente recurrente, vale el mayor
   const conVale = vale.monto(p.telefono);
   if (conVale && conVale >= descuentoActual()) { p.descuento = conVale; p.codigoDescuento = config.vale.codigo; }
   const codigo = (String(texto).toUpperCase().match(/ZOE-[0-9A-F]{4,8}/) || [])[0];
@@ -1038,6 +1057,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     if (nuevo.estado !== 'pendiente_adelanto') return; // ya había un Yape esperando y se confirmó
     return siguientePasoDatos(nuevo, tel);
   }
+
+  if (!esImagen && !esVideo && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) await avisarVale(tel);
 
   // Está haciendo su pedido por chat (promo → zona → datos → agencia)
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');

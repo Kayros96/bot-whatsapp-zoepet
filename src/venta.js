@@ -13,7 +13,7 @@ const PROMOS = {
   2: { total: 120, nombre: '2 sprays', producto: '1 x Pack 2 unidades' },
   3: { total: 150, nombre: '3 sprays', producto: '1 x Pack 3 unidades' },
 };
-const precio = (tel, n) => PROMOS[n].total - vale.monto(tel); // con el vale de antiguo cliente, si lo tiene
+const precio = (tel, n) => PROMOS[n].total - vale.monto(tel); // con su vale, si lo tiene
 const botonesPromo = (tel) => [1, 2, 3].map((n) => [`promo${n}`, `${PROMOS[n].nombre} · S/ ${precio(tel, n)}`]);
 const BOTONES_ZONA = [['lima', 'Lima o Callao'], ['provincia', 'Provincia']];
 const HORAS_VENTA = 24;
@@ -146,7 +146,7 @@ async function mandarPromos(tel, intro = '', extra = {}) {
 }
 // Las mismas promociones con el precio anterior tachado y el del vale
 async function mandarPromosVale(tel, intro) {
-  const foto = info.urlImagen('promociones-con-vale.jpg');
+  const foto = info.urlImagen(vale.de(tel)?.origen === 'entrega' ? 'promociones-con-vale-guardado.jpg' : 'promociones-con-vale.jpg');
   if (foto) await wa.enviarImagen(tel, foto, '');
   const fila = (n) => `${'🧴'.repeat(n)} ${PROMOS[n].nombre}: ~S/ ${PROMOS[n].total}~ *S/ ${precio(tel, n)}*`;
   return wa.enviarBotones(tel, [
@@ -155,7 +155,7 @@ async function mandarPromosVale(tel, intro) {
     fila(1), fila(2), fila(3),
     '',
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
-    `📅 Vale por un solo pedido, hasta el ${config.vale.hasta.split('-').reverse().join('/')}.`,
+    `📅 Vale por un solo pedido, hasta el ${vale.fecha(tel)}.`,
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
   ].join('\n'), botonesPromo(tel));

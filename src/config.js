@@ -45,7 +45,8 @@ module.exports = {
   // Vale para antiguos clientes de Shalom (src/vale.js). Apagado hasta que se apruebe la campaña.
   // Preguntar a todo el que compra si quiere recibir promociones (src/permiso.js). Interruptor aparte del vale.
   preguntaPromos: e.PREGUNTA_PROMOS === 'true',
-  vale: { activo: e.VALE_ACTIVO === 'true', codigo: e.VALE_CODIGO || 'ZOE10', monto: Number(e.VALE_MONTO || 10), hasta: e.VALE_HASTA || '2027-01-31' },
+  vale: { activo: e.VALE_ACTIVO === 'true', codigo: e.VALE_CODIGO || 'ZOE10', monto: Number(e.VALE_MONTO || 10), hasta: e.VALE_HASTA || '2027-01-31',
+    nuevos: e.VALE_NUEVOS === 'true', nuevosDias: Number(e.VALE_NUEVOS_DIAS || 90) },
   facebookUrl: e.FACEBOOK_URL || 'https://www.facebook.com/share/1GGZi7fqHF/',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || '',
