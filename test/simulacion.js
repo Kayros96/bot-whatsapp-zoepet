@@ -98,7 +98,7 @@ const ok = (msg) => console.log('✔', msg);
   await pedido(1002, 120, '987651234', 'Luis', 'Rojas', 'Juliaca', 'Puno');
   await waMsg('51987651234', 'pedido 1002');
   await espera();
-  assert.match((msgs('51987651234')[0].image?.caption || msgs('51987651234').map((x) => x.text?.body).join()), /Shalom a tu agencia más cercana[\s\S]*courier contraentrega no llega[\s\S]*S\/ 100\.00[\s\S]*descontamos el envío de Shalom[\s\S]*S\/ 92\.00[\s\S]*2 a 3 días/);
+  assert.match((msgs('51987651234')[0].image?.caption || msgs('51987651234').map((x) => x.text?.body).join()), /Shalom a tu agencia más cercana[\s\S]*courier no llega[\s\S]*S\/ 100\.00[\s\S]*descontamos el envío de Shalom[\s\S]*S\/ 92\.00[\s\S]*2 a 3 días/);
   assert.strictEqual(db.pedido('1002').tipoEnvio, 'shalom');
   ok('Puno (fuera de Lima) → Shalom automático: "el courier no llega", seña y flete (S/ 8 a 12)');
 
