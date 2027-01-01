@@ -89,7 +89,8 @@ const OPCIONES = [
 const menu = (tel, texto) => wa.enviarLista(tel, texto, 'Ver opciones', OPCIONES);
 // Las casillas que salen debajo de la bienvenida
 const CASILLAS = [['precios', '🔥 Ver promociones'], ['uso', 'Modo de uso'], ['mas', 'Más opciones']];
-const bienvenida = (tel) => wa.enviarBotones(tel, `🐶🐱 *¡Bienvenid@ a ${config.tienda}!* 💜\n\nSoy *${config.asesora}*, tu asesora 🐾\n\n*${config.tienda}* es un spray creado para cuidar la piel de perros y gatos. Ayuda a calmar la *picazón*, el *enrojecimiento* y la *irritación*, para que tu engreído vuelva a jugar y dormir tranquilo ✨\n\n🤗 *¿Cómo podemos ayudarte hoy?* Toca una opción 👇`, CASILLAS);
+// Saludo o primera pregunta de información: presentación completa en un solo mensaje (contenido/producto.json → bienvenida)
+const bienvenida = (tel) => { info.presentacion(tel); const b = info.bienvenida(); return wa.enviarJunto(tel, b.texto, { foto: b.foto, botones: [['precios', '🔥 Ver promociones']] }); };
 // Guarda lo que Zöe no supo responder, para mejorar sus respuestas (se ve en /panel/preguntas)
 // Ej.: "solo me enviaron uno", "me tenían que mandar dos y solo veo una", "llegó roto", "no me llegó", "me falta un frasco"
 const RE_RECLAMO = /\b(solo|solamente)\s+(me\s+)?(han\s+|ha\s+)?(enviad|mandad|lleg|veo|recib|vino|vinieron)|\btenian\s+que\s+(mandar|enviar|llegar)|\b(me\s+)?falta(n|ba)?\s+(un|una|uno|dos|el|la|mi|\d)|\b(lleg[oó]|vino|esta|est[aá])\s+(roto|rota|da[nñ]ad|abiert|vaci|derramad|incomplet)|\bincomplet|\breclamo\b|\bno\s+(es|era)\s+lo\s+que\s+ped|\bme\s+(enviaron|mandaron|lleg[oó])\s+(otro|otra|mal)\b|\bnunca\s+(me\s+)?lleg/i;
@@ -1220,6 +1221,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     const sig = [['uso', 'Modo de uso'], ['ficha', 'Ficha técnica'], ['envio', 'Envíos']].filter(([id]) => !ids.includes(id)).slice(0, 2);
     const seguir = sinPedido && !pidePromos ? { botones: [['precios', '🔥 Ver promociones'], ...sig], pie: 'Toca una opción para seguir 👇' } : {};
     if (ids.includes('confianza')) hace(tel, 'facebook', 24 * 30); // esa respuesta ya lleva el link de Facebook
+    // Su primer mensaje es "información": la bienvenida ya lo cuenta todo
+    if (sinPedido && ids.join() === 'info' && !db.get().presentados?.[tel]) return bienvenida(tel);
     if (resto.length) await info.responder(wa, tel, resto, seguir);
     if (pidePromos) return venta.mandarPromos(tel); // foto de la oferta + "¿cuál deseas separar?"
     return;

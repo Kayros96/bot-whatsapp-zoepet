@@ -37,6 +37,8 @@ function urlImagen(img) {
   return config.publicUrl ? `${config.publicUrl}/contenido/${encodeURIComponent(img)}` : null;
 }
 
+const bienvenida = () => { const b = contenido().bienvenida || {}; return { texto: b.texto || '', foto: b.imagen ? urlImagen(b.imagen) : null }; };
+
 // La primera vez que le escribimos a un cliente, Zöe se presenta (después devuelve '')
 function presentacion(tel) {
   const db = require('./db');
@@ -63,4 +65,4 @@ async function responder(wa, tel, temas, { botones = [], pie = '' } = {}) {
   }
 }
 
-module.exports = { presentacion, urlImagen, detectar, responder, ARCHIVO };
+module.exports = { bienvenida, presentacion, urlImagen, detectar, responder, ARCHIVO };

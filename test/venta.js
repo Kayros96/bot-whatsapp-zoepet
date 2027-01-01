@@ -32,7 +32,8 @@ const ok = (m) => log('✔', m);
 (async () => {
   let r, T = '51911000001';
   // 1. Provincia: QR de la caja → precio → foto → promo → datos → agencia → seña → comprobante → plazo
-  r = await di(T, 'Hola'); assert.match(r.txt, /Bienvenid@ a ZÖE-PET[\s\S]*Cómo podemos ayudarte/); assert.deepStrictEqual(casillas(r[0]), ['🔥 Ver promociones', 'Modo de uso', 'Más opciones']);
+  r = await di(T, 'Hola'); assert.match(r.txt, /Bienvenid@ a \*ZÖE-PET\*[\s\S]*ver las \*promociones/); assert.strictEqual(r.length, 1); assert.match(foto(r[0]), /presentacion\.jpg/); assert.deepStrictEqual(casillas(r[0]), ['🔥 Ver promociones']);
+  r = await di('51911000301', 'Informacion'); assert.strictEqual(r.length, 1); assert.match(r.txt, /asesora personal/); r = await di('51911000301', 'información'); assert.doesNotMatch(r.txt, /asesora personal/);
   r = await di(T, '🔥 Ver promociones'); assert.strictEqual(r.length, 1, 'foto, texto y botones en un solo mensaje'); assert.match(foto(r[0]), /promociones\.jpg/); assert.match(r.txt, /Cuál promoción deseas separar/); assert.strictEqual(casillas(r[0]).length, 3);
   r = await di(T, '2 sprays · S/ 120'); assert.match(r.txt, /Lima o para provincia/);
   r = await di(T, 'Provincia'); assert.match(r.txt, /por \*Shalom\*[\s\S]*DNI/);
@@ -285,7 +286,7 @@ const ok = (m) => log('✔', m);
   // "borrar prueba": solo pedidos sin pago real; el chat queda como nuevo
   p = pedido(T); cfg.preguntaPromos = true; await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` }); await di(T, 'Sí, acepto 🎁', { boton: 'permiso_si' });
   cfg.preguntaPromos = false;  await bot.mensajeCliente('51900000000', { texto: `borrar prueba ${p.numero}` }); assert.match(dueno(), /Borré el pedido de prueba/); assert.ok(!db.pedido(p.numero)); assert.ok(!JSON.stringify(db.get()).includes(T), 'no queda nada de ese chat');
-  r = await di(T, 'información'); assert.match(r.txt, /te damos la bienvenida/i);
+  r = await di(T, 'información'); assert.match(r.txt, /Bienvenid@/);
   p = { ...p, numero: '9001', telefono: '51911000099', pagos: [{ monto: 20, como: 'automático' }] }; db.guardarPedido(p); await bot.mensajeCliente('51900000000', { texto: 'borrar prueba 9001' }); assert.match(dueno(), /no lo borro/); assert.ok(db.pedido('9001')); delete db.get().pedidos['9001'];
   ok('Celular mal escrito: no lo vuelve a pedir; referencia suelta no se toma como provincia');
 
