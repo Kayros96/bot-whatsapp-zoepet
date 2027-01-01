@@ -356,6 +356,13 @@ const ok = (m) => log('✔', m);
   await pide('Cangallo', 'Cangallo', 'Ayacucho'); assert.match(r.txt, /No veo una en \*Cangallo\*.*las del departamento de \*Ayacucho/); assert.match(opciones(r[0])[0].description, /^Ayacucho, Huamanga/);
   await pide('Talavera', 'Andahuaylas', 'Apurimac'); r = await toca(/ANDAHUAYLAS/); assert.match(r.txt, /casi listo[\s\S]*Agencia: \*ANDAHUAYLAS \(/); assert.match(dueno(), /agencia: ANDAHUAYLAS/); r = await di(T, 'X', { opcion: 'ag:mas:999' }); assert.match(r.txt, /quieres recogerlo/);
   await pide('Xyz', 'Abcde', ''); assert.match(r.txt, /agencia Shalom más cercana a ti/); assert.strictEqual(opciones(r[0]).length, 0);
+  // Una agencia de otra provincia nunca se da por segura
+  { const ag = require('../src/agencias'), hu = { distrito: 'Huacho', provincia: 'Huaura', departamento: 'Lima' }, asc = { distrito: 'Ascope', provincia: 'Ascope', departamento: 'La Libertad' };
+    for (const [x, d] of [['Salaverry', hu], ['AV SALAVERRY', { distrito: 'Hualmay', provincia: 'LIMA', departamento: 'HUAURA' }], ['Óvalo Papal', asc]]) assert.strictEqual(ag.vincular(x, d).una, null, x);
+    assert.match(ag.vincular('Óvalo Papal, Trujillo', asc).una.nombre, /OVALO PAPAL/); assert.match(ag.vincular('Salaverry, Jesús María', hu).una.nombre, /SALAVERRY/); assert.strictEqual(ag.buscar({ distrito: 'Hualmay', provincia: 'LIMA', departamento: 'HUAURA' }).nombre, 'Huaura');
+    for (const a of ag.TODAS) { const u = ag.vincular(a.nombre, a).una; assert.ok(!u || u === a, a.nombre); }
+    for (const a of ag.TODAS) for (const z of [hu, asc]) { const u = ag.vincular(a.nombre, z)?.una; assert.ok(!u || u.provincia === z.provincia || ag.vincular(a.nombre, z).una === a, a.nombre); } }
+  T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); await di(T, 'Provincia'); r = await di(T, 'Nombre: Rosa Prueba Ficticia\nDNI: 11112222\nDistrito: Huacho\nProvincia: Huaura\nDepartamento: Lima\nAgencia: Salaverry\nCelular: 900011122'); assert.match(r.txt, /No ubico \*Salaverry\* entre las agencias de la provincia de \*Huaura/); assert.match(opciones(r[0])[0].description, /^Huacho/); assert.ok(opciones(r[0]).some((f) => /^Jesus Maria, Lima/.test(f.description)));
   T = '51911000398'; r = await di(T, 'SUNAMPE CO', { opcion: 'ag:3' }); assert.match(r.txt, /quedó a medias[\s\S]*Cuál promoción/);
   ok('Agencias Shalom: lista por zona, más páginas, cambiarla y lugares sin agencia');
   T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); r = await di(T, 'Lima o Callao'); assert.match(r.txt, /Dirección:\n📍 Distrito:\n📌 Referencia:\n📱/); assert.doesNotMatch(r.txt, /Agencia|Departamento|Excelente/);

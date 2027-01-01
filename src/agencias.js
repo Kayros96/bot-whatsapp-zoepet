@@ -39,6 +39,8 @@ const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat
 // Agencias para un cliente, las de su distrito primero. Devuelve null si no reconocemos el lugar.
 // { zona: todas las de ahí, lista: las que se muestran, suyas: cuántas son de su distrito, donde: 'provincia' | 'departamento', nombre }
 function buscar({ distrito = '', provincia = '', departamento = '' } = {}) {
+  // Puso la provincia y el departamento al revés: "Provincia: Lima, Departamento: Huaura"
+  if (!que(TODAS, 'R', lugar(departamento)).length && que(TODAS, 'P', lugar(departamento)).length && que(TODAS, 'R', lugar(provincia)).length) [provincia, departamento] = [departamento, provincia];
   const d = norm(distrito) === 'tingo maria' ? 'rupa rupa' : lugar(distrito), p = lugar(provincia), r = lugar(departamento);
   const region = que(TODAS, 'R', r);
   const ambito = region.length ? region : TODAS;
@@ -78,15 +80,20 @@ const TEXTO = new Map(TODAS.map((a) => [a, norm([a.nombre, a.direccion, a.distri
 const tiene = (a, w) => TEXTO.get(a).some((x) => x === w || (!/\d/.test(w) && casi(x, w)));
 
 // Busca en la base la agencia que escribió. `una`: es esa, sin dudas. `parecidas`: las que más se acercan.
+// `fuera`: las que coinciden pero quedan en otra provincia; se ofrecen después de las suyas.
 // null = no reconocemos su zona, no hay con qué comparar.
 function vincular(escrito, datos) {
   const b = buscar(datos);
   if (!b) return null;
   const w = palabras(escrito);
   if (!w.length) return { una: null, parecidas: [] };
-  const depto = TODAS.filter((a) => a.R === b.zona[0].R);
-  for (const grupo of [b.zona, depto]) { // primero en su provincia; también puede preferir otra de su departamento
-    const todas = grupo.filter((a) => w.every((x) => tiene(a, x)));
+  const coincide = (a) => w.every((x) => tiene(a, x));
+  // En otra provincia del departamento solo vale si también nombró ese distrito o provincia: "Salaverry" desde Huacho no es la de Jesús María
+  const lejos = TODAS.filter((a) => a.R === b.zona[0].R && !b.zona.includes(a) && coincide(a));
+  const nombrada = lejos.length > 1 ? [] : lejos.filter((a) => [a.D, a.P === a.R ? '' : a.P].some((l) => l && ` ${norm(escrito)} `.includes(` ${l} `)));
+  const fuera = lejos.length <= 2 ? lejos : [];
+  for (const grupo of [b.zona, nombrada]) {
+    const todas = grupo.filter(coincide);
     const exacta = todas.filter((a) => palabras(a.nombre).join(' ') === w.join(' ') && !w.every((x) => `${a.P} ${a.R}`.includes(x)));
     if (todas.length === 1 || exacta.length === 1) return { una: exacta.length === 1 ? exacta[0] : todas[0], parecidas: [] };
     if (todas.length) return { una: null, parecidas: todas };
@@ -94,7 +101,7 @@ function vincular(escrito, datos) {
   // Coincide solo en parte: nunca se da por hecha. Las palabras de la provincia no cuentan, las tienen todas
   const propias = w.filter((x) => !b.zona.every((a) => tiene(a, x)));
   const puntos = b.zona.map((a) => [a, propias.filter((x) => tiene(a, x)).length]), max = Math.max(...puntos.map((x) => x[1]));
-  return { una: null, parecidas: max ? puntos.filter((x) => x[1] === max).map((x) => x[0]) : [] };
+  return { una: null, parecidas: max ? puntos.filter((x) => x[1] === max).map((x) => x[0]) : [], fuera };
 }
 const vinculada = (t) => TODAS.some((a) => texto(a) === t);
 
@@ -111,19 +118,20 @@ const texto = (a) => `${a.nombre} (${a.distrito}, ${a.provincia}): ${recorta(a.d
 async function enviar(tel, datos, { intro = '', desde = 0, escrito = '' } = {}) {
   const b = buscar(datos);
   if (!b) return false;
-  const parecidas = (escrito && vincular(escrito, datos)?.parecidas) || [];
+  const { parecidas = [], fuera = [] } = (escrito && vincular(escrito, datos)) || {};
   b.lista = [...new Set([...parecidas, ...b.lista])];
+  b.lista.splice(7, 0, ...fuera);
   const inicio = desde < b.lista.length ? desde : 0;
   const quedan = b.lista.length - inicio, caben = quedan > 9 ? 8 : 9; // WhatsApp muestra hasta 10 opciones
   const ver = b.lista.slice(inicio, inicio + caben);
   const sitio = `${b.donde === 'provincia' ? 'de la provincia' : 'del departamento'} de *${b.nombre}*`;
   const cuales = inicio ? `Aquí tienes más agencias ${sitio}.`
     : parecidas.length > 1 ? `Encontré varias parecidas a *${escrito.slice(0, 80)}*. Te las muestro primero.`
-    : escrito ? `No ubico *${escrito.slice(0, 80)}* en la lista de Shalom. Estas son las ${sitio}.`
+    : escrito ? `No ubico *${escrito.slice(0, 80)}* entre las agencias ${sitio}. Elige la que te quede mejor.`
     : b.suyas ? `Te muestro las de *${new Set(ver.slice(0, b.suyas).map((a) => a.distrito)).size > 1 ? String(datos.distrito).slice(0, 60) : ver[0].distrito}*${b.lista.length > b.suyas ? ' primero' : ''}.`
       : `No veo una en *${String(datos.distrito || 'tu distrito').slice(0, 60)}*, pero estas son las ${sitio}.`;
   await wa.enviarLista(tel, `${intro}🏪 *¿En qué agencia Shalom quieres recogerlo?*\n${cuales}\n\n👇 Toca *Ver agencias* y elige la tuya.`, 'Ver agencias', [
-    ...ver.map((a) => [`ag:${a.id}`, recorta(a.nombre, 24), recorta(`${b.donde === 'departamento' ? `${a.distrito}, ${a.provincia}` : a.distrito} · ${a.direccion}`, 72)]),
+    ...ver.map((a) => [`ag:${a.id}`, recorta(a.nombre, 24), recorta(`${b.donde === 'departamento' || fuera.includes(a) ? `${a.distrito}, ${a.provincia}` : a.distrito} · ${a.direccion}`, 72)]),
     ...(quedan > caben ? [[`${MAS}${inicio + caben}`, '➕ Ver más agencias', `Hay ${quedan - caben} más`]] : []),
     [OTRA, 'No veo mi agencia', 'Escríbeme cuál es y la anoto'],
   ]);
