@@ -98,7 +98,7 @@ const bienvenida = (tel) => { info.presentacion(tel); const b = info.bienvenida(
 // Ej.: "solo me enviaron uno", "me tenían que mandar dos y solo veo una", "llegó roto", "no me llegó", "me falta un frasco"
 const RE_RECLAMO = /\b(solo|solamente)\s+(me\s+)?(han\s+|ha\s+)?(enviad|mandad|lleg|veo|recib|vino|vinieron)|\btenian\s+que\s+(mandar|enviar|llegar)|\b(me\s+)?falta(n|ba)?\s+(un|una|uno|dos|el|la|mi|\d)|\b(lleg[oó]|vino|esta|est[aá])\s+(roto|rota|da[nñ]ad|abiert|vaci|derramad|incomplet)|\bincomplet|\breclamo\b|\bno\s+(es|era)\s+lo\s+que\s+ped|\bme\s+(enviaron|mandaron|lleg[oó])\s+(otro|otra|mal)\b|\bnunca\s+(me\s+)?lleg/i;
 // Ej.: "aún no me mandan mi clave", "sigo esperando", "dónde está mi pedido", "mi guía" (solo si el pedido NO está en Zöe)
-const RE_CONSULTA_PEDIDO = /\b(mi|la)\s+(clave|guia|pedido|encomienda|paquete)\b|\bsigo\s+esperando|\bno\s+me\s+(responden|contestan|escriben)|\bdonde\s+esta\s+mi\b/i;
+const RE_CONSULTA_PEDIDO = /\b(mi|la)\s+(clave|guia|ped\w{0,3}do|encomienda|paquete)\b|\b(a\s+)?que\s+hora\s+(me\s+)?lleg|\bcuando\s+(me\s+)?lleg\w*\s+mi\b|\bsigo\s+esperando|\bno\s+me\s+(responden|contestan|escriben)|\bdonde\s+esta\s+mi\b/i;
 // Ej.: "pásame el nro de cuenta para el depósito", "¿a dónde transfiero?", "¿cómo pago?"
 const RE_HACER_PEDIDO = /\b(hacer|realizar|registrar|empezar)\s+(mi|un|el)?\s*pedido|\bquiero\s+(un|mi)\s+pedido|\bcomo\s+(hago|pido|compro)|\b(quiero|deseo|quisiera)\s+(comprar|pedir|separar|adquirir)|\botro\s+pedido/i;
 const RE_PROMOS = /\b(promo|promos|promocion|promociones|ofertas?|precios?)\b/i;
