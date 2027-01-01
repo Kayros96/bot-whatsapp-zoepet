@@ -941,6 +941,39 @@ async function recibirTestimonio(p, tel, { esVideo }) {
     : `📸 ¡Gracias! Solo falta un *video* corto de tu engreído mientras le aplicas el producto y quedas registrado(a) como cliente recurrente 🎁`);
 }
 
+// Quiere comprar solo el libro: datos de pago, su comprobante va al dueño y el PDF sale con "libro L1"
+async function compraLibro(tel, { texto, esImagen, esVideo, mediaId, boton, opcion }) {
+  if (boton || opcion || esVideo) return false;
+  const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const quiere = !esImagen && libro.quiereComprar(texto), v = libro.ventaAbierta(tel);
+  if (!v && !quiere) return !esImagen && libro.recienComprado(tel) && soloAgradece(texto); // "gracias" después de recibirlo: nada más que decir
+  if (quiere || (!esImagen && !RE_PAGUE.test(texto) && (RE_CUENTA_ESCRITA.test(plano) || RE_PIDE_CUENTA.test(plano)) && !venta.venta(tel)?.paso)) {
+    venta.terminar(tel); libro.abrirVenta(tel);
+    await wa.enviarJunto(tel, [
+      '📘 *Manual de primeros auxilios para perros y gatos*',
+      `Libro digital en PDF: *S/ ${config.libro.precio}*. Te llega por este chat.`,
+      '',
+      `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
+      ...(config.yape.otrosDatos ? [config.yape.otrosDatos] : []),
+      '',
+      '📸 Envíame la captura de tu pago y, apenas lo confirmemos, te mandamos tu libro.',
+      '',
+      '🎁 También es *gratis* con la compra de una promoción de ZÖE-PET.',
+    ].join('\n'), { foto: fotoQR(), botones: [['precios', '🔥 Ver promociones']] });
+    return true;
+  }
+  // Su comprobante, salvo que esté en medio de un pedido o deba el pago de otro
+  if (venta.venta(tel)?.paso || db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) return false;
+  if (esImagen || RE_PAGUE.test(texto)) {
+    const foto = esImagen && mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '', primera = v.estado === 'espera';
+    v.estado = 'voucher'; db.guardar();
+    await wa.avisarDueno(`📘 *${v.id}*: ${tel} ${esImagen ? 'mandó su pago' : 'dice que pagó'} del libro (S/ ${config.libro.precio})${foto ? `: ${config.publicUrl}/guias/${foto}` : esImagen ? '. Míralo en la app.' : '.'}\nSi el dinero ya entró, escribe *libro ${v.id}* y se lo envío.`);
+    if (primera) await wa.enviarTexto(tel, '🙌 *¡Gracias!* Apenas confirmemos tu pago, te mandamos tu libro por aquí 📘');
+    return true;
+  }
+  return v.estado === 'voucher' && soloAgradece(texto);
+}
+
 // Mandó la foto o el video de su mascota: se junta para el resumen de la noche, sin contestarle. Si escribió algo, le llega al dueño
 async function paraLibro(p, tel, { esVideo, mediaId, texto = '' }) {
   const buffer = !esVideo && mediaId ? await wa.descargarMedia(mediaId).catch(() => null) : null;
@@ -1179,6 +1212,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     if (nuevo.estado !== 'pendiente_adelanto') return; // ya había un Yape esperando y se confirmó
     return siguientePasoDatos(nuevo, tel);
   }
+
+  if (await compraLibro(tel, { texto, esImagen, esVideo, mediaId, boton, opcion })) return;
 
   if (!esImagen && !esVideo && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) await avisarVale(tel);
 
@@ -1476,6 +1511,7 @@ const AYUDA = `Comandos:
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto
 • libros — PDF con las fotos y videos que faltan revisar (llega solo en la noche)
 • 1001 1002 00 — envía el libro a esos pedidos (el 00 confirma)
+• libro L1 — envía el libro a quien lo compró solo, cuando ya entró su pago
 • libro 1001 — envía el libro a un pedido aunque no haya mandado su foto
 • clave 1001 XXXX — mandar/corregir la clave de recojo
 • entregado 1001 — pedido entregado
@@ -1643,6 +1679,7 @@ async function comandoDueno(texto, opts = {}) {
     const n = await libro.enviarResumen(opts.tel || config.ownerPhone).catch(() => -1);
     return n > 0 ? undefined : responder(n ? '❌ No pude mandarte el resumen. Prueba otra vez en un momento.' : '📸 No hay fotos ni videos por revisar.');
   }
+  if (c === 'libro' && /^#?L\d+$/i.test(args[0] || '')) return responder(libro.activo() ? await libro.entregarVenta(args[0].replace('#', '')) : 'El libro está apagado.');
   if (c === 'libro') {
     const p = buscar(num);
     if (!p) return;
