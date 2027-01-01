@@ -395,11 +395,11 @@ const ok = (m) => log('✔', m);
     vc.antiguos = new Set(); vc.nuevos = false; ok('Vale de clientes antiguos: por su número o el del formulario, un solo uso; los nuevos pagan completo'); }
 
   // Guía: 110 con vale − seña 20 = 90; envío 8 (total de la guía) → transfiere 82. El envío se descuenta una sola vez
-  for (const [cap, conFlete] of [['8', true], ['', false]]) { T = conFlete ? '51911000601' : '51911000602'; await di(T, 'quiero 2 sprays para provincia'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011144, Sunampe, Chincha'); await di(T, 'Shalom Sunampe'); p = pedido(T); p.descuento = 10; db.guardarPedido(p);
+  for (const [i, cap] of ['8', '', ''].entries()) { T = '5191100060' + (i + 1); await di(T, 'quiero 2 sprays para provincia'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011144, Sunampe, Chincha'); await di(T, 'Shalom Sunampe'); p = pedido(T); p.descuento = 10; db.guardarPedido(p);
     await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` }); n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `${p.numero} ${cap}`.trim(), esImagen: true, mediaId: 'X' });
-    r = wa.enviados.slice(n).filter((m) => m.to === T); assert.strictEqual(r.length, 1); assert.ok(cuerpo(r[0]).length <= 1024 + 40);
-    if (conFlete) { assert.match(cuerpo(r[0]), /Restante: S\/ 90\.00[\s\S]*− S\/ 8\.00[\s\S]*transfieres S\/ 82\.00\*/); assert.match(dueno(), /S\/ 90\.00 − S\/ 8\.00 = \*S\/ 82\.00\*/); assert.strictEqual(bot.montoEsperado(pedido(T)), 82); }
-    else { assert.match(cuerpo(r[0]), /Te falta pagar \*S\/ 90\.00\*, menos el envío/); assert.match(dueno(), /No escribiste el envío/); n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `flete ${p.numero} 8` }); assert.strictEqual(wa.enviados.slice(n).filter((m) => m.to === T).length, 0); assert.match(dueno(), /S\/ 82\.00/); } }
+    const suyos = () => wa.enviados.slice(n).filter((m) => m.to === T);
+    if (i) { assert.strictEqual(suyos().length, 0, 'sin el monto, la guía espera'); assert.match(dueno(), /todavía no se la mandé/); assert.strictEqual(pedido(T).estado, 'por_enviar_shalom'); await bot.mensajeCliente('51900000000', { texto: i === 1 ? `${p.numero} 8` : 'S/ 8' }); }
+    { r = suyos(); assert.strictEqual(r.length, 1); assert.ok(r[0].image.caption.length <= 1024); assert.match(cuerpo(r[0]), /clave de recojo\*, ese saldo tiene que estar \*pagado\*[\s\S]*voucher[\s\S]*904880076[\s\S]*BANCO PRUEBA/); assert.doesNotMatch(JSON.stringify(r), /qr\.png|pago\.jpg/); assert.ok(!pedido(T).guiaPendiente); assert.match(cuerpo(r[0]), /Total de tu pedido: S\/ 110\.00\nMenos tu adelanto: − S\/ 20\.00\n[^\n]*− S\/ 8\.00[\s\S]*Saldo por pagar: S\/ 82\.00\*/); assert.match(dueno(), /S\/ 110\.00 − S\/ 20\.00 de adelanto − S\/ 8\.00 de envío = \*S\/ 82\.00\*/); assert.strictEqual(bot.montoEsperado(pedido(T)), 82); } }
   ok('Guía: la cuenta del restante menos el envío, para el cliente y para el dueño');
 
   // 6. Varios mensajes seguidos: una sola respuesta

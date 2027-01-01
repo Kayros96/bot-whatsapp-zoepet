@@ -53,7 +53,7 @@ module.exports = {
   sorteo: { activo: e.SORTEO_ACTIVO === 'true', fecha: e.SORTEO_FECHA || 'jueves 25 de febrero de 2027', hasta: e.SORTEO_HASTA || '2027-02-24' },
   facebookUrl: e.FACEBOOK_URL || 'https://www.facebook.com/share/1GGZi7fqHF/',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
-  anthropicKey: e.ANTHROPIC_API_KEY || '',
+  anthropicKey: e.ANTHROPIC_API_KEY || e.IA_API_KEY || '',
   modeloGuia: e.MODELO_GUIA || 'claude-opus-5-5',
   // Ciudades/provincias/distritos con contraentrega (Aliclik), separados por coma. Vacío = decides tú por pedido.
   cobertura: (e.COBERTURA_CONTRAENTREGA || '').split(',').map((x) => x.trim()).filter(Boolean),

@@ -227,14 +227,19 @@ const cuentaShalom = (p) => {
   const saldo = saldoContraentrega(p), f = fleteShalom(p);
   return `💵 El resto, *${soles(saldo)}*, lo pagas *cuando llegue a tu agencia*, y te descontamos el envío de Shalom.\n🧮 *Ejemplo:* si el envío cuesta ${soles(f)}, nos depositas *${soles(Math.max(0, saldo - f))}* y te damos tu *clave de recojo* 🔑`;
 };
-// La cuenta del restante con el flete de su guía: S/ 90 − S/ 8 = S/ 82. El flete lo paga en la agencia, por eso se descuenta una sola vez
-const sumaRestante = (p) => `${soles(saldoContraentrega(p))} − ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*`;
-const cuentaGuia = (p, conFlete) => (conFlete ? [
+// La cuenta completa con el flete de su guía: S/ 110 − S/ 20 − S/ 8 = S/ 82. El flete lo paga en la agencia, por eso se descuenta una sola vez
+const totalCon = (p) => p.total - descuentoDe(p);
+const sumaRestante = (p) => `${soles(totalCon(p))} − ${soles(ADELANTO())} de adelanto − ${soles(fleteShalom(p))} de envío = *${soles(saldoShalom(p))}*`;
+const cuentaGuia = (p) => [
   '💵 *Lo que te falta pagar:*',
-  `Restante: ${soles(saldoContraentrega(p))}`,
-  `Menos el envío de Shalom (total de tu guía): − ${soles(fleteShalom(p))}`,
-  `👉 *Nos transfieres ${soles(saldoShalom(p))}* cuando llegue, y en la agencia pagas ${soles(fleteShalom(p))} del envío.`,
-] : [`💵 Te falta pagar *${soles(saldoContraentrega(p))}*, menos el envío de Shalom que figura abajo en tu guía. El envío lo pagas en la agencia.`]);
+  `Total de tu pedido: ${soles(totalCon(p))}`,
+  `Menos tu adelanto: − ${soles(ADELANTO())}`,
+  `Menos el envío que pagas en Shalom (total de tu guía): − ${soles(fleteShalom(p))}`,
+  `👉 *Saldo por pagar: ${soles(saldoShalom(p))}*`,
+  '',
+  '🔑 Para darte tu *clave de recojo*, ese saldo tiene que estar *pagado*. Envíame por aquí la foto de tu *voucher*.',
+  `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
+];
 function explicarEnvio(p) {
   if (p.tipoEnvio === 'aliclik') {
     return `🛵 *Envío a tu domicilio, ya incluido en el precio*\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando lo recibas. No pagas nada más\n${plazo(p)}`;
@@ -626,6 +631,12 @@ async function enviarGuiaInterno(p, { foto, codigo, orden, clave, flete }) {
     if (!orden && lectura?.orden) orden = lectura.orden;
   }
   const fleteLeido = Number(flete) > 0;
+  // El envío cambia según el destino y nunca se supone: sin ese monto, la guía espera a que el dueño lo escriba
+  if (!fleteLeido && !(Number(p.flete) > 0) && p.estado !== 'saldo_pagado') {
+    p.guiaPendiente = { foto: foto || p.guiaPendiente?.foto, orden, codigo, clave }; db.guardarPedido(p);
+    return { lectura, pendiente: true };
+  }
+  delete p.guiaPendiente;
   if (fleteLeido) p.flete = Number(flete);
   p.guia = { foto: foto || p.guia?.foto, orden: orden || p.guia?.orden, codigo: codigo || p.guia?.codigo, clave: clave || p.guia?.clave || claveDefecto(p), enviada: ahora() };
   const saldo = saldoShalom(p);
@@ -639,8 +650,14 @@ async function enviarGuiaInterno(p, { foto, codigo, orden, clave, flete }) {
   const seguimiento = [p.guia.orden && `Nro. de orden: *${p.guia.orden}*`, p.guia.codigo && `Código: *${p.guia.codigo}*`].filter(Boolean);
   if (seguimiento.length) lineas.push('', '🔎 *Para seguir tu envío en Shalom:*', ...seguimiento);
   if (p.estado !== 'esperando_saldo' && p.guia.clave) lineas.push('', `🔑 Clave para recoger: *${p.guia.clave}*`);
-  if (p.estado === 'esperando_saldo') { lineas.push('', ...cuentaGuia(p, Number(p.flete) > 0)); p.fleteAvisado = Number(p.flete) || 0; db.guardarPedido(p); }
+  if (p.estado === 'esperando_saldo') { lineas.push('', ...cuentaGuia(p)); p.fleteAvisado = Number(p.flete); db.guardarPedido(p); }
   lineas.push('', '🏪 Nos comunicaremos contigo *apenas tu producto esté en la agencia de destino* para que puedas recogerlo.', '', `💜 *¡Muchas gracias por confiar en ${config.tienda}!* 🐶🐱`);
+  // Las cuentas de banco también van por escrito, si caben en el mismo mensaje que la foto
+  if (p.estado === 'esperando_saldo' && config.yape.otrosDatos) {
+    const k = lineas.findIndex((l) => l.startsWith('💜 *Yape'));
+    const con = [...lineas.slice(0, k + 1), '', config.yape.otrosDatos, ...lineas.slice(k + 1)];
+    if (con.join('\n').length <= 1024) lineas.splice(0, lineas.length, ...con); else lineas.splice(k + 1, 0, '🏦 O a la *cuenta de banco* que ya te indicamos.');
+  }
   const fotoGuia = p.guia.foto && config.publicUrl ? `${config.publicUrl}/guias/${p.guia.foto}` : null;
   if (fotoGuia && wa.puedeTextoLibre(p.telefono)) await wa.enviarJunto(p.telefono, lineas.join('\n'), { foto: fotoGuia });
   else { // pasadas 24 h sin que escriba, WhatsApp solo deja usar la plantilla
@@ -652,6 +669,7 @@ async function enviarGuiaInterno(p, { foto, codigo, orden, clave, flete }) {
 
 // Corrige el flete de un pedido; si ya se le pidió el saldo, le manda el monto corregido
 async function cambiarFleteInterno(p, monto) {
+  if (p.guiaPendiente) return enviarGuiaInterno(p, { ...p.guiaPendiente, flete: monto }); // la guía solo esperaba este dato
   if (Number(p.flete) === Number(monto)) return;
   p.flete = Number(monto);
   db.guardarPedido(p);
@@ -661,7 +679,7 @@ async function cambiarFleteInterno(p, monto) {
     db.guardarPedido(p);
     await wa.avisar(p.telefono, [
       `🐾 Te actualizamos el saldo de tu pedido *#${p.numero}*:`,
-      `Restante ${soles(saldoContraentrega(p))} − envío de Shalom ${soles(fleteShalom(p))} = *${soles(saldoShalom(p))}*`,
+      `Total ${sumaRestante(p)}`,
       enCamino(p) ? '🏪 Lo pagas cuando te avisemos que llegó a la agencia 💜' : `💰 *Pagas ${soles(saldoShalom(p))}* al *${config.yape.numero}* 💜`,
     ].join('\n'));
   }
@@ -670,12 +688,12 @@ async function cambiarFleteInterno(p, monto) {
 // Texto para el personal después de enviar una guía
 function resumenGuia(p, r) {
   if (!r) return `Guía enviada al cliente del pedido #${p.numero} ✅`;
+  if (r.pendiente) return `✋ Tengo la guía del pedido #${p.numero}, pero *todavía no se la mandé al cliente*: no pude leer cuánto cuesta el envío.\n\n📄 Mira el *TOTAL* abajo de la guía y respóndeme solo el pedido y ese monto, por ejemplo: *${p.numero} 8*\nApenas lo escribas, le mando la guía con su cuenta.`;
   const partes = [`Guía enviada al cliente del pedido #${p.numero} ✅`];
   if (r.lectura?.flete) partes.push(`📄 Leí la guía: flete *${soles(r.lectura.flete)}*${r.lectura.orden ? `, orden ${r.lectura.orden}` : ''}${r.lectura.codigo ? `, código ${r.lectura.codigo}` : ''}${r.lectura.destino ? `, ${r.lectura.destino}` : ''}.`);
-  else if (!r.fleteConfirmado) partes.push(`⚠️ No escribiste el envío y no pude leerlo de la foto. Mira el TOTAL abajo de la guía y escríbeme *flete ${p.numero}* y ese monto, así descuento lo correcto.`);
-  if (p.estado === 'esperando_saldo' && r.fleteConfirmado) partes.push(`💵 Restante − envío de Shalom: ${sumaRestante(p)}\nEs lo que te transfiere el cliente cuando llegue a la agencia de destino. Te aviso por aquí cuando le toque recoger.`);
+  if (p.estado === 'esperando_saldo') partes.push(`💵 Saldo: ${sumaRestante(p)}\nEs lo que te transfiere el cliente cuando llegue a la agencia de destino. Te aviso por aquí cuando le toque recoger.`);
   partes.push(`🔑 Clave de recojo: ${p.guia?.clave || '—'} (se la doy al cliente cuando pague el saldo).`);
-  if (r.fleteConfirmado) partes.push(`📄 El envío debe ser igual al *TOTAL* de la guía. Si no es ${soles(r.flete)}, escribe *flete ${p.numero}* y el monto correcto: le corrijo la cuenta al cliente.`);
+  partes.push(`📄 El envío debe ser igual al *TOTAL* de la guía. Si no es ${soles(r.flete)}, escribe *flete ${p.numero}* y el monto correcto: le corrijo la cuenta al cliente.`);
   return partes.join('\n');
 }
 
@@ -1480,6 +1498,11 @@ async function comandoDueno(texto, opts = {}) {
     return responder(resumenGuia(p, r));
   }
 
+  // Una guía espera su monto: "5009 8", "5009 S/ 8", o solo "8" si es la única
+  const esperan = Object.values(db.get().pedidos || {}).filter((p) => p.guiaPendiente);
+  const monto = esperan.length && !esImagen && texto.trim().match(/^(?:#?(\d{4,6})\s+)?(?:s\/?\.?\s*)?(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*soles)?$/i);
+  const suya = monto && (monto[1] ? esperan.find((p) => p.numero === monto[1]) : esperan.length === 1 && esperan[0]);
+  if (suya && Number(monto[2].replace(',', '.')) > 0) return responder(resumenGuia(suya, await cambiarFlete(suya, Number(monto[2].replace(',', '.')))));
   // "5001 agencia" / "#5001 en agencia" / "5001 llegó" → igual que "agencia 5001"
   if (/^#?\d{3,6}$/.test(tokens[0] || '') && /^(agencia|llego|llegó|en)$/i.test(tokens[1] || '')) tokens.splice(0, tokens.length, 'agencia', tokens[0]);
   // "Pago 5007", "pagó 5007", "#5007 pagado", "confirmar pago del pedido 5007" → igual que "pagado 5007".
@@ -1549,8 +1572,7 @@ async function comandoDueno(texto, opts = {}) {
     const p = buscar(num);
     if (!p) return;
     if (c === 'shalom' && args[1]) { // compatibilidad: shalom 1001 CODIGO CLAVE
-      await enviarGuia(p, { codigo: args[1], clave: args[2] });
-      return responder(`Guía enviada al cliente del pedido #${p.numero} ✅`);
+      return responder(resumenGuia(p, await enviarGuia(p, { codigo: args[1], clave: args[2] })));
     }
     if (c === 'aliclik' && args[1]) {
       await marcarEnAliclik(p, { codigo: args[1], url: args[2] });
@@ -1576,15 +1598,15 @@ async function comandoDueno(texto, opts = {}) {
   if (c === 'guia') {
     const p = buscar(num);
     if (!p) return;
-    await enviarGuia(p, { codigo: args[1], clave: args[2] });
-    return responder(`Guía enviada al cliente del pedido #${p.numero} ✅`);
+    return responder(resumenGuia(p, await enviarGuia(p, { codigo: args[1], clave: args[2] })));
   }
   if (c === 'flete') {
     const p = buscar(num);
     const monto = Number(String(args[1] || '').replace(',', '.'));
     if (!p || !(monto > 0)) return p && responder('Ej: flete 1001 10');
+    if (p.guiaPendiente) return responder(resumenGuia(p, await cambiarFlete(p, monto)));
     await cambiarFlete(p, monto);
-    return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado !== 'esperando_saldo' ? '' : enCamino(p) ? ` Restante − envío: ${sumaRestante(p)}.${p.fleteAvisado ? ' Ya le corregí la cuenta al cliente.' : ''}` : ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.`}`);
+    return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado !== 'esperando_saldo' ? '' : enCamino(p) ? ` Saldo: ${sumaRestante(p)}.${p.fleteAvisado ? ' Ya le corregí la cuenta al cliente.' : ''}` : ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.`}`);
   }
   if (c === 'sorteo') return responder(sorteo.comando(args));
   // "no funcionó 987654321" (o el número de pedido): marcar a mano a quien lo dijo por audio, por teléfono o a una persona
