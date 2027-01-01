@@ -31,4 +31,7 @@ function darPorEntrega(tel) {
 const monto = (tel) => (vigente(tel) ? config.vale.monto : 0);
 const fecha = (tel) => hasta(tel).split('-').reverse().join('/');
 
-module.exports = { PAYLOAD, BAJA, de, abierto, usado, vigente, dar, darPorEntrega, monto, fecha };
+// Va después de cada vale: el vale está atado al número (vales[tel])
+const SOLO_ESTE_NUMERO = '🎟 Tu vale es válido *solo si nos escribes desde este mismo número*, porque ya eres cliente afiliado ZÖE-PET.';
+
+module.exports = { SOLO_ESTE_NUMERO, PAYLOAD, BAJA, de, abierto, usado, vigente, dar, darPorEntrega, monto, fecha };

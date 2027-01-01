@@ -21,6 +21,7 @@ function guardar(tel, acepta, extra = {}) {
   if (acepta) delete baja[tel]; else baja[tel] = new Date().toISOString();
   db.guardar();
 }
+const acepta = (tel) => permisos()[tel]?.acepta === true;
 // Devuelve true si preguntó. `p` ya tiene la seña pagada.
 async function preguntar(p) {
   if (!config.preguntaPromos || !p?.telefono || p.permisoPreguntado || permisos()[p.telefono]) return false; // quien ya respondió no vuelve a recibirla
@@ -32,4 +33,4 @@ async function preguntar(p) {
 }
 const esRespuesta = (boton) => boton === SI || boton === NO;
 
-module.exports = { SI, NO, TEXTO, guardar, preguntar, esRespuesta };
+module.exports = { SI, NO, TEXTO, guardar, acepta, preguntar, esRespuesta };

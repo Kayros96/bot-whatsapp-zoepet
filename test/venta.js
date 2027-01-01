@@ -161,7 +161,7 @@ const ok = (m) => log('✔', m);
   r = await tocar(T); assert.match(r.txt, /2 sprays: \*S\/ 120\*/); assert.doesNotMatch(r.txt, /110|ZOE10/);
   vc.activo = true; const hastaReal = vc.hasta; vc.hasta = '2099-01-31';
   r = await di('51911000081', 'promociones'); assert.doesNotMatch(r.txt, /ZOE10|S\/ 110/); // quien no tiene vale ve el precio normal
-  r = await tocar(T); assert.match(r[0].image.link, /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.deepStrictEqual(casillas(r[1]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
+  r = await tocar(T); assert.match(r[0].image.link, /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.match(r.txt, /desde este mismo número/); assert.ok(r[1].interactive.body.text.length <= 1024); assert.deepStrictEqual(casillas(r[1]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
   r = await di(T, '2 sprays · S/ 110'); assert.match(r.txt, /2 sprays por S\/ 110/);
   await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678999, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
   p = pedido(T); assert.deepStrictEqual([p.total, p.descuento, p.codigoDescuento], [120, 10, 'ZOE10']); assert.match(r.txt, /−S\/ 10\.00[\s\S]*Quedan \*S\/ 90\.00\*[\s\S]*solo \*S\/ 82\.00\*/);
@@ -179,7 +179,7 @@ const ok = (m) => log('✔', m);
     n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` });
     assert.doesNotMatch(wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join(), /Quieres recibir/, 'primero la ubicación');
     r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1, name: 'Shalom Juliaca' } }); assert.match(r.txt, /Quieres recibir nuestras promociones/); assert.deepStrictEqual(casillas(r.at(-1)), ['Sí, acepto 🎁', 'Por ahora no']);
-    r = await di(T, casillas(r.at(-1))[b === 'permiso_si' ? 0 : 1], { boton: b }); assert.match(r.txt, resp); assert.match(JSON.stringify(r.at(-1)), /cta_url[\s\S]*facebook/);
+    r = await di(T, casillas(r.at(-1))[b === 'permiso_si' ? 0 : 1], { boton: b }); assert.match(r.txt, resp); assert.match(JSON.stringify(r.at(-1)), /cta_url[\s\S]*facebook/); assert.strictEqual(r.at(-1).interactive.header?.image.link.endsWith('/proximos-sorteos.jpg') ?? false, b === 'permiso_si');
     assert.strictEqual(db.get().permisos[T].acepta, b === 'permiso_si'); assert.strictEqual(Boolean(db.get().sinPromociones[T]), b === 'permiso_no');
     r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1 } }); assert.doesNotMatch(r.txt, /Quieres recibir/, 'se pregunta una vez');
   }
@@ -195,10 +195,16 @@ const ok = (m) => log('✔', m);
   n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); let env = wa.enviados.slice(n).filter((m) => m.to === T);
   const vence = new Date(Date.now() + 90 * 864e5 - 5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('/');
   assert.ok(cuerpo(env.at(-1)).includes(`Vence el *${vence}*`), cuerpo(env.at(-1))); assert.match(cuerpo(env.at(-1)), /Guárdalo[\s\S]*ZOE10/); assert.match(cuerpo(env.at(-2)), /vale-proxima-compra/);
+  assert.match(cuerpo(env.at(-1)), /desde este mismo número/); assert.ok(!JSON.stringify(env).includes('proximos-sorteos'), 'sin permiso no hay aviso de sorteos');
   r = await di(T, 'promociones'); assert.match(JSON.stringify(r[0]), /promociones-con-vale-guardado/); assert.ok(r.txt.includes('*S/ 110*') && r.txt.includes(vence));
   await di(T, '2 sprays · S/ 110'); await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678090, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   p = pedido(T); assert.deepStrictEqual([p.total, p.descuento], [120, 10]); await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` });
   n = wa.enviados.length; await bot.marcarEntregado(db.pedido(p.numero)); assert.ok(!wa.enviados.slice(n).some((m) => /este vale/i.test(cuerpo(m))), 'uno por cliente');
+  // Aceptó promociones antes de recibir: su vale y, al final, la imagen de los sorteos con un solo botón a Facebook
+  T = '51911000093'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678093, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
+  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, 'Sí, acepto 🎁', { boton: 'permiso_si' }); assert.ok(!r.at(-1).interactive.header, 'todavía no tiene vale');
+  n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); env = wa.enviados.slice(n).filter((m) => m.to === T);
+  assert.match(cuerpo(env.at(-2)), /este mismo número/); assert.match(env.at(-1).interactive.header.image.link, /proximos-sorteos/); assert.strictEqual(env.filter((m) => m.interactive?.type === 'cta_url').length, 1);
   // Lo marcaron entregado días después: el vale le llega cuando vuelve a escribir
   T = '51911000091'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678091, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); db.get().ultimoMensaje[T] = '2020-01-01T00:00:00Z'; await bot.marcarEntregado(pedido(T));
