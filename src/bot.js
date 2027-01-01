@@ -228,7 +228,7 @@ function explicarEnvio(p) {
     return `🛵 *Envío a tu domicilio, ya incluido en el precio*\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando lo recibas. No pagas nada más\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🏪 *Envío por Shalom a tu agencia más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona: va a la agencia que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n${cuentaShalom(p)}\n${promesaShalom()}\n${plazo(p)}`;
+    return `🏪 *Envío por Shalom a tu agencia más cercana*${p.sinCobertura ? '\n📍 Nuestro courier no llega a tu zona: va a la agencia que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n${cuentaShalom(p)}\n${promesaShalom()}\n${plazo(p)}`;
   }
   return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura (Lima y principales ciudades): te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincias con courier: 24 a 72 horas · Shalom: 1 a 3 días`;
 }
@@ -245,7 +245,8 @@ function instruccionesPago(p) {
     ...(descuentoDe(p) ? [`🎁 Descuento cliente ZÖE: *−${soles(descuentoDe(p))}*`] : []),
     dir ? `📍 ${dir}` : '',
     LINEA,
-    explicarEnvio(p),
+    // Por Shalom el texto es más largo: sin lo repetido cabe en un solo mensaje con el QR
+    p.tipoEnvio === 'shalom' ? explicarEnvio(p).replace(/\n🐾 Separas tu pedido con [^\n]*/, '').replace(', según la distancia', '') : explicarEnvio(p),
     LINEA,
     `✨ *Para programar tu envío, solo falta tu seña de ${soles(ADELANTO())}:*`,
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
@@ -1336,7 +1337,7 @@ const AYUDA = `Comandos:
 • pendientes — pedidos esperando un Yape
 • pagos — Yapes que no supe a qué pedido van
 • asignar N 1001 — asigna el Yape N de la lista al pedido
-• pagado 1001 — confirmas a mano el pago que espera el pedido
+• pagado 1001 (o "pago 1001", "1001 pagado") — confirmas a mano el pago que espera el pedido
 • contraentrega 1001 — el pedido va a domicilio (contraentrega)
 • shalom 1001 (o "sin cobertura 1001") — no hay llegada a domicilio: va a la agencia Shalom más cercana y Zöe se lo explica al cliente
 • subir — lista de pedidos contraentrega para programar con el courier
@@ -1395,6 +1396,12 @@ async function comandoDueno(texto, opts = {}) {
 
   // "5001 agencia" / "#5001 en agencia" / "5001 llegó" → igual que "agencia 5001"
   if (/^#?\d{3,6}$/.test(tokens[0] || '') && /^(agencia|llego|llegó|en)$/i.test(tokens[1] || '')) tokens.splice(0, tokens.length, 'agencia', tokens[0]);
+  // "Pago 5007", "pagó 5007", "#5007 pagado", "confirmar pago del pedido 5007" → igual que "pagado 5007".
+  // Solo si el mensaje entero dice eso: "no pagó 5007" o "¿pagó 5007?" no confirman nada.
+  const frase = tokens.join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s.!]+$/, '');
+  const PAGO = '(?:ya )?(?:pago|pagado|pagada|(?:confirmar|confirmado|confirmo|confirma)(?: el)?(?: pago)?)';
+  const pagoDe = frase.match(new RegExp(`^${PAGO}(?: del?)?(?: el)?(?: pedido)? #?(\\d{4,6})$`)) || frase.match(new RegExp(`^(?:pedido )?#?(\\d{4,6}) ${PAGO}$`));
+  if (pagoDe) tokens.splice(0, tokens.length, 'pagado', pagoDe[1]);
   const [cmd, ...args] = tokens;
   let c = (cmd || '').toLowerCase();
   if (['contraentrega', 'domicilio', 'courier'].includes(c)) c = 'aliclik';
@@ -1423,6 +1430,7 @@ async function comandoDueno(texto, opts = {}) {
     return responder(resumen(d.ultimoResumen?.hora || new Date(Date.now() - 24 * 3600e3).toISOString()));
   }
   if (c === 'borrar' && /^prueba$/i.test(args[0] || '')) return responder(await borrarPrueba(String(args[1] || '').replace('#', '')));
+  if (c === 'borrar' && /\d/.test(texto)) return responder(`Para borrar un pedido de prueba, escríbelo así: "borrar prueba ${texto.match(/\d+/)[0]}".`);
   if (c === 'hoy') {
     const lima = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
     return responder(resumen(new Date(lima + 'T05:00:00Z').toISOString()));

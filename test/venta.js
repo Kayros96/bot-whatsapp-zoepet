@@ -326,6 +326,16 @@ const ok = (m) => log('✔', m);
   T = '51911000399'; await di(T, 'quiero 2 sprays'); r = await di(T, 'soy de Trujillo'); assert.match(r.txt, /A provincia te lo enviamos/);
   ok('Lima o provincia: se deduce del formulario y solo pregunta si el distrito existe en los dos lados');
 
+  // El dueño confirma el pago con sus palabras; una negación o una pregunta no confirma
+  const dueño = (t) => bot.mensajeCliente('51900000000', { texto: t });
+  for (const [i, t] of ['Pago N', 'pagó N', '#N pagado', 'Confirmar pago del pedido N', 'Pagado N.', 'pagado #N'].entries()) {
+    await llena(`Calle Dos ${i}`, 'Ate'); p = pedido(T); const num = p.numero;
+    for (const no of ['no pagó N', '¿pagó N?', 'N no pagado', 'falta pago N']) { await dueño(no.replace('N', num)); assert.strictEqual(db.pedido(num).estado, 'pendiente_adelanto', no); }
+    await dueño(t.replace('N', num)); assert.notStrictEqual(db.pedido(num).estado, 'pendiente_adelanto', t);
+  }
+  await dueño('Borrar pedido 5006'); assert.match(dueno(), /borrar prueba 5006/);
+  ok('Pago confirmado a mano: "pago 5007", "5007 pagado"... y nunca con una negación o pregunta');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
