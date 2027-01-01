@@ -1387,7 +1387,7 @@ const AYUDA = `Comandos:
 • borrar prueba 1001 — borra un pedido tuyo de prueba y la memoria de ese chat, para probar desde cero
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
 • no funcionó 9XXXXXXXX — no mandarle más promociones y marcarlo en rojo en la hoja de clientes
-• campaña — cómo va la campaña a clientes antiguos (también: campaña prueba 9XXXXXXXX, campaña iniciar, campaña parar)
+• campaña — cómo va la campaña a clientes antiguos (también: campaña prueba 9XXXXXXXX, campaña bloque 1, campaña parar)
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto

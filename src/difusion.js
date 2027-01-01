@@ -1,5 +1,5 @@
 // Campaña para volver a hablar con los clientes de antes de Zöe: una plantilla con la imagen de su vale de S/ 10, a 100 por día.
-//  · Nada sale solo: el dueño la enciende con "campaña iniciar" y la frena con "campaña parar".
+//  · Nada sale solo: el dueño autoriza UN bloque de 100 con "campaña bloque 1"; al terminarlo se apaga. Se frena con "campaña parar".
 //  · La lista (nombre y celular) NO va en el repositorio, que es público: se carga en POST /api/difusion/lista y vive en la base de datos del servidor.
 //  · A cada cliente se le escribe una sola vez. No se escribe a quien ya respondió si quiere promociones, pidió por aquí o está conversando.
 const path = require('path');
@@ -25,12 +25,15 @@ const esDelEquipo = (tel) => tel === config.ownerPhone || config.equipo.includes
 
 function cargar(lista) {
   const vistos = new Set();
-  const clientes = (Array.isArray(lista) ? lista : []).map((x) => ({ tel: String(x?.tel || '').replace(/\D/g, ''), nombre: String(x?.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 40) }))
-    .filter((x) => /^519\d{8}$/.test(x.tel) && x.nombre && !vistos.has(x.tel) && vistos.add(x.tel));
+  const clientes = (Array.isArray(lista) ? lista : []).map((x) => ({ tel: String(x?.tel || '').replace(/\D/g, ''), nombre: String(x?.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 40), bloque: Number(x?.bloque) || 0, agencia: Number(x?.agencia) || 0 }))
+    .filter((x) => /^519\d{8}$/.test(x.tel) && x.nombre && Number.isInteger(x.bloque) && x.bloque > 0 && !vistos.has(x.tel) && vistos.add(x.tel));
   est().clientes = clientes; db.guardar();
   return clientes.length;
 }
 
+const delBloque = (n) => est().clientes.filter((c) => c.bloque === n);
+// Agencia Shalom (id de contenido/agencias-shalom.json) donde recogió su última compra, o 0. Solo las reconocidas sin dudas; se le pregunta, no se da por hecha
+const agenciaDe = (tel) => est().clientes.find((c) => c.tel.slice(-9) === String(tel || '').replace(/\D/g, '').slice(-9))?.agencia || 0;
 const enviadoPorId = (id) => (id ? Object.entries(est().enviados).find(([, e]) => e.id === id) : null);
 
 // Por qué no se le escribe (o '' si le toca)
@@ -56,21 +59,21 @@ async function mandar(tel, nombre) {
 }
 function frenar(motivo) {
   const e = est(); e.activa = false; e.motivo = motivo; db.guardar();
-  return wa.avisarDueno(`⛔ Frené la campaña: ${motivo}. No saldrá ningún mensaje más hasta que escribas *campaña iniciar*.`);
+  return wa.avisarDueno(`⛔ Frené la campaña: ${motivo}. No saldrá ningún mensaje más hasta que lo autorices otra vez con *campaña bloque ${e.bloque || 1}*.`);
 }
 
 let enviando = false;
 // Se llama cada 10 minutos. Completa los 100 del día; si el servidor se reinicia a medias, sigue donde quedó
 async function revisar(ms = Date.now(), espera = config.dryRun ? 0 : 1500) {
   const e = est(), hoy = hoyLima(ms), hora = new Date(ms - 5 * 3600e3).getUTCHours();
-  if (!e.activa || enviando || hora < HORA_INICIO || hora >= HORA_FIN) return 0;
+  if (!e.activa || !e.bloque || enviando || hora < HORA_INICIO || hora >= HORA_FIN) return 0;
   const deHoy = () => Object.values(e.enviados).filter((x) => x.dia === hoy).length;
   const cupo = POR_DIA - deHoy();
   if (cupo <= 0) return 0;
   enviando = true;
   let n = 0, seguidos = 0;
   try {
-    for (const { tel, nombre } of e.clientes) {
+    for (const { tel, nombre } of delBloque(e.bloque)) {
       if (!e.activa || n >= cupo) break;
       if (excluido(tel, ms)) continue;
       e.enviados[tel] = { dia: hoy, estado: 'enviando' }; db.guardar(); // antes de enviar: nunca sale dos veces
@@ -86,9 +89,12 @@ async function revisar(ms = Date.now(), espera = config.dryRun ? 0 : 1500) {
       } else { seguidos = 0; Object.assign(e.enviados[tel], { estado: 'enviado', id: r?.messages?.[0]?.id || '' }); db.guardar(); }
       if (espera) await new Promise((ok) => setTimeout(ok, espera));
     }
-    if (e.activa && !e.clientes.some((c) => !e.enviados[c.tel] && !['ya respondió', 'ya pidió por aquí', 'equipo'].includes(excluido(c.tel, ms)))) {
-      e.activa = false; db.guardar(); await wa.avisarDueno(`🏁 Terminó la campaña: ya se le escribió a toda la lista.\n\n${resumen()}`);
-    } else if (e.activa && n) await wa.avisarDueno(`📣 Campaña de hoy: salieron ${deHoy()} mensajes.\n\n${resumen()}`);
+    // Recorrió todo el bloque: se apaga. El siguiente necesita otro comando. (Si se acabó el cupo del día, sigue mañana con el mismo bloque)
+    if (e.activa && !delBloque(e.bloque).some((c) => !excluido(c.tel, ms))) {
+      const saltados = delBloque(e.bloque).filter((c) => !e.enviados[c.tel]).length, sigue = e.clientes.some((c) => c.bloque === e.bloque + 1);
+      e.activa = false; db.guardar();
+      await wa.avisarDueno(`🏁 Terminó el *bloque ${e.bloque}*: salieron ${deHoy()} mensajes hoy${saltados ? ` y salté a ${saltados} (están conversando, ya pidieron o no quieren promociones)` : ''}.\n\n${resumen()}\n\n${sigue ? `No saldrá nada más hasta que escribas *campaña bloque ${e.bloque + 1}*.` : 'Era el último bloque.'}`);
+    }
   } finally { enviando = false; }
   return n;
 }
@@ -145,7 +151,7 @@ const ESTADO_PLANTILLA = { APPROVED: 'aprobada ✅', PENDING: 'en revisión ⏳'
 // "campaña …" desde el número del dueño
 async function comando(args) {
   const e = est(), que = (args[0] || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (que === 'parar' || que === 'pausar') { e.activa = false; e.motivo = 'la paraste tú'; db.guardar(); return '⏸️ Campaña parada. No saldrá ningún mensaje más hasta que escribas *campaña iniciar*.'; }
+  if (que === 'parar' || que === 'pausar') { e.activa = false; e.motivo = 'la paraste tú'; db.guardar(); return '⏸️ Campaña parada. No saldrá ningún mensaje más hasta que autorices un bloque.'; }
   if (que === 'plantilla') {
     const { waba, t } = await plantilla();
     if (t) return `El mensaje ya está en Meta: ${ESTADO_PLANTILLA[t.status] || t.status}${t.status === 'REJECTED' ? ` (${t.rejected_reason || 'sin motivo'})` : ''}.`;
@@ -177,26 +183,32 @@ async function comando(args) {
       ? await wa.enviarJunto(tel, textoPara(nombre), { foto: info.urlImagen(IMAGEN), botones: [[SI, BOTONES[0]], [NO, BOTONES[1]]] })
       : await wa.enviarPlantilla(tel, PLANTILLA, IDIOMA, [nombre], [SI, NO], info.urlImagen(IMAGEN));
     if (r?.error) { vale.devolver(tel, antes); return `❌ No se pudo enviar la prueba (${r.error.code || ''}): ${String(r.error.message || '').slice(0, 200)}`; }
-    if (!libre) e.probada = new Date().toISOString(); // para encender la campaña hace falta probar la plantilla de verdad
+    if (!libre) e.probada = new Date().toISOString(); // para autorizar un bloque hace falta probar la plantilla de verdad
     db.guardar();
     const pausa = db.get().pausas?.[tel];
     return `📱 Prueba enviada${ped ? ` al celular del #${ped.numero}` : ` a ${cel}`}. Toca los botones como si fueras cliente.${vale.usado(tel) ? '\n⚠️ Ese celular ya usó su vale: verá los precios normales.' : ''}${pausa && Date.parse(pausa) > Date.now() ? '\n⚠️ Zöe está en pausa en ese chat porque alguien respondió desde la app. Escribe *#zoe* en ese chat para reactivarla.' : ''}`;
   }
-  if (que === 'iniciar') {
+  if (que === 'iniciar') return 'Ahora se autoriza bloque por bloque. Ej: campaña bloque 1';
+  if (que === 'bloque') {
+    const n = Number(args[1]), ultimo = Math.max(0, ...e.clientes.map((c) => c.bloque));
     if (!config.vale.activo) return 'Falta encender el vale de la campaña (VALE_ACTIVO).';
-    if (!e.clientes.length) return 'Falta cargar la lista de clientes.';
+    if (!ultimo) return 'Falta cargar la lista de clientes.';
+    if (args.length !== 2 || !delBloque(n).length) return `Dime qué bloque autorizas, del 1 al ${ultimo}. Ej: campaña bloque 1`;
+    if (e.activa) return e.bloque === n ? `El bloque ${n} ya está autorizado.` : `Todavía está saliendo el bloque ${e.bloque}. Espera a que termine o escribe *campaña parar*.`;
     if (!e.probada) return 'Primero haz la prueba con el mensaje ya aprobado por Meta: campaña prueba 987654321';
+    const quedan = delBloque(n).filter((c) => !excluido(c.tel, Date.now())).length;
+    if (!quedan) return `En el bloque ${n} ya no queda nadie por escribirle.`;
     const { t } = await plantilla();
     if (t?.status !== 'APPROVED') return `Meta todavía no aprueba el mensaje (${t ? ESTADO_PLANTILLA[t.status] || t.status : 'sin crear'}).`;
-    e.activa = true; delete e.motivo; db.guardar();
-    return `🚀 Campaña encendida: hasta ${POR_DIA} clientes por día, desde las ${HORA_INICIO} a. m. Para frenarla, escribe *campaña parar*.`;
+    e.activa = true; e.bloque = n; delete e.motivo; db.guardar();
+    return `🚀 Autorizaste el *bloque ${n}*: ${quedan} clientes. Sale entre ${HORA_INICIO} a. m. y 8 p. m., máximo ${POR_DIA} por día; si ahora está fuera de ese horario, sale en el próximo. Solo este bloque. Para frenarlo: *campaña parar*.`;
   }
   let meta;
   try {
     const { t } = await plantilla(), num = await wa.numeroMeta();
     meta = `Mensaje en Meta: ${t ? ESTADO_PLANTILLA[t.status] || t.status : 'sin crear'}\nCalidad del número: ${num.calidad} · Límite por día: ${num.limite}`;
   } catch (x) { meta = `No pude consultar a Meta: ${x.message}`; }
-  return `📣 *Campaña a clientes antiguos*: ${e.activa ? 'encendida 🟢' : `apagada ⚪${e.motivo ? ` (${e.motivo})` : ''}`}\n${meta}\n\n${resumen()}\n\nComandos: campaña plantilla · campaña prueba 9XXXXXXXX · campaña iniciar · campaña parar`;
+  return `📣 *Campaña a clientes antiguos*: ${e.activa ? `saliendo el bloque ${e.bloque} 🟢` : `apagada ⚪${e.motivo ? ` (${e.motivo})` : ''}`}\n${meta}\n\n${resumen()}\n\nComandos: campaña plantilla · campaña prueba 9XXXXXXXX · campaña bloque 1 · campaña parar`;
 }
 
-module.exports = { celularDe, anotar, SI, NO, PLANTILLA, TEXTO, POR_DIA, cargar, revisar, alEstado, esRespuesta, responder, resumen, comando, excluido };
+module.exports = { agenciaDe, celularDe, anotar, SI, NO, PLANTILLA, TEXTO, POR_DIA, cargar, revisar, alEstado, esRespuesta, responder, resumen, comando, excluido };
