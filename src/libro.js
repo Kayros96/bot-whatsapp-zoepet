@@ -57,10 +57,10 @@ function ofrecer(p, ya) {
   p.libroOfrecido ||= new Date().toISOString(); db.guardarPedido(p);
   return reclamalo(ya);
 }
+const mandar = (tel, texto) => wa.enviarDocumentoPrivado(tel, archivo(), 'Manual-de-primeros-auxilios-ZOE-PET.pdf', texto);
 async function entregar(p, tel = p.telefono) {
   p.libroEnviado = new Date().toISOString(); db.guardarPedido(p); // antes de enviar: nunca sale dos veces
-  const r = await wa.enviarDocumentoPrivado(tel, archivo(), 'Manual-de-primeros-auxilios-ZOE-PET.pdf',
-    `🥰 *¡Gracias por compartir a tu engreído!*\n🎁 Aquí tienes tu *${NOMBRE}* 📘\n\n🩺 Ante una emergencia, llévalo al veterinario lo antes posible.\n🔒 No publicaremos tu foto ni tu video sin pedirte permiso.`);
+  const r = await mandar(tel, `🥰 *¡Gracias por compartir a tu engreído!*\n🎁 Aquí tienes tu *${NOMBRE}* 📘\n\n🩺 Ante una emergencia, llévalo al veterinario lo antes posible.\n🔒 No publicaremos tu foto ni tu video sin pedirte permiso.`);
   if (r?.error) { delete p.libroEnviado; db.guardarPedido(p); return r; }
   delete p.libroAprobado; borrarFotos(p); db.guardarPedido(p);
   return r;
@@ -159,4 +159,35 @@ async function enviarLista(numeros) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { activo, cifrar, archivo, alVender, toca, recibir, ofrecer, entregar, pagadoTotal, pendientes, pdf, enviarResumen, revisar, leerLista, enviarLista, borrarFotos, carpeta };
+// ---------- El libro solo (S/ 70 en la tienda): no es un pedido de sprays ni pide foto; sale cuando el dueño confirma el pago ----------
+const ventas = () => (db.get().librosVendidos ||= []);
+const ventaAbierta = (tel, ms = Date.now()) => ventas().find((v) => v.tel === tel && v.estado !== 'enviado' && ms - Date.parse(v.creado) < 72 * HORA);
+const recienComprado = (tel, ms = Date.now()) => ventas().some((v) => v.tel === tel && v.estado === 'enviado' && ms - Date.parse(v.enviado) < 24 * HORA);
+function quiereComprar(texto) {
+  const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!activo() || !config.libro.precio || !/\b(libro|manual)\b/.test(t)) return false;
+  if (/\b(sprays?|frascos?|promo\w*|regalo|gratis|mi (libro|manual)|no)\b/.test(t)) return false; // pregunta por el regalo o por el producto
+  return /\b(comprar|adquirir|solo el (libro|manual)|cuanto (cuesta|esta|vale|sale)|(que )?precio)\b/.test(t);
+}
+function abrirVenta(tel) {
+  const ya = ventaAbierta(tel);
+  if (ya) return ya;
+  const d = db.get(), v = { id: `L${(d.siguienteLibro = (d.siguienteLibro || 0) + 1)}`, tel, estado: 'espera', creado: new Date().toISOString() };
+  ventas().push(v); db.guardar();
+  return v;
+}
+async function entregarVenta(id) {
+  const v = ventas().find((x) => x.id === id.toUpperCase());
+  if (!v) return `No encuentro la venta ${id.toUpperCase()}.`;
+  if (v.estado === 'enviado') return `✅ ${v.id} ya tenía su libro. No lo envié otra vez.`;
+  const antes = v.estado;
+  Object.assign(v, { estado: 'enviado', enviado: new Date().toISOString() }); db.guardar(); // antes de enviar: nunca sale dos veces
+  const r = await mandar(v.tel, `🥰 *¡Gracias por tu compra!*\n📘 Aquí tienes tu *${NOMBRE}*. Guárdalo en tu celular.\n\n🩺 Ante una emergencia, llévalo al veterinario lo antes posible.`).catch((e) => ({ error: e.message }));
+  if (r?.error) { v.estado = antes; delete v.enviado; db.guardar(); return `❌ No pude enviar el libro de ${v.id}. Si no te escribe hace más de 24 h, WhatsApp no lo deja.`; }
+  // Su Yape ya no queda "sin pedido", para que no se confunda con el saldo de otro cliente
+  const d = db.get(), suyos = (d.pagosSinPedido || []).filter((x) => Math.abs(x.monto - config.libro.precio) < 0.01 && Date.parse(x.recibido) >= Date.parse(v.creado));
+  if (suyos.length === 1) { d.pagosSinPedido.splice(d.pagosSinPedido.indexOf(suyos[0]), 1); db.guardar(); }
+  return `📘 Libro enviado (${v.id}, ${v.tel}).`;
+}
+
+module.exports = { quiereComprar, ventaAbierta, abrirVenta, entregarVenta, recienComprado, activo, cifrar, archivo, alVender, toca, recibir, ofrecer, entregar, pagadoTotal, pendientes, pdf, enviarResumen, revisar, leerLista, enviarLista, borrarFotos, carpeta };

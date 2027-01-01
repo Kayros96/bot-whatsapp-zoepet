@@ -441,6 +441,15 @@ const ok = (m) => log('✔', m);
     T = '51911000808'; r = await di(T, 'hola'); assert.strictEqual(r.filter(doc).length, 1, 'sale cuando vuelve a escribir'); r = await di(T, 'gracias'); assert.ok(!r.some(doc));
     T = '51911000806'; r = await manda(`entregado ${num.lima}`); assert.strictEqual(r.length, 1); assert.ok(cuerpo(r[0]).length <= 1024); r = await lista(`${num.lima} 00`); assert.strictEqual(r.length, 1); r = await di(T, '', foto); assert.strictEqual(r.length, 0);
     await manda(`libro ${num.sin}`); assert.match(dueno(), /Libro enviado/);
+    // El libro solo, a S/ 70: no es un pedido de sprays, no pide foto de la mascota y sale cuando el dueño confirma
+    li.precio = 70; const pide = '¡Hola ZÖE-PET! Quiero comprar el libro digital "Manual de primeros auxilios para perros y gatos" a S/ 70.';
+    T = '51911000810'; r = await di(T, pide); assert.strictEqual(r.length, 1); assert.match(r.txt, /Libro digital en PDF: \*S\/ 70\*[\s\S]*Yape o Plin[\s\S]*captura[\s\S]*gratis/); assert.deepStrictEqual(casillas(r[0]), ['🔥 Ver promociones']); assert.ok(!pedido(T));
+    r = await di(T, '', foto); assert.match(r.txt, /Apenas confirmemos tu pago/); assert.ok(!r.some(doc)); assert.match(dueno(), /\*L1\*: 51911000810 mandó su pago[\s\S]*\*libro L1\*/); r = await di(T, '', foto); assert.strictEqual(r.length, 0);
+    db.get().pagosSinPedido.push({ monto: 70, nombre: 'Prueba Ficticia', recibido: new Date().toISOString() }); n = db.get().pagosSinPedido.length; r = await manda('libro L1'); assert.strictEqual(r.length, 1); assert.ok(doc(r[0]) && r[0].document.id); assert.match(r[0].document.caption, /Gracias por tu compra/); assert.strictEqual(db.get().pagosSinPedido.length, n - 1);
+    r = await manda('libro l1'); assert.strictEqual(r.length, 0); assert.match(dueno(), /ya tenía su libro/); r = await di(T, 'muchas gracias'); assert.strictEqual(r.length, 0); r = await di(T, 'promociones'); assert.match(r.txt, /nuestras promociones/);
+    T = '51911000811'; r = await di(T, '¿cuánto cuesta el libro?'); assert.match(r.txt, /S\/ 70/); r = await di(T, '🔥 Ver promociones', { boton: 'precios' }); assert.match(r.txt, /nuestras promociones/); await di(T, 'quiero 1 spray para Lima'); r = await di(T, 'Rosa Prueba Ficticia, 11112222, 900011177, Calle Uno 1, Ate'); assert.ok(pedido(T)); await di(T, '', foto); assert.doesNotMatch(dueno(), /\*L2\*/, 'su comprobante es el del pedido');
+    for (const x of ['quiero comprar el spray y el libro', '¿el libro es gratis?', 'quiero mi libro', 'el manual de regalo cuánto cuesta', 'quiero comprar 2 sprays']) assert.ok(!lib.quiereComprar(x), x);
+    li.precio = 0; assert.ok(!lib.quiereComprar(pide));
     li.activo = false; [li.archivo, li.clave] = original; fs.rmSync(prueba); }
   ok('Libro de regalo: apagado, resumen de la noche, lista con 00, una sola vez, Shalom y contra entrega');
 
