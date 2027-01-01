@@ -3,8 +3,8 @@
 //   1 x Pack 2 unidades: S/ 120
 //   Total: S/ 120 (envío gratis, pago contra entrega)
 //   Nombre: Juan Carlos
-//   Celular: 926814546
-//   Dirección: Guardia civil 881
+//   Celular: 900011133
+//   Dirección: Calle Inventada 100
 //   Distrito: San Isidro
 //   Provincia: Lima
 //   Departamento: Lima

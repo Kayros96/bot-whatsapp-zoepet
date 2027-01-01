@@ -66,7 +66,7 @@ const RE_MISMO = /^(?:(?:celular|cel|telefono|whatsapp|numero)(?: con whatsapp)?
 const RE_DIRECCION = /\b(av|avda|avenida|jr|jiron|calle|ca|psje|pasaje|mz|mza|manzana|lt|lote|urb|urbanizacion|asoc|aahh|block|dpto|cdra|cuadra|carretera|km|sector|condominio|nro|sn)\b/;
 
 // Lee los datos como los escribe la gente: con etiquetas, sueltos por líneas o separados por comas
-function leerDatos(texto, tiene, esZona) {
+function leerDatos(texto, tiene, esZona, lima = false) {
   const d = {};
   let lineas = String(texto || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
   if (lineas.length === 1 && lineas[0].split(',').length >= 3) lineas = lineas[0].split(',').map((l) => l.trim()).filter(Boolean);
@@ -79,7 +79,7 @@ function leerDatos(texto, tiene, esZona) {
       const v = e[2].trim();
       if (!v) continue;
       if (campo[0] === 'dni') { const x = v.replace(/[\s.-]/g, '').match(/\d{8,9}/); if (x) d.dni = x[0]; }
-      else if (campo[0] === 'celular') { const x = v.replace(/\D/g, '').match(/(?:51)?9\d{8}$/); if (x) d.celular = normalizarTelefono(x[0]); }
+      else if (campo[0] === 'celular') { const x = v.replace(/\D/g, '').match(/(?:51)?9\d{8}$/); if (x) d.celular = normalizarTelefono(x[0]); else if (/\d{6,}/.test(v.replace(/\D/g, ''))) d.celularMalo = v.replace(/\D/g, ''); }
       else d[campo[0]] = v;
       continue;
     }
@@ -90,6 +90,8 @@ function leerDatos(texto, tiene, esZona) {
     const dni = resto.match(/(?:^|\D)(\d{8})(?!\d)/);
     if (dni) { d.dni ||= dni[1]; resto = resto.replace(dni[1], ' '); }
     resto = resto.replace(/\b(dni|cel(ular)?|tel[eé]fono|mi nombre es|me llamo|soy|vivo en)\b\s*:?/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '');
+    // Un celular con dígitos de más o de menos ("9000111222")
+    if (!cel && !dni && /^\+?[\d\s-]+$/.test(resto) && /^(51)?9\d{5,10}$/.test(resto.replace(/\D/g, ''))) { d.celularMalo = resto.replace(/\D/g, ''); continue; }
     if (!/\p{L}{2,}/u.test(resto)) continue;
     const n = norm(resto);
     if (/\b(shalom|agencia)\b/.test(n)) { d.agencia ||= resto; continue; }
@@ -105,6 +107,7 @@ function leerDatos(texto, tiene, esZona) {
       if (tiene.distrito) { d.nombre = `${tiene.nombre} ${resto}`; continue; }
     }
     if (!tiene.distrito && !d.distrito && (tiene.nombre || d.nombre) && n.split(' ').length <= 5) d.distrito = resto;
+    else if (lima && (tiene.distrito || d.distrito)) d.referencia ||= resto; // en Lima, después del distrito va la referencia ("frente al parque")
     else if (!tiene.provincia && !d.provincia && (tiene.distrito || d.distrito) && n.split(' ').length <= 4) d.provincia = resto;
   }
   return d;
@@ -181,10 +184,11 @@ function pedirDatos(tel, v) {
 
 const pedirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); return wa.enviarTexto(tel, `${intro}🏪 *¿Cuál es la agencia Shalom más cercana a ti?*\nEscríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").\n\n🤔 Si no la conoces, escribe *no sé* y te ayudamos a ubicarla.`); };
 
-const pedirLoQueFalta = (tel, f, algo) => wa.enviarTexto(tel, [
+const pedirLoQueFalta = (tel, f, algo, malo) => wa.enviarTexto(tel, [
+  ...(malo ? [`🔎 El celular que me pusiste (*${malo}*) tiene ${malo.length} dígitos y deben ser *9*. ¿Me lo escribes otra vez?`, ''] : []),
   algo ? '✅ ¡Anotado! Solo me falta:' : '🐾 Para preparar tu envío me falta:', '', ...f.map((c) => ETIQUETA[c]),
   ...(f.includes('nombre') ? ['', '💡 Escríbelo completo, como en tu DNI (nombre y dos apellidos). Lo piden para entregarte el pedido.'] : []),
-  ...(f.includes('celular') ? ['', '📲 El courier te llama o te escribe a ese número para confirmar la entrega. Si es este mismo WhatsApp, responde *el mismo*.'] : []),
+  ...(f.includes('celular') && !malo ? ['', `📲 El courier te llama o te escribe a ese número para confirmar la entrega.${/^\d{9,15}$/.test(tel) ? ' Si es este mismo WhatsApp, responde *el mismo*.' : ''}`] : []),
 ].join('\n'));
 
 // El cliente suele mandar sus datos en varios mensajes seguidos: esperamos un momento antes de responder
@@ -272,11 +276,15 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
   }
 
   if (v.paso === 'datos') {
-    const leido = leerDatos(texto, v.datos, (x) => Boolean(h.zonaConocida(x)));
-    const { agencia, ...datos } = leido;
+    const leido = leerDatos(texto, v.datos, (x) => Boolean(h.zonaConocida(x)), v.zona === 'lima');
+    const { agencia, celularMalo, ...datos } = leido;
     if (agencia) v.agencia = agencia;
     Object.assign(v.datos, datos);
     if (!v.datos.celular && /^\d{9,15}$/.test(tel) && texto.split(/\n|,/).some((l) => RE_MISMO.test(norm(l)))) { v.datos.celular = tel; leido.celular = tel; }
+    // Ya dio su número pero con un dígito de más o de menos: no se le vuelve a pedir, queda el WhatsApp desde el que escribe y lo ve en su resumen
+    // (si WhatsApp oculta su número, tel no es un celular: se le explica qué tiene mal)
+    if (celularMalo && !v.datos.celular) { v.celularMalo = celularMalo; if (/^519\d{8}$/.test(tel)) v.datos.celular = tel; }
+    else if (datos.celular) v.celularMalo = '';
     // Se equivocó de zona: escribió un distrito de Lima en "provincia" o al revés
     const real = v.datos.provincia ? h.zonaDe(v.datos.provincia) : null;
     if (real) v.zona = real;
@@ -286,7 +294,7 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
       const w = venta(tel);
       if (!w || w.paso !== 'datos') return;
       const f = faltan(w);
-      if (f.length) return pedirLoQueFalta(tel, f, algo);
+      if (f.length) return pedirLoQueFalta(tel, f, algo, !w.datos.celular && w.celularMalo);
       return cerrar(tel, w, h);
     });
     return true;
@@ -296,7 +304,6 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
     if (norm(texto).length < 3 || /^(si|ok|okey|listo|ya|gracias|bueno|claro)$/.test(norm(texto))) { await pedirAgencia(tel, v, ''); return true; }
     v.agencia = /\b(no se|no conozco|no sabria|cual|donde|ayuda)\b/.test(norm(texto)) ? 'Por confirmar' : texto.trim().slice(0, 200);
     poner(tel, v);
-    if (v.agencia === 'Por confirmar') await wa.enviarTexto(tel, `🙌 ¡No te preocupes! Buscamos la agencia Shalom más cercana a *${v.datos.distrito}* y te la confirmamos por aquí 🏪`);
     await cerrar(tel, v, h);
     return true;
   }

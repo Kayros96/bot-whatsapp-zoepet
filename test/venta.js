@@ -15,7 +15,7 @@ const casillas = (m) => (m.interactive?.action?.buttons || []).map((b) => b.repl
 async function di(tel, texto, extra = {}) {
   const n = wa.enviados.length;
   await bot.mensajeCliente(tel, { texto, ...extra });
-  const r = wa.enviados.slice(n).filter((m) => m.to === tel);
+  const r = wa.enviados.slice(n).filter((m) => (m.to || m.recipient) === tel);
   if (ver) { log(`\n🧑 ${extra.esImagen ? '[foto] ' : ''}${texto}`); r.forEach((m) => log(`🤖 ${cuerpo(m)}${casillas(m).length ? `\n   [ ${casillas(m).join(' | ')} ]` : ''}`)); }
   for (const m of r) { // límites de WhatsApp
     casillas(m).forEach((t) => assert.ok(t.length <= 20, t)); assert.ok(cuerpo(m).length <= (m.interactive ? 1024 : 4096));
@@ -43,7 +43,7 @@ const ok = (m) => log('✔', m);
   r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.match(r.txt, /verificando tu pago/); assert.strictEqual(p.estado, 'pendiente_adelanto'); assert.match(dueno(), /mandó su comprobante[\s\S]*pagado 5001/);
   let n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: 'pagado 5001' });
   let t = wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join('\n'); if (ver) log('🤖 ' + t);
-  assert.match(t, /Pago recibido[\s\S]*Circunvalación[\s\S]*2 a 3 días/); assert.doesNotMatch(t, /cuál es la agencia/); assert.match(cuerpo(wa.enviados.slice(n).filter((m) => m.to === T).at(-1)), /ubicación de Google Maps de tu agencia Shalom/);
+  assert.match(t, /Pago recibido[\s\S]*Circunvalación[\s\S]*2 a 3 días/); assert.doesNotMatch(t, /cuál es la agencia/); assert.doesNotMatch(t, /Google Maps|broche de oro/); { const q = wa.enviados.slice(n).filter((m) => m.to === T); assert.strictEqual(q.length, 1, 'pago, ficha, uso y Facebook en un mensaje'); assert.match(foto(q[0]), /ficha-y-uso\.jpg/); assert.match(JSON.stringify(q[0].interactive.action), /Síguenos en Facebook/); }
   r = await di(T, 'https://maps.app.goo.gl/AbC12345'); assert.match(r.txt, /ubicación de tu agencia/); assert.strictEqual(r.length, 1); assert.strictEqual(p.ubicacion, 'https://maps.app.goo.gl/AbC12345'); assert.match(dueno(), /Ubicación de #5001[\s\S]*AbC12345/); assert.strictEqual(p.estado, 'por_enviar_shalom');
   ok('Provincia: promo → datos → agencia → seña → comprobante → pago confirmado y plazo');
 
@@ -59,14 +59,14 @@ const ok = (m) => log('✔', m);
   assert.deepStrictEqual([p.nombre, p.direccion, p.distrito, p.provincia, p.tipoEnvio, p.total], ['Juan Paz Soldán', 'Av. Brasil 5001, dpto 302', 'Jesús María', 'Lima', 'aliclik', 150]);
   assert.match(r.txt, /S\/ 130\.00\*, lo pagas \*cuando lo tengas en tus manos/); assert.strictEqual(db.pedido('5001').telefono, '51911000001');
   assert.strictEqual((await yape('Yape! JUAN PAZ te envió un pago por S/ 20')).resultado, 'confirmado');
-  assert.match(wa.enviados.filter((m) => m.to === T).map(cuerpo).join('\n'), /24 horas[\s\S]*Google Maps/);
+  assert.match(wa.enviados.filter((m) => m.to === T).map(cuerpo).join('\n'), /24 horas/);
   ok('Lima: duda a mitad del pedido, nombre corto se vuelve a pedir, Yape automático y 24 horas; "Av. 5001" no toca el pedido #5001');
 
   // 3. Distrito de Lima sin motorizado → Shalom, y no conoce su agencia
   T = '51911000003';
   await di(T, 'quiero 2 frascos para Lima'); assert.strictEqual(venta.venta(T).paso, 'datos');
   r = await di(T, 'Ana Torres Ruiz, 87654321, 999888777, Mz B Lt 4, Pucusana'); assert.match(r.txt, /Pucusana\* todavía no llega nuestro motorizado[\s\S]*agencia/);
-  r = await di(T, 'no sé cuál es'); assert.match(r.txt, /más cercana a \*Pucusana[\s\S]*casi listo/); assert.match(dueno(), /No conoce su agencia/);
+  r = await di(T, 'no sé cuál es'); assert.match(r.txt, /casi listo[\s\S]*más cercana a \*Pucusana/); assert.match(dueno(), /No conoce su agencia/);
   r = await di(T, 'mejor quiero 3 sprays'); assert.match(r.txt, /S\/ 150\.00/); assert.strictEqual(pedido(T).total, 150); assert.strictEqual(db.pedidosPorTelefono(T).length, 1);
   ok('Pucusana → Shalom; "no sé" la agencia → avisa al equipo; cambia de promo sin duplicar el pedido');
 
@@ -91,7 +91,7 @@ const ok = (m) => log('✔', m);
   ok('Dudas reales de los chats, foto sin pedido, venta por mayor y anuncios');
 
   // Corte de Shalom: antes de las 5 PM (Lima) sale hoy; desde las 5 PM, mañana a primera hora
-  for (const [hora, promesa, salida] of [['21:59', /antes de las \*5 PM\*[\s\S]*sale hoy mismo/, /sale hoy mismo/], ['22:00', /confirmada hoy[\s\S]*sale mañana a primera hora/, /sale mañana a primera hora/], ['04:30', /confirmada hoy/, /sale mañana a primera hora/], ['13:00', /antes de las/, /sale hoy mismo/]]) {
+  for (const [hora, promesa, salida] of [['21:59', /antes de las \*5 PM\*[\s\S]*sale hoy mismo/, /sale hoy mismo/], ['22:00', /seña de hoy[\s\S]*sale mañana a primera hora/, /sale mañana a primera hora/], ['04:30', /seña de hoy/, /sale mañana a primera hora/], ['13:00', /antes de las/, /sale hoy mismo/]]) {
     const RealDate = Date, fijo = Date.parse(`2027-01-05T${hora}:00Z`);
     global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [fijo])); } static now() { return fijo; } };
     T = '519110001' + hora.replace(':', '').slice(0, 2);
@@ -107,8 +107,8 @@ const ok = (m) => log('✔', m);
   for (const [cuando, promesa, salida, feriados] of [
     ['2027-01-08T23:00', /sale mañana a primera hora/, /agendado[\s\S]*sale mañana a primera hora/], // viernes 6 PM → sábado
     ['2027-01-09T21:00', /sale hoy mismo[\s\S]*sale el lunes a primera hora/, /sale hoy mismo/], // sábado 4 PM
-    ['2027-01-10T01:00', /separado y agendado[\s\S]*sale el lunes a primera hora/, /separado y agendado[\s\S]*sale el lunes a primera hora/], // sábado 8 PM
-    ['2027-01-10T15:00', /sale mañana lunes a primera hora/, /separado y agendado[\s\S]*sale mañana lunes a primera hora/], // domingo 10 AM
+    ['2027-01-10T01:00', /separado(?: y agendado)?\*[\s\S]*sale el lunes a primera hora/, /separado(?: y agendado)?\*[\s\S]*sale el lunes a primera hora/], // sábado 8 PM
+    ['2027-01-10T15:00', /sale mañana lunes a primera hora/, /separado(?: y agendado)?\*[\s\S]*sale mañana lunes a primera hora/], // domingo 10 AM
     ['2027-01-11T01:00', /sale mañana lunes/, /sale mañana lunes a primera hora/], // domingo 8 PM
     ['2027-01-11T15:00', /sale hoy mismo/, /sale hoy mismo/], // lunes 10 AM
     ['2026-12-31T23:00', /sale el sábado/, /sale el sábado a primera hora/, ['2027-01-01']], // feriado
@@ -129,7 +129,7 @@ const ok = (m) => log('✔', m);
   assert.match(pedido(T).ubicacion, /-15\.5,-70\.1/); n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` });
   assert.ok(!wa.enviados.slice(n).some((m) => m.to === T && /broche de oro/.test(cuerpo(m))), 'no la vuelve a pedir');
   T = '51911000051'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román'); await di(T, 'no sé');
-  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); assert.match(cuerpo(wa.enviados.filter((m) => m.to === T).at(-1)), /ubicación actual[\s\S]*más cercana/);
+  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); assert.match(cuerpo(wa.enviados.filter((m) => m.to === T).at(-1)), /más cercana a[\s\S]*te la confirmamos/);
   r = await di(T, '', { ubicacion: { latitude: -15.4, longitude: -70.2 } }); assert.match(r.txt, /te confirmamos por aquí la agencia/);
   T = '51911000052'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román');
   r = await di(T, 'Shalom Jr. Loreto https://maps.app.goo.gl/XyZ5001'); assert.strictEqual(pedido(T).agenciaShalom, 'Shalom Jr. Loreto'); assert.match(pedido(T).ubicacion, /XyZ5001/);
@@ -141,8 +141,8 @@ const ok = (m) => log('✔', m);
   for (const [u, total, resto, shalom] of [[1, 100, '80.00', '72.00'], [2, 120, '100.00', '92.00'], [3, 150, '130.00', '122.00']]) for (const lima of [true, false]) {
     T = '519110000' + k++;
     r = await di(T, `🐶 ¡Hola ZÖE-PET! Quiero hacer este pedido 🐾\n\n🛍️ 1 x Pack ${u} ${u > 1 ? 'unidades' : 'unidad'}: S/\u00a0${total}\n💰 Total: S/\u00a0${total}\n🚚 Envío gratis\n\n👤 Nombre: Rosa Quispe Mamani\n🪪 DNI / C.E.: 100000${k}\n📱 Celular: 987654321\n🏠 Dirección: Av. Lima 123\n📍 Distrito: ${lima ? 'Miraflores' : 'Yunguyo'}\n📍 Provincia: ${lima ? 'Lima' : 'Yunguyo'}\n📍 Departamento: ${lima ? 'Lima' : 'Puno'}\n\n✅ Deseo confirmar mi pedido 💜`);
-    p = pedido(T); assert.strictEqual(p.unidades, u); assert.match(r[0].text.body, /^🐶 ¡Hola Rosa! Soy \*Zöe\*/); assert.match(r.txt, /seña de S\/ 20\.00/); assert.ok(r.txt.includes(`S/ ${resto}`));
-    if (lima) { assert.match(r.txt, /envío incluido[\s\S]*ya incluido en el precio/); assert.doesNotMatch(r.txt, /Shalom/); } else if (p.tipoEnvio === 'shalom') assert.ok(r.txt.includes(`envío cuesta S/ 8.00, nos depositas solo *S/ ${shalom}*`), r.txt); else assert.fail('Yunguyo debería ir por Shalom: ' + p.tipoEnvio);
+    p = pedido(T); assert.strictEqual(p.unidades, u); assert.strictEqual(r.length, 1, `${cuerpo(r.at(-1)).length} letras`); assert.match(cuerpo(r[0]), /🐶 ¡Hola Rosa! Soy \*Zöe\*/); assert.match(r.txt, /seña de S\/ 20\.00/); assert.ok(r.txt.includes(`S/ ${resto}`));
+    if (lima) { assert.match(r.txt, /envío incluido[\s\S]*ya incluido en el precio/); assert.doesNotMatch(r.txt, /Shalom/); } else if (p.tipoEnvio === 'shalom') assert.ok(r.txt.includes(`envío cuesta S/ 8.00, nos depositas *S/ ${shalom}*`), r.txt); else assert.fail('Yunguyo debería ir por Shalom: ' + p.tipoEnvio);
   }
   ok('Web: presentación corta y seña; Lima con envío incluido; Shalom 80→72, 100→92, 130→122');
 
@@ -166,7 +166,7 @@ const ok = (m) => log('✔', m);
   r = await tocar(T); assert.ok(r.txt.includes(`hasta el ${V.unMes(new Date().toISOString()).split('-').reverse().join('/')}`), 'dura 1 mes'); assert.match(foto(r[0]), /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.match(r.txt, /desde este mismo número/); assert.strictEqual(r.length, 1); assert.deepStrictEqual(casillas(r[0]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
   r = await di(T, '2 sprays · S/ 110'); assert.match(r.txt, /2 sprays por S\/ 110/);
   await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678999, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
-  p = pedido(T); assert.deepStrictEqual([p.total, p.descuento, p.codigoDescuento], [120, 10, 'ZOE10']); assert.match(r.txt, /−S\/ 10\.00[\s\S]*Quedan \*S\/ 90\.00\*[\s\S]*solo \*S\/ 82\.00\*/);
+  p = pedido(T); assert.deepStrictEqual([p.total, p.descuento, p.codigoDescuento], [120, 10, 'ZOE10']); assert.match(r.txt, /−S\/ 10\.00[\s\S]*El resto, \*S\/ 90\.00\*[\s\S]*depositas \*S\/ 82\.00\*/);
   await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` });
   r = await tocar(T); assert.match(r.txt, /Ya usaste tu vale/); assert.match(r.txt, /2 sprays: \*S\/ 120\*/);
   // Tenía un pedido sin pagar: el vale va a ese pedido
@@ -175,13 +175,12 @@ const ok = (m) => log('✔', m);
   await bot.mensajeCliente('51900000000', { texto: 'vale 911000083' }); r = await di('51911000083', 'promociones'); assert.match(r.txt, /S\/ 110/);
   r = await di('51911000085', 'No recibir promociones', { boton: 'NO_PROMOS' }); assert.match(r.txt, /No te enviaremos más promociones/); assert.doesNotMatch(r.txt, /S\/ 1/); assert.ok(db.get().sinPromociones['51911000085']);
   cfg.preguntaPromos = true;
-  // Después de la compra: ubicación → permiso para promociones → gracias → Facebook
+  // Después de la compra: confirmación con Facebook → permiso para promociones → gracias
   for (const [k2, b, resp] of [[86, 'permiso_si', /Gracias[\s\S]*Te avisaremos/], [87, 'permiso_no', /No te enviaremos promociones/]]) {
     T = `519110000${k2}`; await tocar(T); await di(T, '1 spray · S/ 90'); await di(T, 'Provincia'); await di(T, `Rosa Elena Quispe Mamani, 456780${k2}, 987654321, Juliaca, San Román`); await di(T, 'Shalom Juliaca centro');
     n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` });
-    assert.doesNotMatch(wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join(), /Quieres recibir/, 'primero la ubicación');
-    r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1, name: 'Shalom Juliaca' } }); assert.match(r.txt, /Quieres recibir nuestras promociones/); assert.deepStrictEqual(casillas(r.at(-1)), ['Sí, acepto 🎁', 'Por ahora no']);
-    r = await di(T, casillas(r.at(-1))[b === 'permiso_si' ? 0 : 1], { boton: b }); assert.match(r.txt, resp); assert.match(JSON.stringify(r.at(-1)), /cta_url[\s\S]*facebook/); assert.strictEqual(r.at(-1).interactive.header?.image.link.endsWith('/proximos-sorteos.jpg') ?? false, b === 'permiso_si');
+    r = wa.enviados.slice(n).filter((m) => m.to === T); assert.strictEqual(r.length, 2); assert.match(JSON.stringify(r[0]), /cta_url[\s\S]*facebook/); assert.match(cuerpo(r[1]), /Quieres recibir nuestras promociones/); assert.deepStrictEqual(casillas(r.at(-1)), ['Sí, acepto 🎁', 'Por ahora no']);
+    r = await di(T, casillas(r.at(-1))[b === 'permiso_si' ? 0 : 1], { boton: b }); assert.match(r.txt, resp); assert.strictEqual(r.length, 1, 'Facebook ya se mandó');
     assert.strictEqual(db.get().permisos[T].acepta, b === 'permiso_si'); assert.strictEqual(Boolean(db.get().sinPromociones[T]), b === 'permiso_no');
     r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1 } }); assert.doesNotMatch(r.txt, /Quieres recibir/, 'se pregunta una vez');
   }
@@ -189,28 +188,28 @@ const ok = (m) => log('✔', m);
   // También a quien compra sin vale; con el interruptor apagado, a nadie
   for (const [num, encendido] of [[88, true], [89, false]]) { cfg.preguntaPromos = encendido;
   T = `519110000${num}`; await di(T, 'quiero 1 spray para provincia'); await di(T, `Rosa Elena Quispe Mamani, 456780${num}, 987654321, Juliaca, San Román`); await di(T, 'Shalom Juliaca centro');
-  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1 } }); assert.strictEqual(/Quieres recibir/.test(r.txt), encendido); }
+  n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); assert.strictEqual(wa.enviados.slice(n).some((m) => m.to === T && /Quieres recibir/.test(cuerpo(m))), encendido); }
   // Cliente nuevo: al confirmar que recibió, su vale para otra compra (aunque la campaña esté apagada o vencida)
   vc.activo = false; vc.nuevos = true; cfg.preguntaPromos = false; T = '51911000090';
   await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678090, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, 'promociones'); assert.doesNotMatch(r.txt, /ZOE10/, 'antes de recibir no hay vale');
   n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); let env = wa.enviados.slice(n).filter((m) => m.to === T);
   const vence = new Date(Date.now() + 90 * 864e5 - 5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('/');
-  assert.ok(cuerpo(env.at(-1)).includes(`Vence el *${vence}*`), cuerpo(env.at(-1))); assert.match(cuerpo(env.at(-1)), /Guárdalo[\s\S]*ZOE10/); assert.match(foto(env.at(-1)), /vale-proxima-compra/);
+  assert.ok(cuerpo(env.at(-1)).includes(`Vence el *${vence}*`), cuerpo(env.at(-1))); assert.match(cuerpo(env.at(-1)), /Cómo aplicarlo[\s\S]*2 rociadas[\s\S]*Tu cupón para tu próxima compra[\s\S]*ZOE10/); assert.strictEqual(env.length, 1, 'uso, cupón y Facebook en un solo mensaje'); assert.match(JSON.stringify(env[0].interactive.action), /facebook/); assert.match(foto(env.at(-1)), /vale-proxima-compra/);
   assert.match(cuerpo(env.at(-1)), /desde este mismo número/); assert.ok(!JSON.stringify(env).includes('proximos-sorteos'), 'sin permiso no hay aviso de sorteos');
   r = await di(T, 'promociones'); assert.match(JSON.stringify(r[0]), /promociones-con-vale-guardado/); assert.ok(r.txt.includes('*S/ 110*') && r.txt.includes(vence));
   await di(T, '2 sprays · S/ 110'); await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678090, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   p = pedido(T); assert.deepStrictEqual([p.total, p.descuento], [120, 10]); await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` });
-  n = wa.enviados.length; await bot.marcarEntregado(db.pedido(p.numero)); assert.ok(!wa.enviados.slice(n).some((m) => /este vale/i.test(cuerpo(m))), 'uno por cliente');
-  // Aceptó promociones antes de recibir: su vale y, al final, la imagen de los sorteos con un solo botón a Facebook
+  n = wa.enviados.length; await bot.marcarEntregado(db.pedido(p.numero)); assert.ok(!wa.enviados.slice(n).some((m) => /Tu cupón/i.test(cuerpo(m))), 'uno por cliente');
+  // Aceptó promociones antes de recibir: su cupón en un solo mensaje
   T = '51911000093'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678093, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
-  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, 'Sí, acepto 🎁', { boton: 'permiso_si' }); assert.ok(!r.at(-1).interactive.header, 'todavía no tiene vale');
+  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, 'Sí, acepto 🎁', { boton: 'permiso_si' }); assert.doesNotMatch(r.txt, /ZOE10/, 'todavía no tiene vale');
   n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); env = wa.enviados.slice(n).filter((m) => m.to === T);
-  assert.match(cuerpo(env.at(-2)), /este mismo número/); assert.match(env.at(-1).interactive.header.image.link, /proximos-sorteos/); assert.strictEqual(env.filter((m) => m.interactive?.type === 'cta_url').length, 1);
+  assert.strictEqual(env.length, 1); assert.match(cuerpo(env[0]), /este mismo número/); assert.strictEqual(env[0].interactive.type, 'cta_url');
   // Lo marcaron entregado días después: el vale le llega cuando vuelve a escribir
   T = '51911000091'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678091, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); db.get().ultimoMensaje[T] = '2020-01-01T00:00:00Z'; await bot.marcarEntregado(pedido(T));
-  r = await di(T, 'gracias'); assert.match(r.txt, /vale de S\/ 10 es tuyo/); r = await di(T, 'gracias'); assert.doesNotMatch(r.txt, /es tuyo/);
+  r = await di(T, 'gracias'); assert.match(r.txt, /Tu cupón[\s\S]*ZOE10/); r = await di(T, 'gracias'); assert.doesNotMatch(r.txt, /Tu cupón/);
   // Con el vale encendido ya no se ofrece otro descuento por el video
   env = wa.enviados.filter((m) => m.to === '51911000090').map(cuerpo).join('\n'); assert.match(env, /Nos compartes un \*video\*/); assert.doesNotMatch(env, /cliente recurrente/);
   T = '51911000091'; r = await di(T, '', { esVideo: true }); assert.match(r.txt, /Qué lindo/); assert.doesNotMatch(r.txt, /captura|descuento/);
@@ -274,6 +273,22 @@ const ok = (m) => log('✔', m);
   r = await di(R(1), '🚚 Envío y pago', { boton: 'envio' }); assert.match(r.txt, /Cómo pagas/); r = await di(R(1), '🔥 Ver promociones', { boton: 'precios' }); assert.match(r.txt, /Cuál promoción/);
   r = await di(R(2), 'No, gracias', { boton: 'retomar_no' }); assert.match(r.txt, /No hay problema/); assert.strictEqual(r.length, 1);
   re.activo = false; ok('Recordatorio sin promoción elegida: apagado, a quién le toca, una vez, de día y sus botones');
+
+  // Celular con un dígito de más y referencia suelta: no se vuelve a pedir y se corrige si escribe otro
+  T = '51900011122'; await di(T, 'quiero 2 sprays para Lima'); r = await di(T, 'Pedro luis prueba Ficticio\n11112222\nCalle Inventada 100\n san isidro\nParque ejemplo\n9000111222');
+  assert.strictEqual(r.length, 1, 'resumen y QR juntos, sin volver a pedir nada'); assert.match(r.txt, /casi listo, Pedro[\s\S]*900011122\* \(este WhatsApp\)[\s\S]*9 dígitos/);
+  p = pedido(T); assert.deepStrictEqual([p.celularDeclarado, p.distrito, p.provincia, p.referencia, p.tipoEnvio], ['51900011122', 'san isidro', 'Lima', 'Parque ejemplo', 'aliclik']);
+  r = await di(T, '987 111 222'); assert.match(r.txt, /987111222/); assert.strictEqual(pedido(T).celularDeclarado, '51987111222');
+  n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` }); assert.match(wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join(), /24 horas/);
+  // El mismo caso cuando WhatsApp oculta el número del cliente: se le explica qué está mal
+  T = 'PE.1111111111110001'; await di(T, 'quiero 2 sprays para Lima'); r = await di(T, 'Pedro luis prueba Ficticio\n11112222\nCalle Inventada 100\n san isidro\nParque ejemplo\n9000111222');
+  assert.match(r.txt, /9000111222\*\) tiene 10 dígitos/); assert.doesNotMatch(r.txt, /el mismo/); r = await di(T, '900011122'); assert.match(r.txt, /casi listo/); assert.doesNotMatch(r.txt, /este WhatsApp/); assert.strictEqual(r.length, 1);
+  // "borrar prueba": solo pedidos sin pago real; el chat queda como nuevo
+  p = pedido(T); cfg.preguntaPromos = true; await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` }); await di(T, 'Sí, acepto 🎁', { boton: 'permiso_si' });
+  cfg.preguntaPromos = false;  await bot.mensajeCliente('51900000000', { texto: `borrar prueba ${p.numero}` }); assert.match(dueno(), /Borré el pedido de prueba/); assert.ok(!db.pedido(p.numero)); assert.ok(!JSON.stringify(db.get()).includes(T), 'no queda nada de ese chat');
+  r = await di(T, 'información'); assert.match(r.txt, /te damos la bienvenida/i);
+  p = { ...p, numero: '9001', telefono: '51911000099', pagos: [{ monto: 20, como: 'automático' }] }; db.guardarPedido(p); await bot.mensajeCliente('51900000000', { texto: 'borrar prueba 9001' }); assert.match(dueno(), /no lo borro/); assert.ok(db.pedido('9001')); delete db.get().pedidos['9001'];
+  ok('Celular mal escrito: no lo vuelve a pedir; referencia suelta no se toma como provincia');
 
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';

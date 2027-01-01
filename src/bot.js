@@ -72,15 +72,11 @@ function hace(tel, que, horas) {
   d.marcas[que][tel] = new Date().toISOString(); db.guardar();
   return true;
 }
+const PIE_FB = 'Página oficial y verificada de ZÖE-PET';
 // Después de la compra: invitación a seguirnos en Facebook (botón que abre la página)
-const botonFacebook = (tel) => wa.enviarBotonUrl(tel,
-  `📣 *¡Síguenos en Facebook!* Ahí compartimos nuestras *promociones*, *recomendaciones* para el cuidado de la piel de tu engreído y testimonios de otras familias 🐶🐱💜`,
-  'Seguir en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET');
-// Próximos sorteos: solo a quien aceptó promociones y ya tiene su vale. Sin premios concretos hasta que estén confirmados
-// Con el sorteo ya abierto, en su lugar va la invitación a participar
-const botonSorteos = (tel) => (sorteo.abierto() && sorteo.puede(tel)) ? sorteo.invitar(tel) : wa.enviarBotonUrl(tel,
-  '🎁 *¡Próximamente!* Tendremos sorteos, premios y promociones *en vivo desde nuestra página oficial*, solo para clientes afiliados que nos siguen en Facebook 🐶🐱\n\n👇 Síguenos para no perdértelos',
-  'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET', info.urlImagen('proximos-sorteos.jpg'));
+const botonFacebook = (tel, intro = '') => wa.enviarBotonUrl(tel,
+  `${intro}📣 *¡Síguenos en Facebook!* Ahí compartimos nuestras *promociones*, *recomendaciones* para el cuidado de la piel de tu engreído y testimonios de otras familias 🐶🐱💜`,
+  'Seguir en Facebook', config.facebookUrl, PIE_FB);
 const OPCIONES = [
   ['precios', '🔥 Ver promociones', '1 por S/ 100 · 2 por S/ 120 · 3 por S/ 150'],
   ['pedido', '🛒 Hacer mi pedido', 'Elige tu promo y te lo separo por aquí'],
@@ -217,26 +213,21 @@ const salidaShalom = (p) => {
     : `✅ Tu producto ya está *separado y agendado*\n📦 Tu pedido *sale ${cuandoSale(d)}* por Shalom 🚀`;
 };
 const promesaShalom = () => (saleHoy(diaSalida())
-  ? `📦 Si confirmamos tu seña antes de las *${corteTxt()}*, tu pedido *sale hoy mismo*. Después de esa hora, queda separado y sale ${cuandoSale(diaSalida(null, true))} 🚀`
-  : `📦 Con tu seña confirmada hoy, tu producto queda *separado y agendado*, y *sale ${cuandoSale(diaSalida())}* 🚀`);
+  ? `📦 Si confirmamos tu seña antes de las *${corteTxt()}*, *sale hoy mismo*. Después, sale ${cuandoSale(diaSalida(null, true))} 🚀`
+  : `📦 Con tu seña de hoy queda *separado* y *sale ${cuandoSale(diaSalida())}* 🚀`);
 const horasTxt = (p) => (p.horasCourier ? `${p.horasCourier} horas` : '2 a 3 días');
-const PIDE_MAPS = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos tu *ubicación de Google Maps* (📎 → Ubicación → Enviar mi ubicación actual, o pega el link de Maps). Mándala desde el lugar donde recibirás tu pedido: así el courier llega exacto y tu pedido no se pierde 🛵🐾';
-const PIDE_MAPS_AGENCIA = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos la *ubicación de Google Maps de tu agencia Shalom* 🏪\n\n1️⃣ Busca "Shalom" en Google Maps y elige la más cercana a ti.\n2️⃣ Toca *Compartir*, copia el link y pégalo aquí.\n\nAsí tu pedido llega a la agencia correcta 🐾';
-const PIDE_MAPS_CERCA = '✨ *¡Y para cerrar con broche de oro!* ✨\n\n📍 Envíanos tu *ubicación actual* (📎 → Ubicación → Enviar mi ubicación actual) y te confirmamos cuál es la *agencia Shalom más cercana* a ti 🏪🐾';
-const pideMapa = (p) => (p.tipoEnvio !== 'shalom' ? PIDE_MAPS : p.agenciaShalom === 'Por confirmar' ? PIDE_MAPS_CERCA : PIDE_MAPS_AGENCIA);
-const faltaMapa = (p) => !p.ubicacion || (p.tipoEnvio === 'shalom' && p.agenciaShalom !== 'Por confirmar' && !p.ubicacionAgencia);
 
 // Shalom: el cliente paga el envío en la agencia y se lo descontamos del saldo (S/ 100 − S/ 8 = S/ 92)
 const cuentaShalom = (p) => {
   const saldo = saldoContraentrega(p), f = fleteShalom(p);
-  return `💵 Quedan *${soles(saldo)}*, que pagas *recién cuando tu pedido llegue a la agencia*. De ahí te descontamos el envío de Shalom.\n🧮 *Ejemplo:* si el envío cuesta ${soles(f)}, nos depositas solo *${soles(Math.max(0, saldo - f))}* y te damos tu *clave de recojo* 🔑 (los ${soles(f)} los pagas en Shalom)`;
+  return `💵 El resto, *${soles(saldo)}*, lo pagas *cuando llegue a tu agencia*, y te descontamos el envío de Shalom.\n🧮 *Ejemplo:* si el envío cuesta ${soles(f)}, nos depositas *${soles(Math.max(0, saldo - f))}* y te damos tu *clave de recojo* 🔑`;
 };
 function explicarEnvio(p) {
   if (p.tipoEnvio === 'aliclik') {
     return `🛵 *Envío a tu domicilio, ya incluido en el precio*\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n💵 El resto, *${soles(saldoContraentrega(p))}*, lo pagas al courier cuando lo recibas. No pagas nada más\n${plazo(p)}`;
   }
   if (p.tipoEnvio === 'shalom') {
-    return `🏪 *Envío por Shalom a tu agencia más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona, así que te lo enviamos a la agencia Shalom que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n${cuentaShalom(p)}\n${promesaShalom()}\n${plazo(p)}`;
+    return `🏪 *Envío por Shalom a tu agencia más cercana*${p.sinCobertura ? '\n📍 Nuestro courier contraentrega no llega a tu zona: va a la agencia que elijas.' : ''}\n🐾 Separas tu pedido con *${soles(ADELANTO())}*\n${cuentaShalom(p)}\n${promesaShalom()}\n${plazo(p)}`;
   }
   return `🚚 *Envío GRATIS*\n🐾 Separas tu pedido con *${soles(ADELANTO())}* (se descuenta del total)\n🏠 Con cobertura (Lima y principales ciudades): te llega a casa y pagas *${soles(saldoContraentrega(p))}* al courier\n🏪 Sin cobertura: va a la agencia Shalom más cercana y te descontamos el flete (S/ 8 a 12)\n⏱️ Lima: 24 horas · Provincias con courier: 24 a 72 horas · Shalom: 1 a 3 días`;
 }
@@ -257,10 +248,10 @@ function instruccionesPago(p) {
     LINEA,
     `✨ *Para programar tu envío, solo falta tu seña de ${soles(ADELANTO())}:*`,
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los números por escrito' : '',
-    '🔳 *QR:* te lo mando aquí abajo 👇',
+    config.yape.otrosDatos ? '🏦 *¿Transferencia?* Escríbeme *cuenta* y te paso los números' : '',
+    config.qrImagen ? '🔳 *QR:* está en la imagen. ¿Dudas? Escríbeme *cómo escaneo*' : '',
     '',
-    '📸 *Envíame la captura de tu comprobante* y, apenas confirmemos tu pago, programo tu envío 🚀',
+    '📸 *Envíame la captura de tu comprobante* y programo tu envío 🚀',
   ].filter((x, i, arr) => x !== '' || arr[i - 1] !== '').join('\n');
 }
 
@@ -275,30 +266,32 @@ function separarPorChat(p) {
     `🧴 *${venta.PROMOS[p.unidades].nombre}*: ${soles(p.total)}`,
     descuentoDe(p) ? `🎁 Descuento cliente ZÖE: *−${soles(descuentoDe(p))}*` : '',
     `👤 ${p.nombre} · DNI ${p.dni}`,
+    p.celularMalo ? `📱 Te contactamos al *${p.celularDeclarado.slice(-9)}* (este WhatsApp): el número que pusiste no tiene 9 dígitos. Si es otro, escríbemelo.` : `📱 ${p.celularDeclarado.slice(-9)}`,
     p.tipoEnvio === 'shalom' ? `🏪 Agencia: ${agenciaTxt(p)}` : `📍 ${dir}`,
     '🚚 Envío: *GRATIS*',
     LINEA,
     `🐾 *Solo falta un pasito: tu seña de ${soles(ADELANTO())}*`,
-    'Con ella separamos tu ZÖE-PET en almacén y programamos tu envío. Se descuenta de tu total 😉',
+    'Con ella separamos tu pedido. Se descuenta de tu total 😉',
     '',
     `💜 *Yape o Plin:* ${config.yape.numero}${config.yape.titular ? ` (${config.yape.titular})` : ''}`,
-    config.yape.otrosDatos ? '🏦 *¿Prefieres transferencia?* Escríbeme *cuenta* y te paso los números por escrito' : '',
-    '🔳 *QR:* te lo mando aquí abajo 👇',
+    config.yape.otrosDatos ? '🏦 *¿Transferencia?* Escríbeme *cuenta* y te paso los números' : '',
+    config.qrImagen ? '🔳 *QR:* está en la imagen. ¿Dudas? Escríbeme *cómo escaneo*' : '',
     '',
     p.tipoEnvio === 'shalom'
       ? cuentaShalom(p)
       : p.tipoEnvio === 'aliclik' ? `💵 El resto, *${saldo}*, lo pagas *cuando lo tengas en tus manos*.` : `💵 El resto, *${saldo}*, lo pagas al recibirlo.`,
     p.tipoEnvio === 'shalom' ? promesaShalom() : '',
     '',
-    '📸 *Envíame la captura de tu comprobante* y, apenas confirmemos tu pago, programo tu envío y te digo cuándo llega 🚀',
+    '📸 *Envíame la captura de tu comprobante* y te confirmo cuándo llega 🚀',
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 
+const fotoQR = () => (config.qrImagen && config.publicUrl ? `${config.publicUrl}/${/^https:/.test(config.qrImagen) ? 'pago.jpg' : 'qr.png'}` : null);
 async function enviarQR(tel, monto) {
-  if (config.qrImagen && config.publicUrl) {
-    await wa.enviarImagen(tel, `${config.publicUrl}/${/^https:/.test(config.qrImagen) ? 'pago.jpg' : 'qr.png'}`, `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
-  }
+  if (fotoQR()) await wa.enviarImagen(tel, fotoQR(), `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
 }
+// Resumen del pedido y QR en un solo mensaje
+const enviarSena = (tel, texto) => wa.enviarJunto(tel, texto, { foto: fotoQR() });
 // Números de cuenta por escrito, solo cuando el cliente los pide
 function cuentasPorEscrito(monto) {
   return [
@@ -462,6 +455,16 @@ function mensajeTrasAdelanto(p) {
   return `${base}\n\n🚚 Estamos revisando la cobertura de tu zona: si llega contraentrega te lo llevamos a casa, si no, a la agencia Shalom más cercana. Te confirmamos hoy mismo 🐶💜`;
 }
 
+// Ficha técnica y modo de uso en una sola imagen, el texto y el botón de Facebook: todo en un mensaje. Luego, si quiere recibir promociones
+async function conFichaYFacebook(p, texto) {
+  if (p.facebookEnviado || !wa.puedeTextoLibre(p.telefono)) await wa.avisar(p.telefono, texto);
+  else {
+    p.facebookEnviado = true; db.guardarPedido(p);
+    await wa.enviarJunto(p.telefono, `${texto}\n\n📋 Arriba tienes su *ficha técnica* y *cómo se usa*.`, { foto: info.urlImagen('ficha-y-uso.jpg'), enlace: ['Síguenos en Facebook', config.facebookUrl], pie: PIE_FB });
+  }
+  await permiso.preguntar(p);
+}
+
 // Un pago REAL (leído de la notificación de Yape) se asigna a un pedido
 async function confirmarPagoInterno(p, pago, como) {
   const etapa = p.estado;
@@ -473,12 +476,8 @@ async function confirmarPagoInterno(p, pago, como) {
     db.guardarPedido(p);
     shopify.etiquetar(p.shopifyId, 'adelanto-pagado').catch(() => {});
     if (p.telefono) {
-      await wa.avisar(p.telefono, mensajeTrasAdelanto(p));
-      if (wa.puedeTextoLibre(p.telefono)) {
-        await info.enviarAlConfirmar(wa, p.telefono);
-        if (faltaMapa(p)) await wa.enviarTexto(p.telefono, pideMapa(p)); // al final, para que sea lo último que ve
-        else await permiso.preguntar(p);
-      }
+      if (p.pideAgencia) await wa.avisar(p.telefono, mensajeTrasAdelanto(p)); // primero que diga su agencia: lo demás va con su respuesta
+      else await conFichaYFacebook(p, mensajeTrasAdelanto(p));
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
       (p.tipoEnvio === 'shalom' ? (saleHoy(diaSalida()) ? `\n🚀 *Shalom: envíalo HOY* (seña antes de las ${corteTxt()}).` : `\n🌅 *Shalom: envíalo ${cuandoSale(diaSalida())}.*`) : '') +
@@ -688,7 +687,7 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
     `\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al motorizado.`,
     esLima(p) ? '📲 Mañana te avisamos la hora aproximada de entrega. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜' : '📲 El courier te escribirá por WhatsApp antes de llegar. 🐶💜',
   ].filter(Boolean).join('\n'));
-  await permiso.preguntar(p); // si no llegó a mandar su ubicación, todavía no le habíamos preguntado
+  await permiso.preguntar(p);
 }
 
 // Mensaje "tu pedido está en la agencia": automático al 3er día, o cuando tú lo confirmas con "agencia 5001"
@@ -815,22 +814,20 @@ async function marcarEntregadoInterno(p) {
   }
 }
 // Le entrega su vale para la próxima compra. Fuera de las 24 h de WhatsApp queda pendiente hasta que vuelva a escribir
+const textoVale = (tel) => [
+  `🎁 *Tu cupón para tu próxima compra: S/ ${config.vale.monto} de descuento*`,
+  `🏷️ Código: *${config.vale.codigo}* · 📅 Vence el *${vale.fecha(tel)}*`,
+  'Cuando quieras usarlo, escríbeme *promociones* y te muestro tus precios con descuento. Vale *solo desde este mismo número* y *una sola vez*.',
+  ...(permiso.acepta(tel) && sorteo.abierto() && sorteo.puede(tel) ? ['', '🎟 También puedes entrar a nuestro *sorteo*: escríbeme *sorteo* y te cuento cómo.'] : []),
+];
+const conFacebook = (foto) => ({ foto: info.urlImagen(foto), enlace: ['Síguenos en Facebook', config.facebookUrl], pie: PIE_FB });
+// Lo marcaron entregado cuando ya no se le podía escribir: su cupón va cuando vuelve a escribir
 async function avisarVale(tel) {
   const v = vale.de(tel);
   if (!v?.porAvisar || !wa.puedeTextoLibre(tel)) return;
   v.porAvisar = false; db.guardar();
   if (!vale.vigente(tel)) return;
-  await wa.enviarJunto(tel, [
-    `🎁 *¡Este vale de S/ ${config.vale.monto} es tuyo!* Gracias por tu compra 💜`,
-    '',
-    `Guárdalo para más adelante: te descuenta S/ ${config.vale.monto} en la promoción que elijas.`,
-    `🏷️ Código: *${config.vale.codigo}* · 📅 Vence el *${vale.fecha(tel)}*`,
-    '',
-    'Cuando quieras usarlo, escríbeme *promociones* y te muestro tus precios con descuento 🐾',
-    '',
-    vale.SOLO_ESTE_NUMERO,
-  ].join('\n'), { foto: info.urlImagen('vale-proxima-compra.jpg') });
-  if (permiso.acepta(tel)) await botonSorteos(tel);
+  await wa.enviarJunto(tel, ['💜 *¡Gracias por tu compra!*', '', ...textoVale(tel)].join('\n'), conFacebook('vale-proxima-compra.jpg'));
 }
 
 // ---------- Postventa y clientes recurrentes ----------
@@ -845,7 +842,11 @@ async function postventa(p) {
   const lineas = [
     `🎉 ¡${nombre}, qué alegría que tu engreído ya tenga su *ZÖE-PET*! 🐶💜`,
     '',
-    '📌 *Para mejores resultados:* aplica *2 veces al día* (*mañana y tarde*), *2 atomizadas* en cada zona a tratar (las patitas o donde tenga el problema), durante *1 mes* (tratamiento recomendado). Te dejo la guía de uso 👇',
+    '🧴 *Cómo aplicarlo:*',
+    '• *Limpia y seca* la zona y *agita* el frasco',
+    '• Da *2 rociadas* en cada zona y *frota suavemente*',
+    '• *Mañana y tarde* por *4 semanas*, aunque lo veas mejor antes',
+    '⚠️ Evita ojos y boca. Si notas irritación, suspende su uso.',
   ];
   if (c?.registrado) {
     lineas.push('', `⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁`);
@@ -861,9 +862,12 @@ async function postventa(p) {
       '',
       'Así te registramos y en tu siguiente compra te aplicamos el descuento de la campaña vigente 💜');
   }
-  await wa.avisar(p.telefono, lineas.join('\n'));
-  await info.responder(wa, p.telefono, info.detectar('modo de uso'));
-  if (!(vale.de(p.telefono)?.porAvisar && permiso.acepta(p.telefono))) await botonFacebook(p.telefono).catch(() => {}); // si no, el botón va con su vale
+  // Un solo mensaje final: modo de uso, su cupón y el botón de Facebook
+  const libre = wa.puedeTextoLibre(p.telefono), v = vale.de(p.telefono);
+  if (!libre) return wa.avisar(p.telefono, lineas.join('\n'));
+  const conVale = v?.porAvisar && vale.vigente(p.telefono);
+  if (conVale) { v.porAvisar = false; db.guardar(); lineas.splice(7, 0, '', ...textoVale(p.telefono)); }
+  await wa.enviarJunto(p.telefono, lineas.join('\n'), conFacebook(conVale ? 'vale-proxima-compra.jpg' : 'modo-de-uso.jpg'));
 }
 
 const clientes = () => { const d = db.get(); d.clientes = d.clientes || {}; return d.clientes; };
@@ -935,8 +939,7 @@ function numeroNuevo() {
 async function pedirSenaChat(p) {
   p.instruccionesEnviadas = ahora();
   db.guardarPedido(p);
-  await wa.enviarTexto(p.telefono, separarPorChat(p));
-  await enviarQR(p.telefono, ADELANTO());
+  await enviarSena(p.telefono, separarPorChat(p));
 }
 const DEPARTAMENTOS = 'amazonas ancash apurimac arequipa ayacucho cajamarca cusco cuzco huancavelica huanuco ica junin la libertad lambayeque loreto madre de dios moquegua pasco piura puno san martin tacna tumbes ucayali'.match(/la libertad|madre de dios|san martin|\w+/g);
 const CIUDADES = 'trujillo chiclayo chimbote huaraz iquitos pucallpa tarapoto juliaca huancayo ilo sullana talara cañete canete huacho huaral barranca chincha pisco nazca jaen chala tingo maria puerto maldonado abancay moyobamba cerro de pasco'.match(/tingo maria|puerto maldonado|cerro de pasco|[\wñ]+/g);
@@ -965,7 +968,7 @@ const ventaBot = {
     const provincia = d.provincia || (enCallao ? 'Callao' : 'Lima');
     const datos = {
       numero: numeroNuevo(), telefono: tel, origen: 'chat', total: promo.total, unidades: v.unidades, productos: [promo.producto],
-      nombre: d.nombre, dni: d.dni, celularDeclarado: d.celular || '', direccion: d.direccion || '', distrito: d.distrito, provincia,
+      nombre: d.nombre, dni: d.dni, celularDeclarado: d.celular || '', celularMalo: Boolean(v.celularMalo && d.celular === tel), direccion: d.direccion || '', distrito: d.distrito, provincia,
       departamento: d.departamento || (v.zona === 'lima' ? provincia : ''), referencia: d.referencia || '', tipoEnvio: v.tipoEnvio, agenciaShalom: v.tipoEnvio === 'shalom' ? v.agencia : '',
       ubicacion: v.ubicacion || '', ubicacionAgencia: Boolean(v.ubicacionAgencia),
     };
@@ -995,8 +998,7 @@ async function siguientePasoDatos(p, tel) {
   if (faltan.length) return wa.enviarTexto(tel, pedirDatos(p, faltan));
   p.instruccionesEnviadas = ahora();
   db.guardarPedido(p);
-  await wa.enviarTexto(tel, instruccionesPago(p));
-  await enviarQR(tel, ADELANTO());
+  await enviarSena(tel, instruccionesPago(p));
 }
 
 function leerMapa({ texto, ubicacion }) {
@@ -1030,11 +1032,14 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     const acepta = boton === permiso.SI;
     const ped = db.pedidosPorTelefono(tel).find((x) => x.permisoPreguntado);
     permiso.guardar(tel, acepta, { origen: 'pregunta después de la compra', pedido: ped?.numero || '', texto: permiso.TEXTO });
+    const yaFacebook = ped?.facebookEnviado;
     if (ped) { ped.facebookEnviado = true; db.guardarPedido(ped); }
-    await wa.enviarTexto(tel, acepta
+    const gracias = acepta
       ? '🥰 *¡Gracias!* Te avisaremos por aquí cuando tengamos promociones y códigos de descuento para ti 🎁'
-      : '💜 *¡Gracias por responder!* No te enviaremos promociones. Seguimos aquí para tu pedido y lo que necesites 🐾');
-    await (acepta && vale.de(tel) ? botonSorteos(tel) : botonFacebook(tel));
+      : '💜 *¡Gracias por responder!* No te enviaremos promociones. Seguimos aquí para tu pedido y lo que necesites 🐾';
+    if (acepta && sorteo.abierto() && sorteo.puede(tel)) { await wa.enviarTexto(tel, gracias); await sorteo.invitar(tel); }
+    else if (yaFacebook) await wa.enviarTexto(tel, gracias);
+    else await botonFacebook(tel, `${gracias}\n\n`);
     return wa.avisarDueno(`${acepta ? '✅' : '🔕'} ${tel}${ped ? ` (#${ped.numero}, ${ped.nombre})` : ''} ${acepta ? 'aceptó' : 'no aceptó'} recibir promociones.`);
   }
   // Cambió de opinión y lo escribe
@@ -1096,6 +1101,14 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const mapa = leerMapa({ texto, ubicacion });
   if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa }, ventaBot)) return;
+
+  // Después de ver su resumen escribe otro celular: se corrige en su pedido
+  const otro = /^\D{0,25}(\+?51)?\s*9\d{2}[\s-]?\d{3}[\s-]?\d{3}\D{0,3}$/.test(texto) && db.pedidosPorTelefono(tel)[0];
+  if (otro && otro.celularMalo && !(otro.pagos || []).length) {
+    otro.celularDeclarado = '51' + texto.replace(/\D/g, '').slice(-9); otro.celularMalo = false; db.guardarPedido(otro);
+    await wa.avisarDueno(`📱 El pedido #${otro.numero} cambió su celular a ${otro.celularDeclarado}.`);
+    return wa.enviarTexto(tel, `✅ ¡Listo! Te contactamos al *${otro.celularDeclarado.slice(-9)}* 🐾`);
+  }
 
   const m = !mapa && texto.match(/#?\s*(\d{4,7})\b/); // los números de un link de Maps no son un pedido
   let p = m && db.pedido(m[1]);
@@ -1267,8 +1280,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
       p.instruccionesEnviadas = ahora();
       db.guardarPedido(p);
       if (p.origen === 'chat') return pedirSenaChat(p);
-      await wa.enviarTexto(tel, instruccionesPago(p));
-      return enviarQR(tel, ADELANTO());
+      return enviarSena(tel, instruccionesPago(p));
     }
     return wa.enviarTexto(tel, `Tu pedido *#${p.numero}* está esperando un Yape de *${soles(monto)}* al ${config.yape.numero}. Si ya pagaste, escríbeme "ya pagué".`);
   }
@@ -1278,7 +1290,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     p.pideAgencia = false;
     db.guardarPedido(p);
     await wa.avisarDueno(`Pedido #${p.numero} (Shalom): agencia elegida → ${p.agenciaShalom}`);
-    return wa.enviarTexto(tel, `¡Perfecto! Lo enviamos a: *${p.agenciaShalom}* 👍 Te mando la guía apenas salga.`);
+    return conFichaYFacebook(p, `¡Perfecto! Lo enviamos a: *${p.agenciaShalom}* 👍 Te mando la guía apenas salga.`);
   }
 
   const respuestas = {
@@ -1306,6 +1318,7 @@ const AYUDA = `Comandos:
 • shalom 1001 (o "sin cobertura 1001") — no hay llegada a domicilio: va a la agencia Shalom más cercana y Zöe se lo explica al cliente
 • subir — lista de pedidos contraentrega para programar con el courier
 • subido 1001 1002 … — ya los programaste con el courier (avisa al cliente)
+• borrar prueba 1001 — borra un pedido tuyo de prueba y la memoria de ese chat, para probar desde cero
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
@@ -1314,6 +1327,27 @@ const AYUDA = `Comandos:
 • entregado 1001 — pedido entregado
 • pedido 1001 — ver un pedido
 Panel web: ${config.publicUrl || 'TU-SERVIDOR'}/panel`;
+
+// Borra un pedido de prueba y lo que Zöe recuerda de ese chat. Nunca uno con un pago real leído de Yape o ya despachado
+async function borrarPrueba(numero) {
+  const p = db.pedido(numero);
+  if (!p) return `No encuentro el pedido #${numero || '?'}. Escríbelo así: "borrar prueba 1001".`;
+  if ((p.pagos || []).some((x) => !/^manual/.test(x.como || '')) || p.guia || p.aliclik?.subido || p.entregado || ['en_aliclik', 'esperando_saldo', 'saldo_pagado', 'entregado', 'devuelto'].includes(p.estado)) {
+    return `⚠️ El pedido #${numero} (${p.nombre}) tiene un pago real de Yape o ya salió. Por seguridad no lo borro.`;
+  }
+  const tel = p.telefono, d = db.get();
+  p.estado = 'cancelado'; await aHoja(p); // en la hoja queda "Cancelado"
+  delete d.pedidos[String(numero)];
+  const otros = tel ? db.pedidosPorTelefono(tel).map((x) => `#${x.numero}`) : [];
+  if (tel) {
+    venta.terminar(tel);
+    for (const k of ['presentados', 'pausas', 'ultimoMensaje', 'retomar']) if (d[k]) delete d[k][tel];
+    for (const m of Object.values(d.marcas || {})) delete m[tel];
+    if (d.permisos?.[tel]?.pedido === String(numero)) { delete d.permisos[tel]; delete d.sinPromociones?.[tel]; }
+  }
+  db.guardar();
+  return `🧹 Borré el pedido de prueba #${numero} (${p.nombre}) y la memoria de ese chat.${otros.length ? ` Ese número conserva otros pedidos: ${otros.join(', ')}.` : ' Ya puedes probar desde cero.'}\nEn tu hoja quedó como "Cancelado": si no quieres verla, borra esa fila a mano.`;
+}
 
 async function comandoDueno(texto, opts = {}) {
   const { mediaId, esImagen } = opts;
@@ -1364,6 +1398,7 @@ async function comandoDueno(texto, opts = {}) {
     const d = db.get();
     return responder(resumen(d.ultimoResumen?.hora || new Date(Date.now() - 24 * 3600e3).toISOString()));
   }
+  if (c === 'borrar' && /^prueba$/i.test(args[0] || '')) return responder(await borrarPrueba(String(args[1] || '').replace('#', '')));
   if (c === 'hoy') {
     const lima = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
     return responder(resumen(new Date(lima + 'T05:00:00Z').toISOString()));

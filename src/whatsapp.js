@@ -68,7 +68,13 @@ function enviarBotones(to, texto, botones, { foto = null, pie = '' } = {}) {
 // Una respuesta completa en UN solo mensaje: foto arriba, texto y hasta 3 botones debajo.
 // Si no cabe en un mensaje (WhatsApp: 1024 letras con foto o botones) o Meta rechaza la foto, el texto llega igual.
 const MAX_JUNTO = 1024;
-async function enviarJunto(to, texto, { foto = null, botones = [], pie = '' } = {}) {
+async function enviarJunto(to, texto, { foto = null, botones = [], pie = '', enlace = null } = {}) {
+  // enlace = [texto del botón, url]: un botón que abre un link, con su foto arriba
+  if (enlace) {
+    if (texto.length > MAX_JUNTO) { await enviarTexto(to, texto); texto = '👇'; }
+    const r = await enviarBotonUrl(to, texto, enlace[0], enlace[1], pie, foto);
+    return r?.error && foto ? enviarBotonUrl(to, texto, enlace[0], enlace[1], pie) : r;
+  }
   if (!foto && !botones.length) return enviarTexto(to, texto);
   if (texto.length > MAX_JUNTO) {
     if (foto) await enviarImagen(to, foto, '');

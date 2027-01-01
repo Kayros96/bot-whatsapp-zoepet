@@ -420,10 +420,5 @@
     ],
     "texto": "Entiendo, eso le pasa a muchos peluditos 🐾 La picazón, el enrojecimiento y la caída de pelo muchas veces vienen de *hongos y bacterias* que se pegan en paseos y parques, o de alergias a algún alimento.\n\n✨ *ZÖE-PET™* fue creado justamente para el *cuidado de la piel*: ayuda a combatir hongos y bacterias, *alivia la picazón y la irritación*, e hidrata y protege la piel para que tu engreído vuelva a sentirse feliz 💜\n\n📅 Tratamiento recomendado: *2 veces al día por 1 mes*.",
     "imagenes": []
-  },
-  "_nota_confirmar": "Temas que el bot manda SOLO (sin que el cliente pregunte) apenas confirma su adelanto. Pon [] para no mandar nada.",
-  "enviar_al_confirmar": [
-    "ficha",
-    "uso"
-  ]
+  }
 }
