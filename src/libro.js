@@ -9,8 +9,9 @@ const wa = require('./whatsapp');
 
 const NOMBRE = 'libro digital de primeros auxilios para perros y gatos';
 const activo = () => config.libro.activo && Boolean(config.publicUrl) && fs.existsSync(path.join(__dirname, '..', 'contenido', config.libro.archivo));
-const AL_VENDER = `🎁 *Gratis con tu compra:* ${NOMBRE} 📘`;
-const reclamalo = (ya) => `🎁 *¡Reclama gratis tu ${NOMBRE}!* 📘\n${ya ? 'M' : 'Cuando recojas tu producto, m'}ándame por aquí una *foto o video* de tu mascota con su ZÖE-PET, o mientras se lo aplicas 🐶🐱`;
+const tachado = () => (config.libro.precio > 0 ? `~S/ ${config.libro.precio}~ ` : '');
+const alVender = () => `🎁 *De regalo con tu promoción:* ${NOMBRE} 📘 ${tachado()}*GRATIS* al enviarnos una foto o video de tu mascota con el producto.`;
+const reclamalo = (ya) => `🎁 *¡Reclama tu ${NOMBRE}!* 📘 ${tachado()}*GRATIS*\n${ya ? 'M' : 'Cuando recojas tu producto, m'}ándame por aquí una *foto o video* de tu mascota con su ZÖE-PET, o mientras se lo aplicas 🐶🐱`;
 
 const pagadoTotal = (p) => ['saldo_pagado', 'entregado'].includes(p?.estado);
 // ¿Esta foto o video es para el libro? 'si' | 'duda' (puede ser su voucher: decide el dueño) | ''
@@ -32,4 +33,4 @@ async function entregar(p, tel = p.telefono) {
   return r;
 }
 
-module.exports = { activo, AL_VENDER, toca, ofrecer, entregar, pagadoTotal };
+module.exports = { activo, alVender, toca, ofrecer, entregar, pagadoTotal };

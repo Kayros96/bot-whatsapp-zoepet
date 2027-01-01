@@ -408,7 +408,7 @@ const ok = (m) => log('✔', m);
     const shalom = async (tel) => { T = tel; await di(T, 'quiero 2 sprays para provincia'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011155, Sunampe, Chincha'); await di(T, 'Shalom Sunampe'); p = pedido(T); await manda(`pagado ${p.numero}`); const g = await manda(`${p.numero} 8`, { esImagen: true, mediaId: 'X' }); assert.doesNotMatch(cuerpo(g[0]), /libro/); return manda(`pagado ${p.numero}`); };
     r = await shalom('51911000801'); assert.doesNotMatch(r.map(cuerpo).join(), /libro/); await manda(`libro ${p.numero}`); assert.match(dueno(), /apagado/);
     li.activo = true; assert.ok(!require('../src/libro').activo() || fs.existsSync('contenido/' + li.archivo), 'sin el PDF no se ofrece'); li.archivo = 'ficha-tecnica.jpg';
-    r = await di('51911000802', 'promociones'); assert.match(r.txt, /Gratis con tu compra.*libro/); assert.strictEqual(r.length, 1);
+    r = await di('51911000802', 'promociones'); assert.match(r.txt, /De regalo con tu promoción.*libro.*📘 \*GRATIS\* al enviarnos/); assert.strictEqual(r.length, 1); li.precio = 70; r = await di('51911000802', 'promociones'); assert.match(r.txt, /📘 ~S\/ 70~ \*GRATIS\*/); assert.strictEqual(r.length, 1); li.precio = 0;
     r = await di('51911000801', '', { esVideo: true }); assert.ok(!r.some(doc), 'no se le ofreció: no lo recibe solo');
     r = await shalom('51911000803'); assert.match(r.map(cuerpo).join(), /Clave|clave/); assert.match(cuerpo(r[0]), /Cuando recojas tu producto, mándame.*foto o video/);
     r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.strictEqual(r.length, 0, 'recién pagó: puede ser su voucher'); assert.match(dueno(), /libro \d+\*[\s\S]*voucher/);
@@ -418,7 +418,7 @@ const ok = (m) => log('✔', m);
     await shalom('51911000805'); p = pedido(T); p.saldoPagado = new Date(Date.now() - 13 * 3600e3).toISOString(); db.guardarPedido(p); r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.ok(doc(r[0]));
     // Contra entrega: al entregarse ya pagó todo al courier
     T = '51911000806'; await di(T, 'quiero 1 spray para Lima'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011166, Calle Uno 1, Ate'); p = pedido(T); await manda(`pagado ${p.numero}`); await manda(`libro ${p.numero}`); assert.match(dueno(), /todavía no está pagado/);
-    r = await manda(`entregado ${p.numero}`); assert.strictEqual(r.length, 1); assert.match(cuerpo(r[0]), /Reclama gratis[\s\S]*Mándame/); assert.doesNotMatch(cuerpo(r[0]), /Nos compartes/); assert.ok(cuerpo(r[0]).length <= 1024, String(cuerpo(r[0]).length));
+    r = await manda(`entregado ${p.numero}`); assert.strictEqual(r.length, 1); assert.match(cuerpo(r[0]), /Reclama tu libro[\s\S]*\*GRATIS\*\nMándame/); assert.doesNotMatch(cuerpo(r[0]), /Nos compartes/); assert.ok(cuerpo(r[0]).length <= 1024, String(cuerpo(r[0]).length));
     r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.strictEqual(r.length, 1); assert.ok(doc(r[0])); r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.ok(!r.some(doc));
     li.activo = false; li.archivo = 'libro-primeros-auxilios.pdf'; }
   ok('Libro de regalo: apagado, requisito, voucher sin confundir, una sola vez, Shalom y contra entrega');
