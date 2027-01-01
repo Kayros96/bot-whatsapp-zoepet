@@ -1088,6 +1088,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
       return sorteo.recibirFoto(tel, foto);
     }
   }
+  // Ya cerró la inscripción: quien tiene cupón puede seguir preguntando por su número y la fecha
+  else if (config.sorteo.activo && sorteo.de(tel)?.cupon && !esImagen && !esVideo && /^\W*(mi )?(sorteo|cup[oó]n)( del sorteo)?\W*$/i.test(texto)) return sorteo.invitar(tel);
 
   // Está haciendo su pedido por chat (promo → zona → datos → agencia)
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');

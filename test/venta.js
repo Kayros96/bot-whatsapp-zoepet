@@ -224,19 +224,20 @@ const ok = (m) => log('✔', m);
   ok('Vale S/ 10: apagado, encendido, un solo uso, pedido pendiente, dado por el equipo y vencido');
 
   // Sorteo: apagado no cambia nada; encendido, foto → ¿nos sigues? → cupón numerado, uno por cliente
-  const so = cfg.sorteo, url0 = cfg.publicUrl; cfg.publicUrl = 'https://bot.test'; T = '51911000091';
+  const so = cfg.sorteo, h0 = so.hasta; so.hasta = '2099-12-31'; const url0 = cfg.publicUrl; cfg.publicUrl = 'https://bot.test'; T = '51911000091';
   r = await di(T, 'quiero participar en el sorteo'); assert.doesNotMatch(r.txt, /Participa en nuestro sorteo/);
   so.activo = true;
   r = await di('51911000095', 'sorteo'); assert.match(r.txt, /para clientes que ya recibieron/);
-  r = await di(T, 'sorteo'); assert.match(r[0].image.link, /\/sorteo\.jpg/); assert.match(r.txt, /foto de tu perrito/); assert.match(JSON.stringify(r[1]), /cta_url[\s\S]*facebook/); assert.doesNotMatch(r.txt, /iphone|apple/i);
+  r = await di(T, 'sorteo'); assert.match(r[0].image.link, /\/sorteo\.jpg/); assert.match(r.txt, /50 premios[\s\S]*foto de tu perrito[\s\S]*25 de febrero[\s\S]*hasta el \*31\/12\/2099/); assert.match(JSON.stringify(r[1]), /cta_url[\s\S]*facebook/); assert.doesNotMatch(r.txt, /iphone|apple/i);
   r = await di(T, '', { esImagen: true }); assert.match(r.txt, /ya nos sigues/); assert.deepStrictEqual(casillas(r.at(-1)), ['Sí, ya los sigo']); assert.doesNotMatch(r.txt, /SZ-/);
   r = await di(T, 'Sí, ya los sigo', { boton: 'sorteo_sigo' }); assert.match(r.txt, /cupon-sorteo[\s\S]*SZ-0001/); assert.match(dueno(), /SZ-0001/);
   r = await di(T, 'Sí, ya los sigo', { boton: 'sorteo_sigo' }); assert.match(r.txt, /Ya estás participando[\s\S]*SZ-0001/);
+  so.hasta = '2020-01-01'; r = await di(T, 'mi cupón'); assert.match(r.txt, /SZ-0001[\s\S]*25 de febrero/); so.hasta = '2099-12-31';
   await bot.mensajeCliente('51900000000', { texto: 'sorteo' }); assert.match(dueno(), /abierto: 1 cupón/);
   await bot.mensajeCliente('51900000000', { texto: 'sorteo anular sz-0001' }); assert.match(dueno(), /anulado/);
   r = await di(T, 'sorteo'); await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678091, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   r = await di(T, '', { esImagen: true }); assert.doesNotMatch(r.txt, /ya nos sigues/, 'con una seña pendiente, la foto es su comprobante');
-  so.hasta = '2020-01-01'; assert.ok(!require('../src/sorteo').abierto()); Object.assign(so, { activo: false, hasta: '' }); cfg.publicUrl = url0;
+  so.hasta = '2020-01-01'; assert.ok(!require('../src/sorteo').abierto()); Object.assign(so, { activo: false, hasta: h0 }); cfg.publicUrl = url0;
   ok('Sorteo: apagado, requisitos, foto, Facebook, cupón único y anulado');
 
   // 6. Varios mensajes seguidos: una sola respuesta

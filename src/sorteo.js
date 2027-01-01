@@ -30,7 +30,10 @@ async function invitar(tel) {
   return enviarFacebook(tel, [
     '🎁 *¡Participa en nuestro sorteo!* Es solo para clientes afiliados que ya compraron ZÖE-PET 🐶',
     '',
-    '🏆 Camas para perro, correas, juguetes, descuentos en pet shops afiliadas a nivel nacional y el celular de la imagen.',
+    '🏆 *Son 50 premios:*',
+    '🎁 5 premios grandes sorpresa',
+    '🏷️ 10 vales de descuento para pet shops afiliadas',
+    '🐾 35 premios entre accesorios, juguetes y sprays ZÖE-PET',
     '',
     '*Para participar:*',
     '1️⃣ Síguenos en Facebook con el botón de abajo',
@@ -38,6 +41,7 @@ async function invitar(tel) {
     '',
     'Con eso te envío tu cupón 🎟',
     fecha(),
+    ...(config.sorteo.hasta ? [`⏳ Tienes hasta el *${config.sorteo.hasta.split('-').reverse().join('/')}* para participar`] : []),
     '',
     '🔒 Tu foto la usamos solo para validar tu participación.',
   ].join('\n'));
