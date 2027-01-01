@@ -402,6 +402,27 @@ const ok = (m) => log('✔', m);
     { r = suyos(); assert.strictEqual(r.length, 1); assert.ok(r[0].image.caption.length <= 1024); assert.match(cuerpo(r[0]), /clave de recojo\*, ese saldo tiene que estar \*pagado\*[\s\S]*voucher[\s\S]*904880076[\s\S]*BANCO PRUEBA/); assert.doesNotMatch(JSON.stringify(r), /qr\.png|pago\.jpg/); assert.ok(!pedido(T).guiaPendiente); assert.match(cuerpo(r[0]), /Total de tu pedido: S\/ 110\.00\nMenos tu adelanto: − S\/ 20\.00\n[^\n]*− S\/ 8\.00[\s\S]*Saldo por pagar: S\/ 82\.00\*/); assert.match(dueno(), /S\/ 110\.00 − S\/ 20\.00 de adelanto − S\/ 8\.00 de envío = \*S\/ 82\.00\*/); assert.strictEqual(bot.montoEsperado(pedido(T)), 82); } }
   ok('Guía: la cuenta del restante menos el envío, para el cliente y para el dueño');
 
+  // Libro de regalo: apagado no se nombra; encendido, solo con el total pagado y la foto o video de su mascota
+  { const li = cfg.libro, duenoN = '51900000000', doc = (m) => m.type === 'document'; cfg.publicUrl = 'https://bot.ejemplo.com';
+    const manda = async (t, x = {}) => { const a = wa.enviados.length; await bot.mensajeCliente(duenoN, { texto: t, ...x }); return wa.enviados.slice(a).filter((m) => m.to === T); };
+    const shalom = async (tel) => { T = tel; await di(T, 'quiero 2 sprays para provincia'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011155, Sunampe, Chincha'); await di(T, 'Shalom Sunampe'); p = pedido(T); await manda(`pagado ${p.numero}`); const g = await manda(`${p.numero} 8`, { esImagen: true, mediaId: 'X' }); assert.doesNotMatch(cuerpo(g[0]), /libro/); return manda(`pagado ${p.numero}`); };
+    r = await shalom('51911000801'); assert.doesNotMatch(r.map(cuerpo).join(), /libro/); await manda(`libro ${p.numero}`); assert.match(dueno(), /apagado/);
+    li.activo = true; assert.ok(!require('../src/libro').activo() || fs.existsSync('contenido/' + li.archivo), 'sin el PDF no se ofrece'); li.archivo = 'ficha-tecnica.jpg';
+    r = await di('51911000802', 'promociones'); assert.match(r.txt, /Gratis con tu compra.*libro/); assert.strictEqual(r.length, 1);
+    r = await di('51911000801', '', { esVideo: true }); assert.ok(!r.some(doc), 'no se le ofreció: no lo recibe solo');
+    r = await shalom('51911000803'); assert.match(r.map(cuerpo).join(), /Clave|clave/); assert.match(cuerpo(r[0]), /Cuando recojas tu producto, mándame.*foto o video/);
+    r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.strictEqual(r.length, 0, 'recién pagó: puede ser su voucher'); assert.match(dueno(), /libro \d+\*[\s\S]*voucher/);
+    r = await manda(`libro ${p.numero}`); assert.strictEqual(r.length, 1); assert.ok(doc(r[0])); assert.match(r[0].document.caption, /libro digital[\s\S]*sin pedirte permiso/); assert.match(dueno(), /Libro enviado/);
+    r = await di(T, '', { esVideo: true }); assert.ok(!r.some(doc), 'una sola vez');
+    await shalom('51911000804'); r = await di(T, '', { esVideo: true }); assert.strictEqual(r.length, 1); assert.ok(doc(r[0])); assert.match(dueno(), /Ya le mandé su libro/);
+    await shalom('51911000805'); p = pedido(T); p.saldoPagado = new Date(Date.now() - 13 * 3600e3).toISOString(); db.guardarPedido(p); r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.ok(doc(r[0]));
+    // Contra entrega: al entregarse ya pagó todo al courier
+    T = '51911000806'; await di(T, 'quiero 1 spray para Lima'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011166, Calle Uno 1, Ate'); p = pedido(T); await manda(`pagado ${p.numero}`); await manda(`libro ${p.numero}`); assert.match(dueno(), /todavía no está pagado/);
+    r = await manda(`entregado ${p.numero}`); assert.strictEqual(r.length, 1); assert.match(cuerpo(r[0]), /Reclama gratis[\s\S]*Mándame/); assert.doesNotMatch(cuerpo(r[0]), /Nos compartes/); assert.ok(cuerpo(r[0]).length <= 1024, String(cuerpo(r[0]).length));
+    r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.strictEqual(r.length, 1); assert.ok(doc(r[0])); r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.ok(!r.some(doc));
+    li.activo = false; li.archivo = 'libro-primeros-auxilios.pdf'; }
+  ok('Libro de regalo: apagado, requisito, voucher sin confundir, una sola vez, Shalom y contra entrega');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;

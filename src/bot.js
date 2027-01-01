@@ -17,6 +17,7 @@ const shopify = require('./shopify');
 const info = require('./info');
 const venta = require('./venta');
 const agencias = require('./agencias');
+const libro = require('./libro');
 const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
@@ -509,9 +510,10 @@ async function confirmarPagoInterno(p, pago, como) {
     db.guardarPedido(p);
     shopify.marcarPagado(p.shopifyId).catch(() => {});
     if (p.telefono) {
-      await wa.avisar(p.telefono, p.guia?.clave
+      const regalo = libro.ofrecer(p, false);
+      await wa.avisar(p.telefono, (p.guia?.clave
         ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}).\n\n💜 *¡Gracias por tu compra y por tu confianza en ZÖE-PET!*\n\n🧴 *Cómo aplicarlo:*\n• *2 veces al día* (mañana y tarde)\n• Da *2 rociadas* y *frota suavemente*. Si son *varias zonas*, 2 en cada una\n• Por *4 semanas*, aunque lo veas mejor antes 🐾\n\n⚠️ *Solo para uso externo:* evita ojos y boca. Si notas irritación, suspende su uso.`
-        : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
+        : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`) + (regalo ? `\n\n${regalo}` : ''));
     }
     // Si aún no le preguntamos por las promociones, va ahora (el botón de Facebook sale con su respuesta)
     if (p.telefono && !(await permiso.preguntar(p)) && !p.facebookEnviado) await botonFacebook(p.telefono).catch(() => {});
@@ -870,7 +872,12 @@ async function postventa(p) {
     '• *Mañana y tarde* por *4 semanas*, aunque lo veas mejor antes',
     '⚠️ *Solo para uso externo:* evita ojos y boca. Si notas irritación, suspende su uso.',
   ];
-  if (c?.registrado) {
+  const regalo = libro.ofrecer(p, true);
+  if (regalo) { // su foto o video ahora es para reclamar el libro: no se ofrece otra cosa por lo mismo
+    p.sinPremioVideo = true; db.guardarPedido(p);
+    lineas.push('', regalo);
+    if (c?.registrado) lineas.push('', '⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁');
+  } else if (c?.registrado) {
     lineas.push('', `⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁`);
   } else if (config.vale.nuevos) {
     // Con el vale para todos ya no se ofrece otro descuento por el video (quien ya lo tenía ofrecido lo conserva)
@@ -930,6 +937,13 @@ async function recibirTestimonio(p, tel, { esVideo }) {
   return wa.enviarTexto(tel, esVideo
     ? `🥰 ¡Qué lindo video, gracias! Solo falta la *captura* de que nos sigues en Facebook (${FB()}) y quedas registrado(a) como cliente recurrente 🎁`
     : `📸 ¡Gracias! Solo falta un *video* corto de tu engreído mientras le aplicas el producto y quedas registrado(a) como cliente recurrente 🎁`);
+}
+
+// Mandó la foto o el video de su mascota: recibe su libro y el dueño la ve
+async function darLibro(p, tel, { esVideo, mediaId, foto = '' }) {
+  if (!foto && !esVideo && mediaId) foto = await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '');
+  const r = await libro.entregar(p, tel);
+  await wa.avisarDueno(`📘 *#${p.numero}* (${p.nombre || tel}) mandó ${esVideo ? 'un video de su mascota. Míralo en la app' : `una foto de su mascota${foto ? `: ${config.publicUrl}/guias/${foto}` : '. Mírala en la app'}`}\n${r?.error ? `⚠️ No pude mandarle el libro. Escribe *libro ${p.numero}* para intentar otra vez.` : 'Ya le mandé su libro de regalo.'} Si quieres publicarla, pídele permiso antes.`);
 }
 
 // Pedido nuevo de alguien que ya compró: lo reconocemos por celular, DNI o código
@@ -1254,6 +1268,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // Foto o video de su engreído después de recibir el pedido → código de descuento
   if (p && p.estado === 'entregado' && (esVideo || esImagen) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
+    if (libro.toca(p, { esVideo })) return darLibro(p, tel, { esVideo, mediaId });
     return recibirTestimonio(p, tel, { esVideo });
   }
 
@@ -1278,7 +1293,10 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     if (enCamino(p) && !esImagen && RE_PAGUE.test(texto)) return pagoEnSilencio(p, tel, '', texto);
     if (!esImagen && !esVideo) { anotarPregunta(tel, texto); return pasarDuda(p, tel, `"${texto.slice(0, 300)}"`); }
     const foto = esImagen && mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
+    const paraLibro = libro.toca(p, { esVideo });
+    if (paraLibro === 'si') return darLibro(p, tel, { esVideo, foto });
     if (foto) { p.comprobantes = [...(p.comprobantes || []), { foto, etapa: p.estado, recibido: ahora() }]; db.guardarPedido(p); }
+    if (paraLibro === 'duda') return wa.avisarDueno(`📸 *#${p.numero}* (${p.nombre || tel}) mandó una foto${foto ? `: ${config.publicUrl}/guias/${foto}` : '. Mírala en la app.'}\nSi es su mascota con el producto, escribe *libro ${p.numero}* y le mando su libro de regalo. Si es su voucher, no hagas nada.`);
     if (enCamino(p) && esImagen) return pagoEnSilencio(p, tel, foto);
     return pasarDuda(p, tel, foto ? `📸 Una foto: ${config.publicUrl}/guias/${foto}` : esVideo ? '🎥 Un video. Míralo en la app.' : '📸 Una foto. Mírala en la app.');
   }
@@ -1451,6 +1469,7 @@ const AYUDA = `Comandos:
 • flete 1001 10 — corrige el flete Shalom y el saldo del cliente
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 8" (pedido y el TOTAL que dice la guía) — envía la guía en un solo mensaje; después te aviso cuándo le toca recoger (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto
+• libro 1001 — manda el libro de regalo a quien ya pagó todo
 • clave 1001 XXXX — mandar/corregir la clave de recojo
 • entregado 1001 — pedido entregado
 • pedido 1001 — ver un pedido
@@ -1607,6 +1626,14 @@ async function comandoDueno(texto, opts = {}) {
     if (p.guiaPendiente) return responder(resumenGuia(p, await cambiarFlete(p, monto)));
     await cambiarFlete(p, monto);
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado !== 'esperando_saldo' ? '' : enCamino(p) ? ` Saldo: ${sumaRestante(p)}.${p.fleteAvisado ? ' Ya le corregí la cuenta al cliente.' : ''}` : ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.`}`);
+  }
+  if (c === 'libro') {
+    const p = buscar(num);
+    if (!p) return;
+    if (!libro.activo()) return responder('El libro de regalo está apagado.');
+    if (!libro.pagadoTotal(p)) return responder(`#${p.numero} todavía no está pagado por completo (${ESTADOS[p.estado]}). Si ya lo entregaste, escribe antes *entregado ${p.numero}*.`);
+    const r = await libro.entregar(p);
+    return responder(r?.error ? `❌ No se pudo enviar el libro a #${p.numero}. Si no te escribe hace más de 24 h, WhatsApp no lo deja.` : `📘 Libro enviado a #${p.numero} (${p.nombre}).`);
   }
   if (c === 'sorteo') return responder(sorteo.comando(args));
   // "no funcionó 987654321" (o el número de pedido): marcar a mano a quien lo dijo por audio, por teléfono o a una persona

@@ -6,6 +6,7 @@ const db = require('./db');
 const wa = require('./whatsapp');
 const info = require('./info');
 const vale = require('./vale');
+const libro = require('./libro');
 const agencias = require('./agencias');
 const { normalizarTelefono } = require('./util');
 
@@ -163,6 +164,7 @@ async function mandarPromos(tel, intro = '', extra = {}) {
     '🧴🧴 2 sprays: *S/ 120*. ¡El segundo te sale a S/ 20! ⭐',
     '🧴🧴🧴 3 sprays: *S/ 150*. ¡A mitad de precio! 💥',
     '',
+    ...(libro.activo() ? [libro.AL_VENDER] : []),
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
@@ -177,6 +179,7 @@ async function mandarPromosVale(tel, intro) {
     '',
     fila(1), fila(2), fila(3),
     '',
+    ...(libro.activo() ? [libro.AL_VENDER] : []),
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
     vale.de(tel)?.origen === 'entrega' ? '📅 Úsalo *cuando quieras*, en un solo pedido.' : `📅 Vale por un solo pedido, hasta el ${vale.fecha(tel)}.`,
     vale.SOLO_ESTE_NUMERO,

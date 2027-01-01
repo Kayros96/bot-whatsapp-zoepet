@@ -61,7 +61,7 @@ app.post('/api/difusion/lista', (req, res) => {
 
 // Imágenes de contenido (ficha técnica, modo de uso) guardadas en la carpeta contenido/
 app.get('/contenido/:archivo', (req, res) => {
-  if (!/^[\w.-]+\.(jpg|jpeg|png|webp|mp4)$/i.test(req.params.archivo)) return res.sendStatus(404);
+  if (!/^[\w.-]+\.(jpg|jpeg|png|webp|mp4|pdf)$/i.test(req.params.archivo)) return res.sendStatus(404);
   res.sendFile(require('path').join(__dirname, '..', 'contenido', req.params.archivo), (err) => err && res.sendStatus(404));
 });
 

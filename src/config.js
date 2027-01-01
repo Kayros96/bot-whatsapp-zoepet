@@ -51,6 +51,8 @@ module.exports = {
     antiguos: new Set(String(e.VALE_ANTIGUOS || '').match(/[0-9a-f]{10}/g) || []), sal: e.VALE_ANTIGUOS_SAL || '' },
   // Sorteo para clientes que ya compraron (src/sorteo.js). `fecha` es el texto que lee el cliente; `hasta`, el último día para participar (AAAA-MM-DD).
   sorteo: { activo: e.SORTEO_ACTIVO === 'true', fecha: e.SORTEO_FECHA || 'jueves 25 de febrero de 2027', hasta: e.SORTEO_HASTA || '2027-02-24' },
+  // Libro digital de regalo (src/libro.js). El PDF va en contenido/ con este nombre.
+  libro: { activo: e.LIBRO_ACTIVO === 'true', archivo: e.LIBRO_ARCHIVO || 'libro-primeros-auxilios.pdf' },
   facebookUrl: e.FACEBOOK_URL || 'https://www.facebook.com/share/1GGZi7fqHF/',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || e.IA_API_KEY || '',
