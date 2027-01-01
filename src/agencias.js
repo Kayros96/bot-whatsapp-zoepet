@@ -1,4 +1,4 @@
-// Agencias de Shalom de todo el Perú: el cliente toca la suya en una lista en vez de escribirla.
+// Agencias de Shalom de todo el Perú: se vincula la que escribe el cliente, y si hay dudas la toca en una lista.
 // La lista sale de la web de Shalom; se actualiza con `node scripts/agencias.js`.
 const wa = require('./whatsapp');
 
@@ -37,7 +37,7 @@ const deProvincia = (a) => TODAS.filter((x) => x.P === a.P && x.R === a.R);
 const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180));
 
 // Agencias para un cliente, las de su distrito primero. Devuelve null si no reconocemos el lugar.
-// { lista, suyas: cuántas son de su distrito, donde: 'provincia' | 'departamento', nombre }
+// { zona: todas las de ahí, lista: las que se muestran, suyas: cuántas son de su distrito, donde: 'provincia' | 'departamento', nombre }
 function buscar({ distrito = '', provincia = '', departamento = '' } = {}) {
   const d = norm(distrito) === 'tingo maria' ? 'rupa rupa' : lugar(distrito), p = lugar(provincia), r = lugar(departamento);
   const region = que(TODAS, 'R', r);
@@ -68,8 +68,35 @@ function buscar({ distrito = '', provincia = '', departamento = '' } = {}) {
   if (ref) resto.sort((a, b) => (a.lat ? km(ref, a) : 99) - (b.lat ? km(ref, b) : 99)); else resto.sort((a, b) => capital(a) - capital(b));
   // En Lima hay agencias en casi todos los distritos: basta con las suyas y unas cuantas de al lado
   const lista = lima ? [...cerca, ...resto.slice(0, Math.max(0, 18 - cerca.length))] : [...cerca, ...resto];
-  return { lista, suyas: suyas.length, donde, nombre: donde === 'provincia' ? zona[0].provincia : zona[0].departamento };
+  return { zona, lista, suyas: suyas.length, donde, nombre: donde === 'provincia' ? zona[0].provincia : zona[0].departamento };
 }
+
+// ---------- Vincular lo que escribió ----------
+const RELLENO = new Set('shalom agencia agencias sucursal oficina local sede av avda avenida jr jiron calle ca psje pasaje mz mza manzana lt lote nro num numero no co de del la las el los en y con por a al es mi seria la que esta queda urb urbanizacion distrito provincia departamento peru ref referencia'.split(' '));
+const palabras = (s) => [...new Set(norm(s).split(' ').filter((w) => w && !RELLENO.has(w) && (w.length > 2 || /\d/.test(w))))];
+const TEXTO = new Map(TODAS.map((a) => [a, norm([a.nombre, a.direccion, a.distrito, a.provincia, a.departamento].join(' ')).split(' ')]));
+const tiene = (a, w) => TEXTO.get(a).some((x) => x === w || (!/\d/.test(w) && casi(x, w)));
+
+// Busca en la base la agencia que escribió. `una`: es esa, sin dudas. `parecidas`: las que más se acercan.
+// null = no reconocemos su zona, no hay con qué comparar.
+function vincular(escrito, datos) {
+  const b = buscar(datos);
+  if (!b) return null;
+  const w = palabras(escrito);
+  if (!w.length) return { una: null, parecidas: [] };
+  const depto = TODAS.filter((a) => a.R === b.zona[0].R);
+  for (const grupo of [b.zona, depto]) { // primero en su provincia; también puede preferir otra de su departamento
+    const todas = grupo.filter((a) => w.every((x) => tiene(a, x)));
+    const exacta = todas.filter((a) => palabras(a.nombre).join(' ') === w.join(' ') && !w.every((x) => `${a.P} ${a.R}`.includes(x)));
+    if (todas.length === 1 || exacta.length === 1) return { una: exacta.length === 1 ? exacta[0] : todas[0], parecidas: [] };
+    if (todas.length) return { una: null, parecidas: todas };
+  }
+  // Coincide solo en parte: nunca se da por hecha. Las palabras de la provincia no cuentan, las tienen todas
+  const propias = w.filter((x) => !b.zona.every((a) => tiene(a, x)));
+  const puntos = b.zona.map((a) => [a, propias.filter((x) => tiene(a, x)).length]), max = Math.max(...puntos.map((x) => x[1]));
+  return { una: null, parecidas: max ? puntos.filter((x) => x[1] === max).map((x) => x[0]) : [] };
+}
+const vinculada = (t) => TODAS.some((a) => texto(a) === t);
 
 const recorta = (s, n) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`);
 const MAS = 'ag:mas:', OTRA = 'ag:otra';
@@ -80,14 +107,19 @@ const pagina = (id) => (String(id || '').startsWith(MAS) ? Number(String(id).sli
 const texto = (a) => `${a.nombre} (${a.distrito}, ${a.provincia}): ${recorta(a.direccion, 110)}`;
 
 // Manda la lista para tocar. Devuelve false si no tenemos agencias de ese lugar (hay que preguntarle por escrito).
-async function enviar(tel, datos, { intro = '', desde = 0 } = {}) {
+// `escrito`: la agencia que puso y no pudimos vincular; las parecidas van primero
+async function enviar(tel, datos, { intro = '', desde = 0, escrito = '' } = {}) {
   const b = buscar(datos);
   if (!b) return false;
+  const parecidas = (escrito && vincular(escrito, datos)?.parecidas) || [];
+  b.lista = [...new Set([...parecidas, ...b.lista])];
   const inicio = desde < b.lista.length ? desde : 0;
   const quedan = b.lista.length - inicio, caben = quedan > 9 ? 8 : 9; // WhatsApp muestra hasta 10 opciones
   const ver = b.lista.slice(inicio, inicio + caben);
   const sitio = `${b.donde === 'provincia' ? 'de la provincia' : 'del departamento'} de *${b.nombre}*`;
   const cuales = inicio ? `Aquí tienes más agencias ${sitio}.`
+    : parecidas.length > 1 ? `Encontré varias parecidas a *${escrito.slice(0, 80)}*. Te las muestro primero.`
+    : escrito ? `No ubico *${escrito.slice(0, 80)}* en la lista de Shalom. Estas son las ${sitio}.`
     : b.suyas ? `Te muestro las de *${new Set(ver.slice(0, b.suyas).map((a) => a.distrito)).size > 1 ? String(datos.distrito).slice(0, 60) : ver[0].distrito}*${b.lista.length > b.suyas ? ' primero' : ''}.`
       : `No veo una en *${String(datos.distrito || 'tu distrito').slice(0, 60)}*, pero estas son las ${sitio}.`;
   await wa.enviarLista(tel, `${intro}🏪 *¿En qué agencia Shalom quieres recogerlo?*\n${cuales}\n\n👇 Toca *Ver agencias* y elige la tuya.`, 'Ver agencias', [
@@ -98,4 +130,4 @@ async function enviar(tel, datos, { intro = '', desde = 0 } = {}) {
   return true;
 }
 
-module.exports = { buscar, enviar, esOpcion, elegida, pagina, texto, OTRA, TODAS };
+module.exports = { buscar, vincular, vinculada, enviar, esOpcion, elegida, pagina, texto, OTRA, TODAS };

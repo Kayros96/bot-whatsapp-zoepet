@@ -1,5 +1,5 @@
 // Venta completa por chat (clientes que llegan por el QR de la caja o escriben directo):
-//   promociones (foto) → elige promo → Lima o provincia → su formulario → en provincia, toca su agencia Shalom en la lista de su zona → pedido y seña
+//   promociones (foto) → elige promo → Lima o provincia → su formulario → en provincia, se vincula la agencia Shalom que escribió (si hay dudas, la toca en una lista) → pedido y seña
 // Lo que lleva cada cliente se guarda en db.ventas[tel] = { paso, unidades, zona, datos, agencia, desde }
 const config = require('./config');
 const db = require('./db');
@@ -50,7 +50,7 @@ function leerPromo(texto, suelto) {
   return null;
 }
 
-const LINEA_BOT = /^(🐶|✍️|🎉|📝|🚚|🛵|📲|🔒|🤔)|que sean los de|con eso te muestro|puedes copiar|para programarlo|me faltan|\(2 nombres/i;
+const LINEA_BOT = /^(🐶|✍️|🎉|📝|🚚|🛵|📲|🔒|🤔)|que sean los de|puedes copiar|para programarlo|me faltan|\(2 nombres/i;
 const CAMPOS = [
   ['nombre', /^(?:nombres?(?:\s*(?:y|,|\/)?\s*apellidos?)?(?:\s+completos?)?|apellidos? y nombres?)$/],
   ['dni', /^(?:dni|documento|c ?e|dni c ?e|carnet)$/],
@@ -189,7 +189,7 @@ const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡
 
 function pedirDatos(tel, v, yaSaludo = false) {
   v.paso = 'datos'; poner(tel, v);
-  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'distrito', 'provincia', 'departamento', 'celular']; // recoge en Shalom: no hace falta su dirección, y su agencia la elige después en una lista
+  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'distrito', 'provincia', 'departamento', 'agencia', 'celular']; // recoge en Shalom: no hace falta su dirección
   return wa.enviarTexto(tel, [
     ...(yaSaludo ? [] : [`🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${precio(tel, v.unidades)}* 💜`, '']),
     v.zona === 'lima'
@@ -199,18 +199,18 @@ function pedirDatos(tel, v, yaSaludo = false) {
     '📝 Para preparar tu envío, mándame estos datos. Puedes copiar y completar:',
     ...(v.zona === 'provincia' ? ['🪪 Que sean los de *quien va a recoger* el pedido en la agencia.'] : []),
     '',
-    ...campos.filter((c) => !v.datos[c]).map((c) => ETIQUETA[c]),
+    ...campos.filter((c) => !(c === 'agencia' ? v.agencia : v.datos[c])).map((c) => ETIQUETA[c]),
     '',
-    ...(v.zona === 'provincia' && !v.agencia ? ['🏪 Con eso te muestro las *agencias de tu zona* para que elijas la tuya.'] : []),
+    ...(v.zona === 'provincia' && !v.agencia ? ['🤔 ¿No conoces tu agencia? Escribe *no sé* y te muestro las de tu zona.'] : []),
     `📲 Pon un celular con WhatsApp que tengas a la mano: por ahí ${v.zona === 'provincia' ? 'te avisamos cuando llegue' : 'confirman tu entrega'}.`,
     '🔒 Solo los usamos para tu envío 🐾',
   ].join('\n'));
 }
 
-// Muestra las agencias de su zona para tocar; si no tenemos ninguna de ese lugar, se la pregunta por escrito
+// Cuando no sabemos cuál es: muestra las agencias de su zona para tocar; si no tenemos ninguna de ese lugar, se la pregunta por escrito
 async function pedirAgencia(tel, v, intro, desde = 0) {
   v.paso = 'agencia'; poner(tel, v);
-  return await agencias.enviar(tel, v.datos, { intro, desde }) || escribirAgencia(tel, v, intro);
+  return await agencias.enviar(tel, v.datos, { intro, desde, escrito: v.agencia === 'Por confirmar' ? '' : v.agencia }) || escribirAgencia(tel, v, intro);
 }
 const escribirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); return wa.enviarTexto(tel, `${intro}🏪 *¿Cuál es la agencia Shalom más cercana a ti?*\nEscríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").\n\n🤔 Si no la conoces, escribe *no sé* y te ayudamos a ubicarla.`); };
 
@@ -241,8 +241,8 @@ async function atender(tel, { texto = '', esImagen, mapa, opcion = '' }, h) {
   if (!v || !v.paso) return false;
   if (agencias.esOpcion(opcion)) {
     const a = agencias.elegida(opcion);
-    if (v.paso !== 'agencia') { if (a) v.agencia = agencias.texto(a); poner(tel, v); if (v.paso === 'promo') await mandarPromos(tel); else await repetir(tel, v); } // una lista de antes
-    else if (a) { v.agencia = agencias.texto(a); poner(tel, v); await cerrar(tel, v, h); }
+    if (v.paso !== 'agencia') { if (a) { v.agencia = agencias.texto(a); v.agenciaLista = true; } poner(tel, v); if (v.paso === 'promo') await mandarPromos(tel); else await repetir(tel, v); } // una lista de antes
+    else if (a) { v.agencia = agencias.texto(a); v.agenciaLista = true; poner(tel, v); await cerrar(tel, v, h); }
     else if (opcion === agencias.OTRA) await escribirAgencia(tel, v, '');
     else await pedirAgencia(tel, v, '', agencias.pagina(opcion));
     return true;
@@ -369,7 +369,8 @@ async function atender(tel, { texto = '', esImagen, mapa, opcion = '' }, h) {
 
   if (v.paso === 'agencia') {
     if (norm(texto).length < 3 || /^(si|ok|okey|listo|ya|gracias|bueno|claro)$/.test(norm(texto))) { await pedirAgencia(tel, v, ''); return true; }
-    v.agencia = NO_SABE.test(norm(texto)) ? 'Por confirmar' : texto.trim().slice(0, 200);
+    v.agencia = NO_SABE.test(norm(texto)) ? 'Por confirmar' : agenciaDe(texto, v.datos);
+    v.agenciaLista = true; // ya vio la lista: no se le pregunta otra vez, y al equipo le llega el aviso si falta confirmarla
     poner(tel, v);
     await cerrar(tel, v, h);
     return true;
@@ -377,9 +378,20 @@ async function atender(tel, { texto = '', esImagen, mapa, opcion = '' }, h) {
   return false;
 }
 
+// La agencia de la base de Shalom si es una sola sin dudas; si no, lo que escribió
+function agenciaDe(escrito, datos) {
+  const a = agencias.vincular(escrito, datos)?.una;
+  return a ? agencias.texto(a) : escrito.trim().slice(0, 200);
+}
+
 async function cerrar(tel, v, h) {
   const tipo = v.zona === 'provincia' ? 'shalom' : h.tipoEnvio({ ...v.datos, provincia: /lima|callao/i.test(v.datos.provincia || '') ? v.datos.provincia : 'Lima' });
-  if (tipo === 'shalom' && !v.agencia) {
+  if (tipo === 'shalom' && !v.agenciaLista) {
+    if (v.agencia && v.agencia !== 'Por confirmar') v.agencia = agenciaDe(v.agencia, v.datos);
+    // Sin dudas, o de un lugar que no tenemos en la lista: sigue como está
+    v.agenciaLista = Boolean(v.agencia && (agencias.vinculada(v.agencia) || !agencias.buscar(v.datos)));
+  }
+  if (tipo === 'shalom' && !v.agenciaLista) {
     return pedirAgencia(tel, v, v.zona === 'provincia'
       ? '✅ *¡Ya tengo tus datos!* Tu envío irá por *Shalom* 🚚📦\n\n'
       : `✅ *¡Ya tengo tus datos!* A *${v.datos.distrito}* todavía no llega nuestro motorizado, así que te lo enviamos por *Shalom* 🚚📦\n\n`);
@@ -406,4 +418,4 @@ async function empezarConPromo(tel, n, texto, h) {
   return atender(tel, { texto }, h);
 }
 
-module.exports = { PROMOS, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, empezarConPromo };
+module.exports = { PROMOS, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, agenciaDe, empezarConPromo };

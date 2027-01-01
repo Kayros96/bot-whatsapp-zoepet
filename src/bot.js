@@ -992,7 +992,7 @@ const ventaBot = {
     vale.reconocer(tel, datos.celularDeclarado); // si WhatsApp oculta su número, se le reconoce por el celular del formulario
     const conocido = reconocerCliente(datos, '');
     const p = await nuevoPedido(datos);
-    await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). 📱 ${p.celularDeclarado}. Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : ''}`);
+    await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). 📱 ${p.celularDeclarado}. Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : sinVincular(p)}`);
     if (p.estado !== 'pendiente_adelanto') return; // ya había pagado y se confirmó
     return pedirSenaChat(p);
   },
@@ -1038,9 +1038,10 @@ function guardarUbicacion(p, mapa) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
+const sinVincular = (p) => (p.tipoEnvio === 'shalom' && p.agenciaShalom && p.agenciaShalom !== 'Por confirmar' && !agencias.vinculada(p.agenciaShalom) ? ' ⚠️ No la encontré en la lista de Shalom: confírmala antes de enviar.' : '');
 async function cambiarAgencia(p, agencia) {
   p.agenciaShalom = agencia; p.cambiaAgencia = false; db.guardarPedido(p); aHoja(p);
-  await wa.avisarDueno(`🏪 El pedido #${p.numero} (${p.nombre}) cambió su agencia Shalom a: ${p.agenciaShalom}`);
+  await wa.avisarDueno(`🏪 El pedido #${p.numero} (${p.nombre}) cambió su agencia Shalom a: ${p.agenciaShalom}${sinVincular(p)}`);
   return wa.enviarTexto(p.telefono, `✅ ¡Listo! Tu pedido *#${p.numero}* irá a *${p.agenciaShalom}* 🏪${p.estado === 'pendiente_adelanto' ? `\nSolo falta tu seña de *${soles(ADELANTO())}* 💜` : ''}`);
 }
 async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', opcion = '', contexto = '' }) {
@@ -1162,7 +1163,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     return wa.enviarTexto(tel, '🏪 ¿A qué *agencia Shalom* te lo enviamos? Escríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").');
   }
   if (conAgencia?.cambiaAgencia && !esImagen && !esVideo && !boton && texto.trim().length > 3 && !/[?¿]/.test(texto) && !RE_PAGUE.test(texto) && !RE_RECLAMO.test(plano) && !soloSiNo(plano)) {
-    return cambiarAgencia(conAgencia, texto.trim().slice(0, 200));
+    return cambiarAgencia(conAgencia, venta.agenciaDe(texto, conAgencia));
   }
 
   // Después de ver su resumen escribe otro celular: se corrige en su pedido
@@ -1351,10 +1352,10 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   }
 
   if (p.pideAgencia && texto.trim().length > 3) {
-    p.agenciaShalom = texto.trim();
+    p.agenciaShalom = venta.agenciaDe(texto, p);
     p.pideAgencia = false;
     db.guardarPedido(p);
-    await wa.avisarDueno(`Pedido #${p.numero} (Shalom): agencia elegida → ${p.agenciaShalom}`);
+    await wa.avisarDueno(`Pedido #${p.numero} (Shalom): agencia elegida → ${p.agenciaShalom}${sinVincular(p)}`);
     return conFichaYFacebook(p, `¡Perfecto! Lo enviamos a: *${p.agenciaShalom}* 👍 Te mando la guía apenas salga.`);
   }
 
