@@ -51,7 +51,8 @@ const ok = (m) => log('✔', m);
 
   await dif.alEstado({ id: 'wamid.7', status: 'read' }); await dif.alEstado({ id: 'wamid.7', status: 'delivered' }); assert.strictEqual(d.difusion.enviados[tels[7]].estado, 'leido');
   d.difusion.activa = true; await dif.alEstado({ id: 'wamid.7', status: 'failed', errors: [{ code: 131042, title: 'pago' }] }); assert.strictEqual(d.difusion.activa, false);
-  const real = wa.enviarPlantilla; dif.cargar([{ tel: '51922000001', nombre: 'Ana', bloque: 1 }, { tel: '51922000002', nombre: 'Eva', bloque: 1 }]); d.difusion.activa = true; d.difusion.bloque = 1;
+  const real = wa.enviarPlantilla; dif.cargar([{ tel: '51922000001', nombre: 'Ana', bloque: 1, agencia: 77 }, { tel: '51922000002', nombre: 'Eva', bloque: 1 }]); d.difusion.activa = true; d.difusion.bloque = 1;
+  assert.deepStrictEqual(['51922000001', '922000001', '51922000002', 'PE.1', ''].map(dif.agenciaDe), [77, 77, 0, 0, 0]);
   wa.enviarPlantilla = async () => ({ error: { code: 131042, message: 'pago' } }); await dif.revisar(lima('07', '11:00')); assert.strictEqual(d.difusion.activa, false); assert.ok(!d.vales['51922000001']); assert.ok(!d.difusion.enviados['51922000001'] && !d.difusion.enviados['51922000002']);
   wa.enviarPlantilla = real;
   ok('Si Meta avisa un problema de pago o de límite, se frena sola y no pierde clientes');

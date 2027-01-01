@@ -25,13 +25,15 @@ const esDelEquipo = (tel) => tel === config.ownerPhone || config.equipo.includes
 
 function cargar(lista) {
   const vistos = new Set();
-  const clientes = (Array.isArray(lista) ? lista : []).map((x) => ({ tel: String(x?.tel || '').replace(/\D/g, ''), nombre: String(x?.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 40), bloque: Number(x?.bloque) || 0 }))
+  const clientes = (Array.isArray(lista) ? lista : []).map((x) => ({ tel: String(x?.tel || '').replace(/\D/g, ''), nombre: String(x?.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 40), bloque: Number(x?.bloque) || 0, agencia: Number(x?.agencia) || 0 }))
     .filter((x) => /^519\d{8}$/.test(x.tel) && x.nombre && Number.isInteger(x.bloque) && x.bloque > 0 && !vistos.has(x.tel) && vistos.add(x.tel));
   est().clientes = clientes; db.guardar();
   return clientes.length;
 }
 
 const delBloque = (n) => est().clientes.filter((c) => c.bloque === n);
+// Agencia Shalom (id de contenido/agencias-shalom.json) donde recogió su última compra, o 0. Solo las reconocidas sin dudas; se le pregunta, no se da por hecha
+const agenciaDe = (tel) => est().clientes.find((c) => c.tel.slice(-9) === String(tel || '').replace(/\D/g, '').slice(-9))?.agencia || 0;
 const enviadoPorId = (id) => (id ? Object.entries(est().enviados).find(([, e]) => e.id === id) : null);
 
 // Por qué no se le escribe (o '' si le toca)
@@ -209,4 +211,4 @@ async function comando(args) {
   return `📣 *Campaña a clientes antiguos*: ${e.activa ? `saliendo el bloque ${e.bloque} 🟢` : `apagada ⚪${e.motivo ? ` (${e.motivo})` : ''}`}\n${meta}\n\n${resumen()}\n\nComandos: campaña plantilla · campaña prueba 9XXXXXXXX · campaña bloque 1 · campaña parar`;
 }
 
-module.exports = { celularDe, anotar, SI, NO, PLANTILLA, TEXTO, POR_DIA, cargar, revisar, alEstado, esRespuesta, responder, resumen, comando, excluido };
+module.exports = { agenciaDe, celularDe, anotar, SI, NO, PLANTILLA, TEXTO, POR_DIA, cargar, revisar, alEstado, esRespuesta, responder, resumen, comando, excluido };
