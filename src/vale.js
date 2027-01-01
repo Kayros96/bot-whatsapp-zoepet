@@ -1,7 +1,9 @@
 // Vale de descuento (S/ 10, código ZOE10). Hay dos maneras de tenerlo, cada una con su interruptor:
 //  · campaña (VALE_ACTIVO): antiguos clientes que tocan el botón de la plantilla (payload VALE_SI) o a quien se lo da el equipo ("vale 9XXXXXXXX"). Dura 1 mes desde que se le da: el envío de la campaña debe llamar a dar(tel) al mandar el mensaje. VALE_HASTA (opcional) es el último día para activarlo.
 //  · entrega (VALE_NUEVOS): clientes nuevos, de la web o del QR, cuando pagan su seña (o al recibir, si no se le pudo escribir antes). Lo usan cuando quieran en otra compra: no vence.
+//  · antiguos (VALE_ANTIGUOS): quien ya compró antes de que existiera Zöe lo tiene desde su primer pedido por aquí. Tampoco vence. Los nuevos pagan su primera compra completa.
 // Uno por cliente y de un solo uso: cuenta como usado cuando se confirma la seña de un pedido con el vale.
+const crypto = require('crypto');
 const config = require('./config');
 const db = require('./db');
 
@@ -33,6 +35,20 @@ function darPorEntrega(tel, pedido = '') {
   db.guardar();
   return true;
 }
+// Huella de un celular peruano, para reconocerlo sin guardar la lista de números
+const huella = (cel, sal = config.vale.sal) => crypto.createHmac('sha256', sal).update(String(cel).replace(/\D/g, '').slice(-9)).digest('hex').slice(0, 10);
+// `celular` = el número desde el que escribe o, si WhatsApp lo oculta, el que puso en el formulario. Devuelve true si se le dio ahora
+function reconocer(tel, celular = tel) {
+  const { nuevos, monto, antiguos, sal } = config.vale;
+  if (!nuevos || !(monto > 0) || !sal || !antiguos.size || de(tel) || !/^(51)?9\d{8}$/.test(String(celular))) return false;
+  if (!antiguos.has(huella(celular))) return false;
+  const cel = String(celular).slice(-9); // no lo usó ya desde otro chat
+  if (db.todos().some((p) => p.codigoDescuento === config.vale.codigo && p.estado !== 'cancelado' && [p.telefono, p.celularDeclarado].some((x) => String(x || '').slice(-9) === cel))) return false;
+  if (db.pedidosPorTelefono(tel).some((p) => p.estado !== 'cancelado')) return false; // a quien ya compró por aquí le toca el cupón de siempre
+  vales()[tel] = { desde: new Date().toISOString(), origen: 'entrega', antiguo: true };
+  db.guardar();
+  return true;
+}
 // Lo que se le descuenta hoy a este cliente en su próxima promoción
 const monto = (tel) => (vigente(tel) ? config.vale.monto : 0);
 const fecha = (tel) => hasta(tel).split('-').reverse().join('/');
@@ -40,4 +56,4 @@ const fecha = (tel) => hasta(tel).split('-').reverse().join('/');
 // Va después de cada vale: el vale está atado al número (vales[tel])
 const SOLO_ESTE_NUMERO = '🎟 Tu vale es válido *solo si nos escribes desde este mismo número*, porque ya eres cliente afiliado ZÖE-PET.';
 
-module.exports = { SOLO_ESTE_NUMERO, PAYLOAD, BAJA, de, abierto, usado, vigente, dar, darPorEntrega, hasta, unMes, monto, fecha };
+module.exports = { SOLO_ESTE_NUMERO, PAYLOAD, BAJA, de, abierto, usado, vigente, dar, darPorEntrega, reconocer, huella, hasta, unMes, monto, fecha };

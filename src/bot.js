@@ -983,6 +983,7 @@ const ventaBot = {
       departamento: d.departamento || (v.zona === 'lima' ? provincia : ''), referencia: d.referencia || '', tipoEnvio: v.tipoEnvio, agenciaShalom: v.tipoEnvio === 'shalom' ? v.agencia : '',
       ubicacion: v.ubicacion || '', ubicacionAgencia: Boolean(v.ubicacionAgencia),
     };
+    vale.reconocer(tel, datos.celularDeclarado); // si WhatsApp oculta su número, se le reconoce por el celular del formulario
     const conocido = reconocerCliente(datos, '');
     const p = await nuevoPedido(datos);
     await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). 📱 ${p.celularDeclarado}. Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : ''}`);
@@ -1033,6 +1034,7 @@ const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií
 async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '' }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
+  vale.reconocer(tel); // cliente de antes de Zöe: su vale ya aparece en las promociones
   retomar.anotar(tel, texto, { boton, reclamo: RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) });
   if (boton === retomar.NO) return retomar.despedir(tel);
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
@@ -1079,6 +1081,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     venta.terminar(tel); // pidió por la web: ese pedido manda
     const numero = numeroNuevo();
     const datosPedido = { ...web, numero, telefono: tel, origen: 'whatsapp' };
+    vale.reconocer(tel, normalizarTelefono(web.celular || web.celularDeclarado || '') || tel);
     const conocido = reconocerCliente(datosPedido, texto);
     const nuevo = await nuevoPedido(datosPedido);
     if (conocido) {
