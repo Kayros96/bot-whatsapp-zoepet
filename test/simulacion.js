@@ -119,13 +119,13 @@ const ok = (msg) => console.log('✔', msg);
 
   await waMsg('51900000000', '1002 10', { image: true });
   await espera();
-  m = msgs('51987651234').slice(-3);
+  m = msgs('51987651234').slice(-1);
   assert.match(m[0].image.link, /\/guias\/[a-f0-9]{24}\.jpg$/);
-  assert.match(m[1].text.body, /enviado por \*Shalom\*[\s\S]*flete Shalom de tu guía S\/ 10\.00[\s\S]*Monto restante: S\/ 90\.00/);
-  assert.doesNotMatch(m[1].text.body, /1234/);
+  assert.match(m[0].image.caption, /enviado por Shalom[\s\S]*apenas tu producto esté en la agencia[\s\S]*Muchas gracias/);
+  assert.doesNotMatch(m[0].image.caption, /1234|restante|Yape/);
   assert.strictEqual(db.pedido('1002').guia.clave, '1234');
   assert.strictEqual(db.pedido('1002').flete, 10);
-  ok('Foto de la guía con "1002 10" → flete S/ 10, cliente recibe guía y saldo S/ 90 (clave aún no)');
+  ok('Foto de la guía con "1002 10" → flete S/ 10, cliente recibe un solo mensaje: guía, aviso y gracias (clave aún no)');
 
   assert.strictEqual((await yape('Yape! LUIS ROJAS te envió un pago por S/ 90')).resultado, 'confirmado');
   assert.match(ultimo('51987651234'), /clave para recoger en Shalom es: \*1234\*/);
@@ -172,15 +172,14 @@ const ok = (msg) => console.log('✔', msg);
   assert.strictEqual(db.pedido('1005').guia.orden, '08070184');
   assert.strictEqual(db.pedido('1005').guia.codigo, 'KCMD');
   assert.ok(reciente('51966666666', /Nro\. de orden: \*08070184\*\nCódigo: \*KCMD\*/));
-  assert.ok(reciente('51966666666', /flete Shalom de tu guía S\/ 12\.00[\s\S]*Monto restante: S\/ 88\.00/));
   assert.match(JSON.parse(r.body).mensaje, /Leí la guía: flete \*S\/ 12\.00\*/);
   ok('Subir guía sin escribir flete → el bot lee la foto (TOTAL S/ 12) y cobra S/ 88');
 
   await waMsg('51900000000', 'flete 1005 10');
   await espera();
   assert.strictEqual(db.pedido('1005').flete, 10);
-  assert.match(ultimo('51966666666'), /Pagas S\/ 90\.00/);
-  ok('"flete 1005 10" → corrige el flete y le manda al cliente su saldo nuevo (S/ 90)');
+  assert.doesNotMatch(msgs('51966666666').at(-1).text?.body || '', /Pagas S\//);
+  ok('"flete 1005 10" → corrige el flete; en camino no se le escribe al cliente');
 
   // Hoja de Google y resumen
   await espera();
@@ -337,11 +336,17 @@ Referencia: Parque ejemplo`);
   assert.ok(reciente('51933300011', /sigue reservado/));
   ok('Seña pendiente → recordatorio a las 3 h y al día siguiente (una vez cada uno)');
 
-  await bot.recordatoriosReparto(en(1));
-  assert.ok(reciente('51966666666', /va en camino por Shalom[\s\S]*shalom\.com\.pe con tu Nro\. de orden \*08070184\* y código \*KCMD\*[\s\S]*S\/ 90\.00/));
-  await bot.recordatoriosReparto(en(3));
-  assert.ok(reciente('51966666666', /ya debería estar en tu agencia[\s\S]*= \*S\/ [0-9.]+\*[\s\S]*48 horas/));
-  ok('Shalom: al día siguiente "va en camino" con orden y código; al 3er día "yapea tu saldo, tienes 48 h"');
+  for (const x of Object.values(db.get().pedidos)) delete x.recojoAvisado; enviados.splice(0, enviados.length, ...enviados.filter((x) => !/Ya les toca recoger/.test(x.text?.body || '')));
+  const antesCliente = msgs('51966666666').length, avisosRecojo = () => msgs('51900000000').filter((x) => /Ya les toca recoger/.test(x.text?.body || ''));
+  require('../src/db').registrarMensajeEntrante('51900000000');
+  await bot.recordatoriosReparto(en(1)); assert.ok(!avisosRecojo().some((x) => /#1005/.test(x.text.body)));
+  await bot.recordatoriosReparto(en(2)); await bot.recordatoriosReparto(en(3));
+  assert.strictEqual(avisosRecojo().filter((x) => /#1005/.test(x.text.body)).length, 1);
+  assert.match(avisosRecojo().at(-1).text.body, /#1005[\s\S]*📱 966666666[\s\S]*Orden \*08070184\* · Código \*KCMD\*[\s\S]*Clave \*6666\*/);
+  await bot.recordatoriosReparto(en(4)); await bot.recordatoriosReparto(en(6));
+  assert.strictEqual(avisosRecojo().filter((x) => /#1005[^\n]*/.test(x.text.body)).length, 2); assert.match(avisosRecojo().at(-1).text.body, /segundo aviso/);
+  assert.strictEqual(msgs('51966666666').length, antesCliente, 'al cliente no se le escribe solo');
+  ok('Shalom: al cliente nada después de la guía; al dueño, a quién le toca recoger con sus códigos (2 avisos)');
 
   await bot.recordatoriosReparto(en(1));
   await waMsg('51900000099', 'flete 1005 12');
