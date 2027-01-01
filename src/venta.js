@@ -156,6 +156,7 @@ async function mandarPromosVale(tel, intro) {
     '',
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
     `📅 Vale por un solo pedido, hasta el ${vale.fecha(tel)}.`,
+    vale.SOLO_ESTE_NUMERO,
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
   ].join('\n'), botonesPromo(tel));

@@ -74,6 +74,10 @@ function hace(tel, que, horas) {
 const botonFacebook = (tel) => wa.enviarBotonUrl(tel,
   `📣 *¡Síguenos en Facebook!* Ahí compartimos nuestras *promociones*, *recomendaciones* para el cuidado de la piel de tu engreído y testimonios de otras familias 🐶🐱💜`,
   'Seguir en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET');
+// Próximos sorteos: solo a quien aceptó promociones y ya tiene su vale. Sin premios concretos hasta que estén confirmados
+const botonSorteos = (tel) => wa.enviarBotonUrl(tel,
+  '🎁 *¡Próximamente!* Tendremos sorteos, premios y promociones *en vivo desde nuestra página oficial*, solo para clientes afiliados que nos siguen en Facebook 🐶🐱\n\n👇 Síguenos para no perdértelos',
+  'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET', info.urlImagen('proximos-sorteos.jpg'));
 // Botón a la página oficial de Facebook (se manda una vez al mes por cliente, o cuando pregunta si es original)
 const paginaOficial = (tel) => wa.enviarBotonUrl(tel,
   `✅ *Somos la página oficial y verificada de ${config.tienda}*, creadores y fabricantes del producto original 🐾\n\nSíguenos en Facebook para ver testimonios, tips para el cuidado de su piel y promociones 💜\n\n🛡️ Evita comprar imitaciones de procedencia no verificada: por ahorrar un par de soles pueden dañar a tu engreído en vez de ayudarlo.`,
@@ -806,8 +810,8 @@ async function marcarEntregadoInterno(p) {
   if (p.telefono && !p.postventa && antes !== 'entregado') {
     p.postventa = ahora();
     db.guardarPedido(p);
-    await postventa(p);
     vale.darPorEntrega(p.telefono);
+    await postventa(p);
     await avisarVale(p.telefono);
   }
 }
@@ -826,7 +830,10 @@ async function avisarVale(tel) {
     `🏷️ Código: *${config.vale.codigo}* · 📅 Vence el *${vale.fecha(tel)}*`,
     '',
     'Cuando quieras usarlo, escríbeme *promociones* y te muestro tus precios con descuento 🐾',
+    '',
+    vale.SOLO_ESTE_NUMERO,
   ].join('\n'));
+  if (permiso.acepta(tel)) await botonSorteos(tel);
 }
 
 // ---------- Postventa y clientes recurrentes ----------
@@ -859,7 +866,7 @@ async function postventa(p) {
   }
   await wa.avisar(p.telefono, lineas.join('\n'));
   await info.responder(wa, p.telefono, info.detectar('modo de uso'));
-  await botonFacebook(p.telefono).catch(() => {});
+  if (!(vale.de(p.telefono)?.porAvisar && permiso.acepta(p.telefono))) await botonFacebook(p.telefono).catch(() => {}); // si no, el botón va con su vale
 }
 
 const clientes = () => { const d = db.get(); d.clientes = d.clientes || {}; return d.clientes; };
@@ -1028,7 +1035,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     await wa.enviarTexto(tel, acepta
       ? '🥰 *¡Gracias!* Te avisaremos por aquí cuando tengamos promociones y códigos de descuento para ti 🎁'
       : '💜 *¡Gracias por responder!* No te enviaremos promociones. Seguimos aquí para tu pedido y lo que necesites 🐾');
-    await botonFacebook(tel);
+    await (acepta && vale.de(tel) ? botonSorteos(tel) : botonFacebook(tel));
     return wa.avisarDueno(`${acepta ? '✅' : '🔕'} ${tel}${ped ? ` (#${ped.numero}, ${ped.nombre})` : ''} ${acepta ? 'aceptó' : 'no aceptó'} recibir promociones.`);
   }
   // Cambió de opinión y lo escribe
