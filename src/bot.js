@@ -16,6 +16,7 @@ const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const info = require('./info');
 const venta = require('./venta');
+const agencias = require('./agencias');
 const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
@@ -1037,7 +1038,12 @@ function guardarUbicacion(p, mapa) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', contexto = '' }) {
+async function cambiarAgencia(p, agencia) {
+  p.agenciaShalom = agencia; p.cambiaAgencia = false; db.guardarPedido(p); aHoja(p);
+  await wa.avisarDueno(`🏪 El pedido #${p.numero} (${p.nombre}) cambió su agencia Shalom a: ${p.agenciaShalom}`);
+  return wa.enviarTexto(p.telefono, `✅ ¡Listo! Tu pedido *#${p.numero}* irá a *${p.agenciaShalom}* 🏪${p.estado === 'pendiente_adelanto' ? `\nSolo falta tu seña de *${soles(ADELANTO())}* 💜` : ''}`);
+}
+async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', opcion = '', contexto = '' }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
   vale.reconocer(tel); // cliente de antes de Zöe: su vale ya aparece en las promociones
@@ -1143,19 +1149,20 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   // Está haciendo su pedido por chat (promo → zona → datos → agencia)
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const mapa = leerMapa({ texto, ubicacion });
-  if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa }, ventaBot)) return;
+  if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa, opcion }, ventaBot)) return;
 
-  // Tocó "Cambiar agencia" en su resumen (sirve hasta que sale la guía): lo siguiente que escribe es la agencia
+  // Tocó "Cambiar agencia" en su resumen (sirve hasta que sale la guía): la toca en la lista o la escribe
   const conAgencia = db.pedidosPorTelefono(tel).find((x) => x.tipoEnvio === 'shalom' && ['pendiente_adelanto', 'por_enviar_shalom'].includes(x.estado));
-  if (boton === CAMBIAR_AGENCIA) {
+  if (boton === CAMBIAR_AGENCIA || agencias.esOpcion(opcion)) {
+    if (!conAgencia && !db.pedidosPorTelefono(tel).some((x) => x.tipoEnvio === 'shalom')) return venta.mandarPromos(tel, '🐾 Ese pedido quedó a medias. ¡Empecemos otra vez!\n\n'); // tocó una lista vieja
     if (!conAgencia) return wa.enviarTexto(tel, '🐾 Tu pedido ya salió, así que la agencia ya no se puede cambiar por aquí. Si necesitas ayuda, escríbenos 💜');
+    if (agencias.elegida(opcion)) return cambiarAgencia(conAgencia, agencias.texto(agencias.elegida(opcion)));
     conAgencia.cambiaAgencia = true; db.guardarPedido(conAgencia);
+    if (opcion !== agencias.OTRA && await agencias.enviar(tel, conAgencia, { desde: agencias.pagina(opcion) })) return;
     return wa.enviarTexto(tel, '🏪 ¿A qué *agencia Shalom* te lo enviamos? Escríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").');
   }
   if (conAgencia?.cambiaAgencia && !esImagen && !esVideo && !boton && texto.trim().length > 3 && !/[?¿]/.test(texto) && !RE_PAGUE.test(texto) && !RE_RECLAMO.test(plano) && !soloSiNo(plano)) {
-    conAgencia.agenciaShalom = texto.trim().slice(0, 200); conAgencia.cambiaAgencia = false; db.guardarPedido(conAgencia); aHoja(conAgencia);
-    await wa.avisarDueno(`🏪 El pedido #${conAgencia.numero} (${conAgencia.nombre}) cambió su agencia Shalom a: ${conAgencia.agenciaShalom}`);
-    return wa.enviarTexto(tel, `✅ ¡Listo! Tu pedido *#${conAgencia.numero}* irá a *${conAgencia.agenciaShalom}* 🏪${conAgencia.estado === 'pendiente_adelanto' ? `\nSolo falta tu seña de *${soles(ADELANTO())}* 💜` : ''}`);
+    return cambiarAgencia(conAgencia, texto.trim().slice(0, 200));
   }
 
   // Después de ver su resumen escribe otro celular: se corrige en su pedido

@@ -116,6 +116,7 @@ app.post('/whatsapp', async (req, res) => {
           await bot.mensajeCliente(msg.from, {
             texto: msg.text?.body || msg.image?.caption || msg.button?.text || msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || '',
             boton: msg.button?.payload || msg.interactive?.button_reply?.id || '',
+            opcion: msg.interactive?.list_reply?.id || '',
             esImagen: msg.type === 'image' || msg.type === 'document',
             esVideo: msg.type === 'video',
             esAudio: msg.type === 'audio',

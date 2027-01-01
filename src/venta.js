@@ -1,11 +1,12 @@
 // Venta completa por chat (clientes que llegan por el QR de la caja o escriben directo):
-//   promociones (foto) → elige promo → Lima o provincia → su formulario (el de provincia ya pregunta la agencia Shalom) → agencia, si no la puso → pedido y seña
+//   promociones (foto) → elige promo → Lima o provincia → su formulario → en provincia, toca su agencia Shalom en la lista de su zona → pedido y seña
 // Lo que lleva cada cliente se guarda en db.ventas[tel] = { paso, unidades, zona, datos, agencia, desde }
 const config = require('./config');
 const db = require('./db');
 const wa = require('./whatsapp');
 const info = require('./info');
 const vale = require('./vale');
+const agencias = require('./agencias');
 const { normalizarTelefono } = require('./util');
 
 const PROMOS = {
@@ -49,7 +50,7 @@ function leerPromo(texto, suelto) {
   return null;
 }
 
-const LINEA_BOT = /^(🐶|✍️|🎉|📝|🚚|🛵|📲|🔒|🤔)|que sean los de|puedes copiar|para programarlo|me faltan|\(2 nombres/i;
+const LINEA_BOT = /^(🐶|✍️|🎉|📝|🚚|🛵|📲|🔒|🤔)|que sean los de|con eso te muestro|puedes copiar|para programarlo|me faltan|\(2 nombres/i;
 const CAMPOS = [
   ['nombre', /^(?:nombres?(?:\s*(?:y|,|\/)?\s*apellidos?)?(?:\s+completos?)?|apellidos? y nombres?)$/],
   ['dni', /^(?:dni|documento|c ?e|dni c ?e|carnet)$/],
@@ -188,7 +189,7 @@ const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡
 
 function pedirDatos(tel, v, yaSaludo = false) {
   v.paso = 'datos'; poner(tel, v);
-  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'distrito', 'provincia', 'departamento', 'agencia', 'celular']; // recoge en Shalom: no hace falta su dirección
+  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'distrito', 'provincia', 'departamento', 'celular']; // recoge en Shalom: no hace falta su dirección, y su agencia la elige después en una lista
   return wa.enviarTexto(tel, [
     ...(yaSaludo ? [] : [`🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${precio(tel, v.unidades)}* 💜`, '']),
     v.zona === 'lima'
@@ -198,15 +199,20 @@ function pedirDatos(tel, v, yaSaludo = false) {
     '📝 Para preparar tu envío, mándame estos datos. Puedes copiar y completar:',
     ...(v.zona === 'provincia' ? ['🪪 Que sean los de *quien va a recoger* el pedido en la agencia.'] : []),
     '',
-    ...campos.filter((c) => !(c === 'agencia' ? v.agencia : v.datos[c])).map((c) => ETIQUETA[c]),
+    ...campos.filter((c) => !v.datos[c]).map((c) => ETIQUETA[c]),
     '',
-    ...(v.zona === 'provincia' ? ['🤔 ¿No conoces tu agencia? Escribe *no sé* y te ayudamos a ubicarla.'] : []),
+    ...(v.zona === 'provincia' && !v.agencia ? ['🏪 Con eso te muestro las *agencias de tu zona* para que elijas la tuya.'] : []),
     `📲 Pon un celular con WhatsApp que tengas a la mano: por ahí ${v.zona === 'provincia' ? 'te avisamos cuando llegue' : 'confirman tu entrega'}.`,
     '🔒 Solo los usamos para tu envío 🐾',
   ].join('\n'));
 }
 
-const pedirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); return wa.enviarTexto(tel, `${intro}🏪 *¿Cuál es la agencia Shalom más cercana a ti?*\nEscríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").\n\n🤔 Si no la conoces, escribe *no sé* y te ayudamos a ubicarla.`); };
+// Muestra las agencias de su zona para tocar; si no tenemos ninguna de ese lugar, se la pregunta por escrito
+async function pedirAgencia(tel, v, intro, desde = 0) {
+  v.paso = 'agencia'; poner(tel, v);
+  return await agencias.enviar(tel, v.datos, { intro, desde }) || escribirAgencia(tel, v, intro);
+}
+const escribirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); return wa.enviarTexto(tel, `${intro}🏪 *¿Cuál es la agencia Shalom más cercana a ti?*\nEscríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").\n\n🤔 Si no la conoces, escribe *no sé* y te ayudamos a ubicarla.`); };
 
 const pedirLoQueFalta = (tel, f, algo, malo, dniMalo) => wa.enviarTexto(tel, [
   ...(malo ? [`🔎 El celular que me pusiste (*${malo}*) tiene ${malo.length} dígitos y deben ser *9*. ¿Me lo escribes otra vez?`, ''] : []),
@@ -229,9 +235,18 @@ const NO_SABE = /\b(no se|no la se|no conozco|no la conozco|no sabria|cual|donde
 // h = { zonaDe(texto) → 'lima' | 'provincia' | null, tipoEnvio(datos), crearPedido(tel, venta), cambiarPromo(numero, unidades) }
 // Devuelve true si el mensaje ya quedó atendido aquí.
 // `mapa` = { url, nombre }: ubicación de Google Maps que mandó en este mensaje
-async function atender(tel, { texto = '', esImagen, mapa }, h) {
+// `opcion`: lo que tocó en la lista de agencias
+async function atender(tel, { texto = '', esImagen, mapa, opcion = '' }, h) {
   const v = venta(tel);
   if (!v || !v.paso) return false;
+  if (agencias.esOpcion(opcion)) {
+    const a = agencias.elegida(opcion);
+    if (v.paso !== 'agencia') { if (a) v.agencia = agencias.texto(a); poner(tel, v); if (v.paso === 'promo') await mandarPromos(tel); else await repetir(tel, v); } // una lista de antes
+    else if (a) { v.agencia = agencias.texto(a); poner(tel, v); await cerrar(tel, v, h); }
+    else if (opcion === agencias.OTRA) await escribirAgencia(tel, v, '');
+    else await pedirAgencia(tel, v, '', agencias.pagina(opcion));
+    return true;
+  }
   if (mapa) {
     v.ubicacion = mapa.url; v.ubicacionAgencia = v.paso === 'agencia';
     poner(tel, v);
