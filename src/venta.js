@@ -72,26 +72,34 @@ function leerDatos(texto, tiene, esZona, lima = false) {
   if (lineas.length === 1 && lineas[0].split(',').length >= 3) lineas = lineas[0].split(',').map((l) => l.trim()).filter(Boolean);
   for (const linea of lineas) {
     if (LINEA_BOT.test(linea) || RE_MISMO.test(norm(linea))) continue;
-    const l = linea.replace(/^[^\p{L}\p{N}]+/u, '').replace(/\*/g, '');
+    if (/^ya\b.{0,12}\b(envi|mand|pas|di\b|puse|escrib)/.test(norm(linea))) continue; // "ya te lo envié" no es un dato
+    const l = linea.replace(/^[^\p{L}\p{N}]+/u, '').replace(/\*/g, '').replace(/\(\s*\d+ d[ií]gitos\s*\)/gi, '');
     const e = l.match(/^([^:=]{2,40})\s*[:=]\s*(.*)$/);
     const campo = e && CAMPOS.find(([, re]) => re.test(norm(e[1])));
     if (campo) {
       const v = e[2].trim();
       if (!v) continue;
-      if (campo[0] === 'dni') { const x = v.replace(/[\s.-]/g, '').match(/\d{8,9}/); if (x) d.dni = x[0]; }
+      if (campo[0] === 'dni') { const x = v.replace(/[\s.-]/g, '').match(/\d+/)?.[0] || ''; if (x.length === 8 || (x.length === 9 && /\bc ?e\b|carn/.test(norm(l)))) d.dni = x; else if (x.length > 5) d.dniMalo = x; }
       else if (campo[0] === 'celular') { const x = v.replace(/\D/g, '').match(/(?:51)?9\d{8}$/); if (x) d.celular = normalizarTelefono(x[0]); else if (/\d{6,}/.test(v.replace(/\D/g, ''))) d.celularMalo = v.replace(/\D/g, ''); }
       else d[campo[0]] = v;
       continue;
     }
-    // Sin etiqueta: primero los números, que no se confunden
+    // Sin etiqueta: primero los números. El DNI tiene 8 dígitos y el celular 9 (empieza con 9); un carné de extranjería, 9 con "CE"
+    const num = l.replace(/^\s*(dni|documento|cel(ular)?|tel[eé]fono|whatsapp|c\.?\s?e\.?|carn[eé]t?( de extranjer[ií]a)?)\b[\s:.]*/i, '').replace(/[\s.-]/g, '');
+    if (/^\+?\d{6,13}$/.test(num)) {
+      const n = num.replace('+', ''), ce = /^\W*(c\.?\s?e\b|carn)/i.test(l), dice = /^\W*(dni|documento)/i.test(l) ? 'dni' : /^\W*(cel|tel|whats)/i.test(l) ? 'celular' : '';
+      if (/^(51)?9\d{8}$/.test(n) && !ce && dice !== 'dni') d.celular ||= normalizarTelefono(n);
+      else if ((n.length === 8 && dice !== 'celular') || (n.length === 9 && ce)) d.dni ||= n;
+      else if (dice === 'celular' || (!dice && /^(51)?9/.test(n))) d.celularMalo = n;
+      else d.dniMalo = n;
+      continue;
+    }
     let resto = l;
     const cel = resto.match(/(?:^|\D)((?:\+?51[\s-]?)?9\d{2}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/);
     if (cel) { d.celular ||= normalizarTelefono(cel[1]); resto = resto.replace(cel[1], ' '); }
     const dni = resto.match(/(?:^|\D)(\d{8})(?!\d)/);
     if (dni) { d.dni ||= dni[1]; resto = resto.replace(dni[1], ' '); }
     resto = resto.replace(/\b(dni|cel(ular)?|tel[eé]fono|mi nombre es|me llamo|soy|vivo en)\b\s*:?/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '');
-    // Un celular con dígitos de más o de menos ("9000111222")
-    if (!cel && !dni && /^\+?[\d\s-]+$/.test(resto) && /^(51)?9\d{5,10}$/.test(resto.replace(/\D/g, ''))) { d.celularMalo = resto.replace(/\D/g, ''); continue; }
     if (!/\p{L}{2,}/u.test(resto)) continue;
     const n = norm(resto);
     if (/\b(shalom|agencia)\b/.test(n)) { d.agencia ||= resto; continue; }
@@ -114,7 +122,7 @@ function leerDatos(texto, tiene, esZona, lima = false) {
 }
 
 const ETIQUETA = {
-  nombre: '👤 Nombres y apellidos:', dni: '🪪 DNI:', celular: '📱 Celular con WhatsApp:', direccion: '🏠 Dirección:',
+  nombre: '👤 Nombres y apellidos:', dni: '🪪 DNI (8 dígitos):', celular: '📱 Celular con WhatsApp (9 dígitos):', direccion: '🏠 Dirección:',
   distrito: '📍 Distrito:', provincia: '📍 Provincia:', referencia: '📌 Referencia:',
 };
 function faltan(v) {
@@ -122,10 +130,10 @@ function faltan(v) {
   // 3 palabras bastan: muchas personas tienen un solo nombre
   if (String(d.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length < 3) f.push('nombre');
   if (!/^\d{8,9}$/.test(d.dni || '')) f.push('dni');
-  if (!d.celular) f.push('celular'); // siempre: el courier confirma la entrega por ahí
   if (!d.direccion && v.zona === 'lima') f.push('direccion'); // en Shalom se recoge en agencia
   if (!d.distrito) f.push('distrito');
   if (!d.provincia && v.zona === 'provincia') f.push('provincia');
+  if (!d.celular) f.push('celular'); // siempre, y al final para no confundirlo con el DNI: el courier confirma la entrega por ahí
   return f;
 }
 
@@ -156,7 +164,7 @@ async function mandarPromosVale(tel, intro) {
     fila(1), fila(2), fila(3),
     '',
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
-    `📅 Vale por un solo pedido, hasta el ${vale.fecha(tel)}.`,
+    vale.de(tel)?.origen === 'entrega' ? '📅 Úsalo *cuando quieras*, en un solo pedido.' : `📅 Vale por un solo pedido, hasta el ${vale.fecha(tel)}.`,
     vale.SOLO_ESTE_NUMERO,
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
@@ -167,7 +175,7 @@ const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡
 
 function pedirDatos(tel, v) {
   v.paso = 'datos'; poner(tel, v);
-  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'celular', 'direccion', 'distrito', 'referencia'] : ['nombre', 'dni', 'celular', 'direccion', 'distrito', 'provincia', 'referencia'];
+  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'direccion', 'distrito', 'provincia', 'referencia', 'celular'];
   return wa.enviarTexto(tel, [
     v.zona === 'lima'
       ? '🛵 *¡Genial! En Lima y Callao te lo llevamos a tu puerta* 🏠'
@@ -184,8 +192,9 @@ function pedirDatos(tel, v) {
 
 const pedirAgencia = (tel, v, intro) => { v.paso = 'agencia'; poner(tel, v); return wa.enviarTexto(tel, `${intro}🏪 *¿Cuál es la agencia Shalom más cercana a ti?*\nEscríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").\n\n🤔 Si no la conoces, escribe *no sé* y te ayudamos a ubicarla.`); };
 
-const pedirLoQueFalta = (tel, f, algo, malo) => wa.enviarTexto(tel, [
+const pedirLoQueFalta = (tel, f, algo, malo, dniMalo) => wa.enviarTexto(tel, [
   ...(malo ? [`🔎 El celular que me pusiste (*${malo}*) tiene ${malo.length} dígitos y deben ser *9*. ¿Me lo escribes otra vez?`, ''] : []),
+  ...(dniMalo ? [`🔎 El DNI que me pusiste (*${dniMalo}*) tiene ${dniMalo.length} dígitos y deben ser *8*. ¿Me lo escribes otra vez?${dniMalo.length === 9 ? `\nSi es carné de extranjería, escríbelo así: *CE ${dniMalo}*` : ''}`, ''] : []),
   algo ? '✅ ¡Anotado! Solo me falta:' : '🐾 Para preparar tu envío me falta:', '', ...f.map((c) => ETIQUETA[c]),
   ...(f.includes('nombre') ? ['', '💡 Escríbelo completo, como en tu DNI (nombre y dos apellidos). Lo piden para entregarte el pedido.'] : []),
   ...(f.includes('celular') && !malo ? ['', `📲 El courier te llama o te escribe a ese número para confirmar la entrega.${/^\d{9,15}$/.test(tel) ? ' Si es este mismo WhatsApp, responde *el mismo*.' : ''}`] : []),
@@ -277,7 +286,7 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
 
   if (v.paso === 'datos') {
     const leido = leerDatos(texto, v.datos, (x) => Boolean(h.zonaConocida(x)), v.zona === 'lima');
-    const { agencia, celularMalo, ...datos } = leido;
+    const { agencia, celularMalo, dniMalo, ...datos } = leido;
     if (agencia) v.agencia = agencia;
     Object.assign(v.datos, datos);
     if (!v.datos.celular && /^\d{9,15}$/.test(tel) && texto.split(/\n|,/).some((l) => RE_MISMO.test(norm(l)))) { v.datos.celular = tel; leido.celular = tel; }
@@ -285,6 +294,7 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
     // (si WhatsApp oculta su número, tel no es un celular: se le explica qué tiene mal)
     if (celularMalo && !v.datos.celular) { v.celularMalo = celularMalo; if (/^519\d{8}$/.test(tel)) v.datos.celular = tel; }
     else if (datos.celular) v.celularMalo = '';
+    if (dniMalo && !v.datos.dni) v.dniMalo = dniMalo; else if (datos.dni) v.dniMalo = '';
     // Se equivocó de zona: escribió un distrito de Lima en "provincia" o al revés
     const real = v.datos.provincia ? h.zonaDe(v.datos.provincia) : null;
     if (real) v.zona = real;
@@ -294,7 +304,7 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
       const w = venta(tel);
       if (!w || w.paso !== 'datos') return;
       const f = faltan(w);
-      if (f.length) return pedirLoQueFalta(tel, f, algo, !w.datos.celular && w.celularMalo);
+      if (f.length) return pedirLoQueFalta(tel, f, algo, !w.datos.celular && w.celularMalo, !w.datos.dni && w.dniMalo);
       return cerrar(tel, w, h);
     });
     return true;
@@ -324,7 +334,7 @@ async function cerrar(tel, v, h) {
 function repetir(tel, v) {
   if (v.paso === 'zona') return pedirZona(tel, v, '🐾 Sigamos con tu pedido. ');
   if (v.paso === 'agencia') return pedirAgencia(tel, v, '🐾 Sigamos con tu pedido.\n\n');
-  return pedirLoQueFalta(tel, faltan(v), false);
+  return pedirLoQueFalta(tel, faltan(v), false, !v.datos.celular && v.celularMalo, !v.datos.dni && v.dniMalo);
 }
 
 async function porMayor(tel, n, texto) {

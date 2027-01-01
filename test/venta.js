@@ -194,10 +194,9 @@ const ok = (m) => log('✔', m);
   await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678090, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, 'promociones'); assert.doesNotMatch(r.txt, /ZOE10/, 'antes de recibir no hay vale');
   n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); let env = wa.enviados.slice(n).filter((m) => m.to === T);
-  const vence = new Date(Date.now() + 90 * 864e5 - 5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('/');
-  assert.ok(cuerpo(env.at(-1)).includes(`Vence el *${vence}*`), cuerpo(env.at(-1))); assert.match(cuerpo(env.at(-1)), /Cómo aplicarlo[\s\S]*2 rociadas[\s\S]*Tu cupón para tu próxima compra[\s\S]*ZOE10/); assert.strictEqual(env.length, 1, 'uso, cupón y Facebook en un solo mensaje'); assert.match(JSON.stringify(env[0].interactive.action), /facebook/); assert.match(foto(env.at(-1)), /vale-proxima-compra/);
+  assert.match(cuerpo(env.at(-1)), /Úsalo \*cuando quieras/); assert.doesNotMatch(cuerpo(env.at(-1)), /Vence/); assert.match(cuerpo(env.at(-1)), /Cómo aplicarlo[\s\S]*2 rociadas[\s\S]*Tu cupón para tu próxima compra[\s\S]*ZOE10/); assert.strictEqual(env.length, 1, 'uso, cupón y Facebook en un solo mensaje'); assert.match(JSON.stringify(env[0].interactive.action), /facebook/); assert.match(foto(env.at(-1)), /vale-proxima-compra/);
   assert.match(cuerpo(env.at(-1)), /desde este mismo número/); assert.ok(!JSON.stringify(env).includes('proximos-sorteos'), 'sin permiso no hay aviso de sorteos');
-  r = await di(T, 'promociones'); assert.match(JSON.stringify(r[0]), /promociones-con-vale-guardado/); assert.ok(r.txt.includes('*S/ 110*') && r.txt.includes(vence));
+  r = await di(T, 'promociones'); assert.match(JSON.stringify(r[0]), /promociones-con-vale-guardado/); assert.ok(r.txt.includes('*S/ 110*') && /cuando quieras/.test(r.txt));
   await di(T, '2 sprays · S/ 110'); await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678090, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
   p = pedido(T); assert.deepStrictEqual([p.total, p.descuento], [120, 10]); await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` });
   n = wa.enviados.length; await bot.marcarEntregado(db.pedido(p.numero)); assert.ok(!wa.enviados.slice(n).some((m) => /Tu cupón/i.test(cuerpo(m))), 'uno por cliente');
@@ -289,6 +288,25 @@ const ok = (m) => log('✔', m);
   r = await di(T, 'información'); assert.match(r.txt, /te damos la bienvenida/i);
   p = { ...p, numero: '9001', telefono: '51911000099', pagos: [{ monto: 20, como: 'automático' }] }; db.guardarPedido(p); await bot.mensajeCliente('51900000000', { texto: 'borrar prueba 9001' }); assert.match(dueno(), /no lo borro/); assert.ok(db.pedido('9001')); delete db.get().pedidos['9001'];
   ok('Celular mal escrito: no lo vuelve a pedir; referencia suelta no se toma como provincia');
+
+  // DNI de 9 dígitos sin etiqueta: se explica cuál está mal y el celular va al final del formulario
+  T = '51911000161'; await di(T, 'quiero 2 sprays'); r = await di(T, 'Lima o Callao'); assert.match(r.txt, /DNI \(8 dígitos\):[\s\S]*Referencia:\n📱 Celular con WhatsApp \(9 dígitos\):/);
+  r = await di(T, 'Pedro luis prueba Ficticio\n111122223\n900011122\nCalle Inventada 100\nSan isidro\nParque ejemplo'); assert.strictEqual(r.length, 1); assert.match(r.txt, /DNI que me pusiste \(\*111122223\*\) tiene 9 dígitos y deben ser \*8\*/); assert.doesNotMatch(r.txt, /Celular con/);
+  r = await di(T, 'Ya te lo envie'); assert.match(r.txt, /tiene 9 dígitos/);
+  r = await di(T, '11 112 222'); assert.match(r.txt, /casi listo, Pedro/); p = pedido(T); assert.deepStrictEqual([p.dni, p.celularDeclarado, p.referencia], ['11112222', '51900011122', 'Parque ejemplo']);
+  for (const [x, dni, cel, mal] of [['CE 123456789', '123456789'], ['900011122', undefined, '51900011122'], ['98765432', '98765432'], ['DNI (8 dígitos): 11112222', '11112222'], ['Celular con WhatsApp (9 dígitos): 900 011 122', undefined, '51900011122'], ['1111222', undefined, undefined, '1111222']]) {
+    const d = venta.leerDatos(x, {}, () => false, true); assert.deepStrictEqual([d.dni, d.celular, d.dniMalo], [dni, cel, mal], x); }
+  ok('DNI de 8 y celular de 9 dígitos: no se confunden y se explica cuál está mal');
+
+  // El cupón va arriba de la pregunta de promociones, es suyo aunque diga que no y no vence
+  cfg.preguntaPromos = true; vc.nuevos = true; vc.activo = false; n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` });
+  r = wa.enviados.slice(n).filter((m) => m.to === T); assert.strictEqual(r.length, 2); assert.match(foto(r[1]), /vale-proxima-compra/); assert.match(cuerpo(r[1]), /cupón de S\/ 10 es tuyo[\s\S]*ZOE10[\s\S]*cuando quieras[\s\S]*Quieres recibir/); assert.deepStrictEqual(casillas(r[1]), ['Sí, acepto 🎁', 'Por ahora no']);
+  r = await di(T, 'Por ahora no', { boton: 'permiso_no' }); assert.strictEqual(r.length, 1); assert.match(db.get().permisos[T].texto, /cupón de S\/ 10/);
+  r = await di(T, 'Gracias mi cupon de descuento para mi proxima compra ?'); assert.strictEqual(r.length, 1); assert.match(r.txt, /ZOE10/); assert.match(foto(r[0]), /vale-proxima-compra/);
+  db.get().vales[T].desde = '2020-01-01T00:00:00Z'; r = await di(T, 'promociones'); assert.match(r.txt, /S\/ 110\*/, 'no vence');
+  n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); r = wa.enviados.slice(n).filter((m) => m.to === T); assert.strictEqual(r.length, 1); assert.match(foto(r[0]), /modo-de-uso/); assert.match(cuerpo(r[0]), /2 rociadas[\s\S]*Tu cupón/);
+  await bot.mensajeCliente('51900000000', { texto: `borrar prueba ${p.numero}` }); assert.match(dueno(), /Borré/); assert.ok(!db.get().vales[T] && !db.get().permisos[T]);
+  cfg.preguntaPromos = false; ok('Cupón arriba de la pregunta de promociones, sin vencimiento, y respuesta a "mi cupón"');
 
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';

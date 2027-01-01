@@ -808,7 +808,7 @@ async function marcarEntregadoInterno(p) {
   if (p.telefono && !p.postventa && antes !== 'entregado') {
     p.postventa = ahora();
     db.guardarPedido(p);
-    vale.darPorEntrega(p.telefono);
+    vale.darPorEntrega(p.telefono, p.numero);
     await postventa(p);
     await avisarVale(p.telefono);
   }
@@ -816,8 +816,8 @@ async function marcarEntregadoInterno(p) {
 // Le entrega su vale para la próxima compra. Fuera de las 24 h de WhatsApp queda pendiente hasta que vuelva a escribir
 const textoVale = (tel) => [
   `🎁 *Tu cupón para tu próxima compra: S/ ${config.vale.monto} de descuento*`,
-  `🏷️ Código: *${config.vale.codigo}* · 📅 Vence el *${vale.fecha(tel)}*`,
-  'Cuando quieras usarlo, escríbeme *promociones* y te muestro tus precios con descuento. Vale *solo desde este mismo número* y *una sola vez*.',
+  `🏷️ Código: *${config.vale.codigo}* · Úsalo *cuando quieras*`,
+  'Solo escríbeme *promociones* y te muestro tus precios con descuento. Vale *solo desde este mismo número* y *una sola vez*.',
   ...(permiso.acepta(tel) && sorteo.abierto() && sorteo.puede(tel) ? ['', '🎟 También puedes entrar a nuestro *sorteo*: escríbeme *sorteo* y te cuento cómo.'] : []),
 ];
 const conFacebook = (foto) => ({ foto: info.urlImagen(foto), enlace: ['Síguenos en Facebook', config.facebookUrl], pie: PIE_FB });
@@ -865,9 +865,9 @@ async function postventa(p) {
   // Un solo mensaje final: modo de uso, su cupón y el botón de Facebook
   const libre = wa.puedeTextoLibre(p.telefono), v = vale.de(p.telefono);
   if (!libre) return wa.avisar(p.telefono, lineas.join('\n'));
-  const conVale = v?.porAvisar && vale.vigente(p.telefono);
+  const conVale = v?.origen === 'entrega' && vale.vigente(p.telefono), primera = v?.porAvisar; // si ya lo vio al pagar, aquí solo se le recuerda
   if (conVale) { v.porAvisar = false; db.guardar(); lineas.splice(7, 0, '', ...textoVale(p.telefono)); }
-  await wa.enviarJunto(p.telefono, lineas.join('\n'), conFacebook(conVale ? 'vale-proxima-compra.jpg' : 'modo-de-uso.jpg'));
+  await wa.enviarJunto(p.telefono, lineas.join('\n'), conFacebook(conVale && primera ? 'vale-proxima-compra.jpg' : 'modo-de-uso.jpg'));
 }
 
 const clientes = () => { const d = db.get(); d.clientes = d.clientes || {}; return d.clientes; };
@@ -1031,7 +1031,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (permiso.esRespuesta(boton)) {
     const acepta = boton === permiso.SI;
     const ped = db.pedidosPorTelefono(tel).find((x) => x.permisoPreguntado);
-    permiso.guardar(tel, acepta, { origen: 'pregunta después de la compra', pedido: ped?.numero || '', texto: permiso.TEXTO });
+    permiso.guardar(tel, acepta, { origen: 'pregunta después de la compra', pedido: ped?.numero || '', texto: ped?.permisoTexto || permiso.TEXTO });
     const yaFacebook = ped?.facebookEnviado;
     if (ped) { ped.facebookEnviado = true; db.guardarPedido(ped); }
     const gracias = acepta
@@ -1080,6 +1080,17 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   }
 
   if (!esImagen && !esVideo && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) await avisarVale(tel);
+
+  // "¿y mi cupón de descuento?" → se lo mostramos (también a quien pagó antes de que se mandara con la seña)
+  if (!esImagen && !esVideo && !boton && !venta.venta(tel)?.paso && /\bcup[oó]n|\bmi vale\b|c[oó]digo de descuento|\bzoe10\b/i.test(texto) && !/sorteo/i.test(texto)
+    && (!sorteo.de(tel)?.cupon || /descuento|compra/i.test(texto)) && !RE_RECLAMO.test(texto)) {
+    const pagado = db.pedidosPorTelefono(tel).find((x) => (x.pagos || []).length && x.estado !== 'cancelado');
+    if (pagado) vale.darPorEntrega(tel, pagado.numero);
+    if (vale.de(tel)?.origen === 'entrega' && vale.vigente(tel)) {
+      vale.de(tel).porAvisar = false; db.guardar();
+      return wa.enviarJunto(tel, textoVale(tel).join('\n'), { foto: info.urlImagen('vale-proxima-compra.jpg') });
+    }
+  }
 
   // Sorteo: "sorteo" → cómo participar; su foto (si no debe un pago, que sería su comprobante) → ¿nos sigues? → cupón
   // Permiso de la foto: se puede cambiar siempre, también con el sorteo cerrado (con el botón o escribiéndolo)
@@ -1332,7 +1343,7 @@ Panel web: ${config.publicUrl || 'TU-SERVIDOR'}/panel`;
 async function borrarPrueba(numero) {
   const p = db.pedido(numero);
   if (!p) return `No encuentro el pedido #${numero || '?'}. Escríbelo así: "borrar prueba 1001".`;
-  if ((p.pagos || []).some((x) => !/^manual/.test(x.como || '')) || p.guia || p.aliclik?.subido || p.entregado || ['en_aliclik', 'esperando_saldo', 'saldo_pagado', 'entregado', 'devuelto'].includes(p.estado)) {
+  if ((p.pagos || []).some((x) => !/^manual/.test(x.como || '')) || p.guia || p.aliclik?.subido || ['en_aliclik', 'esperando_saldo', 'saldo_pagado', 'devuelto'].includes(p.estado)) {
     return `⚠️ El pedido #${numero} (${p.nombre}) tiene un pago real de Yape o ya salió. Por seguridad no lo borro.`;
   }
   const tel = p.telefono, d = db.get();
@@ -1343,6 +1354,7 @@ async function borrarPrueba(numero) {
     venta.terminar(tel);
     for (const k of ['presentados', 'pausas', 'ultimoMensaje', 'retomar']) if (d[k]) delete d[k][tel];
     for (const m of Object.values(d.marcas || {})) delete m[tel];
+    if (d.vales?.[tel]?.pedido === String(numero)) delete d.vales[tel];
     if (d.permisos?.[tel]?.pedido === String(numero)) { delete d.permisos[tel]; delete d.sinPromociones?.[tel]; }
   }
   db.guardar();
