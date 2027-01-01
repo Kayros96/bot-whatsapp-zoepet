@@ -96,6 +96,19 @@ function enviarDocumento(to, link, filename, caption = '') {
   return llamar({ to, type: 'document', document: { link, filename, caption } });
 }
 
+// Un archivo que no debe quedar en un enlace (fotos de clientes): se sube a WhatsApp y se manda por su id
+async function enviarDocumentoPrivado(to, buffer, filename, caption = '', tipo = 'application/pdf') {
+  let id = 'prueba';
+  if (!config.dryRun) {
+    const f = new FormData();
+    f.append('messaging_product', 'whatsapp'); f.append('type', tipo); f.append('file', new Blob([buffer], { type: tipo }), filename);
+    const j = await (await fetch(`${API}/${cred().phoneId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${cred().token}` }, body: f })).json().catch(() => ({}));
+    if (!j.id) { console.error('Error subiendo archivo', JSON.stringify(j.error || j)); return { error: j.error || { message: 'no subió' } }; }
+    id = j.id;
+  }
+  return llamar({ to, type: 'document', document: { id, filename, caption } });
+}
+
 function enviarTexto(to, texto) {
   return llamar({ to, type: 'text', text: { body: texto, preview_url: true } });
 }
@@ -172,4 +185,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { enviarPlantilla, graph, subirMuestra, cuentaWaba, numeroMeta, enviarJunto, enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarPlantilla, graph, subirMuestra, cuentaWaba, numeroMeta, enviarJunto, enviarDocumento, enviarDocumentoPrivado, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

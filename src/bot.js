@@ -381,6 +381,7 @@ function resumen(desde) {
 // Resumen automático a las horas de RESUMEN_HORAS (hora de Lima)
 function iniciarResumenAutomatico() {
   setInterval(() => recordatoriosReparto().catch((e) => console.error('recordatorios:', e.message)), 10 * 60e3).unref();
+  setInterval(() => libro.revisar().catch((e) => console.error('libro:', e.message)), 10 * 60e3).unref();
   setInterval(() => difusion.revisar().catch((e) => console.error('campaña:', e.message)), 10 * 60e3).unref();
   if (!config.resumenHoras.length) return;
   setInterval(async () => {
@@ -441,6 +442,7 @@ async function nuevoPedido(datos) {
   const p = { ...datos, estado: 'pendiente_adelanto', creado: ahora(), esperaDesde: ahora(), pagos: [] };
   p.tipoEnvio = datos.tipoEnvio || tipoEnvioPorDireccion(p); // el pedido por chat ya trae su envío
   db.guardarPedido(p);
+  if (libro.activo()) { p.libroOfrecido = ahora(); db.guardarPedido(p); } // lo vio en las promociones
   if (p.tipoEnvio) shopify.etiquetar(p.shopifyId, p.tipoEnvio).catch(() => {});
   await buscarPagoSuelto(p);
   return p;
@@ -939,11 +941,11 @@ async function recibirTestimonio(p, tel, { esVideo }) {
     : `📸 ¡Gracias! Solo falta un *video* corto de tu engreído mientras le aplicas el producto y quedas registrado(a) como cliente recurrente 🎁`);
 }
 
-// Mandó la foto o el video de su mascota: recibe su libro y el dueño la ve
-async function darLibro(p, tel, { esVideo, mediaId, foto = '' }) {
-  if (!foto && !esVideo && mediaId) foto = await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '');
-  const r = await libro.entregar(p, tel);
-  await wa.avisarDueno(`📘 *#${p.numero}* (${p.nombre || tel}) mandó ${esVideo ? 'un video de su mascota. Míralo en la app' : `una foto de su mascota${foto ? `: ${config.publicUrl}/guias/${foto}` : '. Mírala en la app'}`}\n${r?.error ? `⚠️ No pude mandarle el libro. Escribe *libro ${p.numero}* para intentar otra vez.` : 'Ya le mandé su libro de regalo.'} Si quieres publicarla, pídele permiso antes.`);
+// Mandó la foto o el video de su mascota: se junta para el resumen de la noche, sin contestarle. Si escribió algo, le llega al dueño
+async function paraLibro(p, tel, { esVideo, mediaId, texto = '' }) {
+  const buffer = !esVideo && mediaId ? await wa.descargarMedia(mediaId).catch(() => null) : null;
+  libro.recibir(p, { buffer, esVideo });
+  if (texto.trim()) await pasarDuda(p, tel, `${esVideo ? '🎥 Un video' : '📸 Una foto'} con este texto: "${texto.slice(0, 300)}"\nLa guardé para el resumen del libro.`);
 }
 
 // Pedido nuevo de alguien que ya compró: lo reconocemos por celular, DNI o código
@@ -1109,6 +1111,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     return wa.enviarTexto(tel, '💜 ¡No hay problema! Cuando quieras, escríbeme *promociones* y seguimos 🐾');
   }
   if (difusion.esRespuesta(boton)) return difusion.responder(tel, boton, contexto); // tocó un botón de la campaña a clientes antiguos
+  // El dueño ya aprobó su libro, pero habían pasado 24 h: sale ahora que volvió a escribir
+  if (libro.activo()) for (const x of db.pedidosPorTelefono(tel).filter((y) => y.libroAprobado && !y.libroEnviado)) await libro.entregar(x, tel).catch((e) => console.error('libro:', e.message));
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio && esperaEntrega(db.pedidosPorTelefono(tel)[0])) return pasarDuda(db.pedidosPorTelefono(tel)[0], tel, '🎧 Un audio. Escúchalo en la app.');
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
@@ -1200,6 +1204,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     if (!esImagen && !esVideo && sorteo.esperaNombre(tel) && sorteo.esNombre(texto)) return sorteo.recibirNombre(tel, texto);
     if (esImagen && sorteo.esperaFoto(tel) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
       const foto = mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
+      const conLibro = db.pedidosPorTelefono(tel).find((x) => libro.toca(x)); // la misma foto sirve para su libro
+      if (conLibro) libro.recibir(conLibro, { buffer: foto ? fs.readFileSync(path.join(config.guiasDir, foto)) : null });
       return sorteo.recibirFoto(tel, foto);
     }
   }
@@ -1268,7 +1274,8 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   // Foto o video de su engreído después de recibir el pedido → código de descuento
   if (p && p.estado === 'entregado' && (esVideo || esImagen) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
-    if (libro.toca(p, { esVideo })) return darLibro(p, tel, { esVideo, mediaId });
+    if (libro.toca(p)) return paraLibro(p, tel, { esVideo, mediaId, texto });
+    if (p.libroEnviado) return wa.avisarDueno(`📸 *#${p.numero}* (${p.nombre || tel}) mandó ${esVideo ? 'otro video' : 'otra foto'}. Ya tiene su libro, así que no le contesté.`);
     return recibirTestimonio(p, tel, { esVideo });
   }
 
@@ -1292,11 +1299,9 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     if (!esImagen && !esVideo && !texto.trim()) return; // un sticker
     if (enCamino(p) && !esImagen && RE_PAGUE.test(texto)) return pagoEnSilencio(p, tel, '', texto);
     if (!esImagen && !esVideo) { anotarPregunta(tel, texto); return pasarDuda(p, tel, `"${texto.slice(0, 300)}"`); }
+    if (libro.toca(p)) return paraLibro(p, tel, { esVideo, mediaId, texto });
     const foto = esImagen && mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
-    const paraLibro = libro.toca(p, { esVideo });
-    if (paraLibro === 'si') return darLibro(p, tel, { esVideo, foto });
     if (foto) { p.comprobantes = [...(p.comprobantes || []), { foto, etapa: p.estado, recibido: ahora() }]; db.guardarPedido(p); }
-    if (paraLibro === 'duda') return wa.avisarDueno(`📸 *#${p.numero}* (${p.nombre || tel}) mandó una foto${foto ? `: ${config.publicUrl}/guias/${foto}` : '. Mírala en la app.'}\nSi es su mascota con el producto, escribe *libro ${p.numero}* y le mando su libro de regalo. Si es su voucher, no hagas nada.`);
     if (enCamino(p) && esImagen) return pagoEnSilencio(p, tel, foto);
     return pasarDuda(p, tel, foto ? `📸 Una foto: ${config.publicUrl}/guias/${foto}` : esVideo ? '🎥 Un video. Míralo en la app.' : '📸 Una foto. Mírala en la app.');
   }
@@ -1469,7 +1474,9 @@ const AYUDA = `Comandos:
 • flete 1001 10 — corrige el flete Shalom y el saldo del cliente
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 8" (pedido y el TOTAL que dice la guía) — envía la guía en un solo mensaje; después te aviso cuándo le toca recoger (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto
-• libro 1001 — manda el libro de regalo a quien ya pagó todo
+• libros — PDF con las fotos y videos que faltan revisar (llega solo en la noche)
+• 1001 1002 00 — envía el libro a esos pedidos (el 00 confirma)
+• libro 1001 — envía el libro a un pedido aunque no haya mandado su foto
 • clave 1001 XXXX — mandar/corregir la clave de recojo
 • entregado 1001 — pedido entregado
 • pedido 1001 — ver un pedido
@@ -1484,6 +1491,7 @@ async function borrarPrueba(numero) {
   }
   const tel = p.telefono, d = db.get();
   p.estado = 'cancelado'; await aHoja(p); // en la hoja queda "Cancelado"
+  libro.borrarFotos(p);
   delete d.pedidos[String(numero)];
   const otros = tel ? db.pedidosPorTelefono(tel).map((x) => `#${x.numero}`) : [];
   if (tel) {
@@ -1517,6 +1525,9 @@ async function comandoDueno(texto, opts = {}) {
     return responder(resumenGuia(p, r));
   }
 
+  const paraEnviar = !esImagen && libro.activo() ? libro.leerLista(texto) : null;
+  if (paraEnviar) return responder(await libro.enviarLista(paraEnviar));
+  if (!esImagen && libro.activo() && tokens.length > 1 && tokens.every((t) => /^#?\d{4,6},?$/.test(t))) return responder(`¿Les envío el libro? Repite la lista con *00* al final para confirmar:\n*${tokens.map((t) => t.replace(/[#,]/g, '')).join(' ')} 00*`);
   // Una guía espera su monto: "5009 8", "5009 S/ 8", o solo "8" si es la única
   const esperan = Object.values(db.get().pedidos || {}).filter((p) => p.guiaPendiente);
   const monto = esperan.length && !esImagen && texto.trim().match(/^(?:#?(\d{4,6})\s+)?(?:s\/?\.?\s*)?(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*soles)?$/i);
@@ -1626,6 +1637,11 @@ async function comandoDueno(texto, opts = {}) {
     if (p.guiaPendiente) return responder(resumenGuia(p, await cambiarFlete(p, monto)));
     await cambiarFlete(p, monto);
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado !== 'esperando_saldo' ? '' : enCamino(p) ? ` Saldo: ${sumaRestante(p)}.${p.fleteAvisado ? ' Ya le corregí la cuenta al cliente.' : ''}` : ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.`}`);
+  }
+  if (c === 'libros') { // el resumen, cuando lo pida
+    if (!libro.activo()) return responder('El libro de regalo está apagado.');
+    const n = await libro.enviarResumen(opts.tel || config.ownerPhone).catch(() => -1);
+    return n > 0 ? undefined : responder(n ? '❌ No pude mandarte el resumen. Prueba otra vez en un momento.' : '📸 No hay fotos ni videos por revisar.');
   }
   if (c === 'libro') {
     const p = buscar(num);
