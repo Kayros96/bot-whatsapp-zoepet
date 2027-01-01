@@ -48,16 +48,18 @@ function presentacion(tel) {
   return `🐶 ¡Hola! Te damos la bienvenida a *${config.tienda}* 💜 Soy *${config.asesora}*, tu asesora 🐾\n\n`;
 }
 
-async function responder(wa, tel, temas) {
+// Cada tema sale en un solo mensaje con su foto; las casillas (si hay) van en el último
+async function responder(wa, tel, temas, { botones = [], pie = '' } = {}) {
   const c = contenido();
   const intro = presentacion(tel);
-  for (const [i, t] of temas.slice(0, 3).entries()) {
-    await wa.enviarTexto(tel, (i === 0 ? intro : '') + String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || '')
-      .replace(/\{yape\}/g, config.yape.numero).replace(/\{titular\}/g, config.yape.titular ? ` a nombre de *${config.yape.titular}*` : ''));
-    for (const img of t.imagenes || []) {
-      const u = urlImagen(img);
-      if (u) await wa.enviarImagen(tel, u, '');
-    }
+  const lista = temas.slice(0, 3);
+  for (const [i, t] of lista.entries()) {
+    const fotos = (t.imagenes || []).map(urlImagen).filter(Boolean);
+    const ultimo = i === lista.length - 1;
+    for (const u of fotos.slice(1)) await wa.enviarImagen(tel, u, ''); // solo si el tema tiene más de una
+    await wa.enviarJunto(tel, (i === 0 ? intro : '') + String(t.texto || '').replace(/\{tienda_url\}/g, c.tienda_url || '')
+      .replace(/\{yape\}/g, config.yape.numero).replace(/\{titular\}/g, config.yape.titular ? ` a nombre de *${config.yape.titular}*` : '')
+      .replace(/\{facebook\}/g, config.facebookUrl || ''), { foto: fotos[0], ...(ultimo ? { botones, pie } : {}) });
   }
 }
 

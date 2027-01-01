@@ -131,8 +131,7 @@ async function mandarPromos(tel, intro = '', extra = {}) {
   poner(tel, { paso: 'promo', ...extra });
   if (vale.vigente(tel)) return mandarPromosVale(tel, intro);
   const foto = info.urlImagen('promociones.jpg');
-  if (foto) await wa.enviarImagen(tel, foto, '');
-  return wa.enviarBotones(tel, [
+  return wa.enviarJunto(tel, [
     `${info.presentacion(tel)}${intro}🔥 *¡Estas son nuestras promociones!* 🐶🐱`,
     '',
     '🧴 1 spray: *S/ 100*',
@@ -142,14 +141,13 @@ async function mandarPromos(tel, intro = '', extra = {}) {
     '🚚 *Envío gratis a todo el Perú.* Separas con solo S/ 20 y el resto lo pagas al recibir.',
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
-  ].join('\n'), botonesPromo(tel));
+  ].join('\n'), { foto, botones: botonesPromo(tel) });
 }
 // Las mismas promociones con el precio anterior tachado y el del vale
 async function mandarPromosVale(tel, intro) {
   const foto = info.urlImagen(vale.de(tel)?.origen === 'entrega' ? 'promociones-con-vale-guardado.jpg' : 'promociones-con-vale.jpg');
-  if (foto) await wa.enviarImagen(tel, foto, '');
   const fila = (n) => `${'🧴'.repeat(n)} ${PROMOS[n].nombre}: ~S/ ${PROMOS[n].total}~ *S/ ${precio(tel, n)}*`;
-  return wa.enviarBotones(tel, [
+  return wa.enviarJunto(tel, [
     `${info.presentacion(tel)}${intro}🎁 *¡Tu vale ${config.vale.codigo} está activo!* Tienes S/ ${config.vale.monto} menos en la promoción que elijas 🐶🐱`,
     '',
     fila(1), fila(2), fila(3),
@@ -159,7 +157,7 @@ async function mandarPromosVale(tel, intro) {
     vale.SOLO_ESTE_NUMERO,
     '',
     '🐾 *¿Cuál promoción deseas separar?*',
-  ].join('\n'), botonesPromo(tel));
+  ].join('\n'), { foto, botones: botonesPromo(tel) });
 }
 
 const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${precio(tel, v.unidades)}* 💜\n\n`}📍 *¿Tu envío es para Lima o para provincia?*`, BOTONES_ZONA);

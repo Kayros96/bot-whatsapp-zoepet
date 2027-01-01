@@ -81,10 +81,6 @@ const botonFacebook = (tel) => wa.enviarBotonUrl(tel,
 const botonSorteos = (tel) => (sorteo.abierto() && sorteo.puede(tel)) ? sorteo.invitar(tel) : wa.enviarBotonUrl(tel,
   '🎁 *¡Próximamente!* Tendremos sorteos, premios y promociones *en vivo desde nuestra página oficial*, solo para clientes afiliados que nos siguen en Facebook 🐶🐱\n\n👇 Síguenos para no perdértelos',
   'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET', info.urlImagen('proximos-sorteos.jpg'));
-// Botón a la página oficial de Facebook (se manda una vez al mes por cliente, o cuando pregunta si es original)
-const paginaOficial = (tel) => wa.enviarBotonUrl(tel,
-  `✅ *Somos la página oficial y verificada de ${config.tienda}*, creadores y fabricantes del producto original 🐾\n\nSíguenos en Facebook para ver testimonios, tips para el cuidado de su piel y promociones 💜\n\n🛡️ Evita comprar imitaciones de procedencia no verificada: por ahorrar un par de soles pueden dañar a tu engreído en vez de ayudarlo.`,
-  'Facebook oficial', config.facebookUrl, 'Página verificada · Única tienda oficial ZÖE-PET');
 const OPCIONES = [
   ['precios', '🔥 Ver promociones', '1 por S/ 100 · 2 por S/ 120 · 3 por S/ 150'],
   ['pedido', '🛒 Hacer mi pedido', 'Elige tu promo y te lo separo por aquí'],
@@ -824,9 +820,7 @@ async function avisarVale(tel) {
   if (!v?.porAvisar || !wa.puedeTextoLibre(tel)) return;
   v.porAvisar = false; db.guardar();
   if (!vale.vigente(tel)) return;
-  const foto = info.urlImagen('vale-proxima-compra.jpg');
-  if (foto) await wa.enviarImagen(tel, foto, '');
-  await wa.enviarTexto(tel, [
+  await wa.enviarJunto(tel, [
     `🎁 *¡Este vale de S/ ${config.vale.monto} es tuyo!* Gracias por tu compra 💜`,
     '',
     `Guárdalo para más adelante: te descuenta S/ ${config.vale.monto} en la promoción que elijas.`,
@@ -835,7 +829,7 @@ async function avisarVale(tel) {
     'Cuando quieras usarlo, escríbeme *promociones* y te muestro tus precios con descuento 🐾',
     '',
     vale.SOLO_ESTE_NUMERO,
-  ].join('\n'));
+  ].join('\n'), { foto: info.urlImagen('vale-proxima-compra.jpg') });
   if (permiso.acepta(tel)) await botonSorteos(tel);
 }
 
@@ -1197,15 +1191,13 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (temas.length && !RE_PAGUE.test(texto)) {
     const pidePromos = sinPedido && temas.some((t) => t.id === 'precios');
     const resto = pidePromos ? temas.filter((t) => t.id !== 'precios') : temas;
-    if (resto.length) await info.responder(wa, tel, resto);
-    if (temas.some((t) => t.id === 'confianza')) { hace(tel, 'facebook', 24 * 30); await paginaOficial(tel); }
+    // Las casillas para seguir van en el mismo mensaje de la respuesta
+    const ids = temas.map((t) => t.id);
+    const sig = [['uso', 'Modo de uso'], ['ficha', 'Ficha técnica'], ['envio', 'Envíos']].filter(([id]) => !ids.includes(id)).slice(0, 2);
+    const seguir = sinPedido && !pidePromos ? { botones: [['precios', '🔥 Ver promociones'], ...sig], pie: 'Toca una opción para seguir 👇' } : {};
+    if (ids.includes('confianza')) hace(tel, 'facebook', 24 * 30); // esa respuesta ya lleva el link de Facebook
+    if (resto.length) await info.responder(wa, tel, resto, seguir);
     if (pidePromos) return venta.mandarPromos(tel); // foto de la oferta + "¿cuál deseas separar?"
-    // Debajo de cada respuesta: casillas para seguir
-    if (sinPedido) {
-      const ids = temas.map((t) => t.id);
-      const sig = [['uso', 'Modo de uso'], ['ficha', 'Ficha técnica'], ['envio', 'Envíos']].filter(([id]) => !ids.includes(id)).slice(0, 2);
-      await wa.enviarBotones(tel, '🐾 ¿Seguimos? Toca una opción 👇', [['precios', '🔥 Ver promociones'], ...sig]);
-    }
     return;
   }
 

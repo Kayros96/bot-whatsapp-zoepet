@@ -60,9 +60,24 @@ function enviarLista(to, texto, boton, opciones) {
 }
 
 // Hasta 3 botones para tocar debajo del mensaje (títulos de máx. 20 letras)
-function enviarBotones(to, texto, botones) {
-  return llamar({ to, type: 'interactive', interactive: { type: 'button', body: { text: texto.slice(0, 1024) },
+function enviarBotones(to, texto, botones, { foto = null, pie = '' } = {}) {
+  return llamar({ to, type: 'interactive', interactive: { type: 'button', ...(foto ? { header: { type: 'image', image: { link: foto } } } : {}), body: { text: texto.slice(0, 1024) }, ...(pie ? { footer: { text: pie.slice(0, 60) } } : {}),
     action: { buttons: botones.slice(0, 3).map(([id, title]) => ({ type: 'reply', reply: { id, title: title.slice(0, 20) } })) } } });
+}
+
+// Una respuesta completa en UN solo mensaje: foto arriba, texto y hasta 3 botones debajo.
+// Si no cabe en un mensaje (WhatsApp: 1024 letras con foto o botones) o Meta rechaza la foto, el texto llega igual.
+const MAX_JUNTO = 1024;
+async function enviarJunto(to, texto, { foto = null, botones = [], pie = '' } = {}) {
+  if (!foto && !botones.length) return enviarTexto(to, texto);
+  if (texto.length > MAX_JUNTO) {
+    if (foto) await enviarImagen(to, foto, '');
+    const r = await enviarTexto(to, texto);
+    return botones.length ? enviarBotones(to, pie || 'Toca una opción 👇', botones) : r;
+  }
+  const r = botones.length ? await enviarBotones(to, texto, botones, { foto, pie }) : await enviarImagen(to, foto, texto);
+  if (!r?.error || !foto) return r;
+  return botones.length ? enviarBotones(to, texto, botones, { pie }) : enviarTexto(to, texto);
 }
 
 // Un botón que abre un link (ej. la tienda) al tocarlo
@@ -108,4 +123,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarJunto, enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

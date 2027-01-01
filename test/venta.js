@@ -10,6 +10,7 @@ const log = console.log; console.log = (...a) => { if (!/^\[/.test(String(a[0]))
 const bot = require('../src/bot'), wa = require('../src/whatsapp'), db = require('../src/db'), venta = require('../src/venta');
 const { leerNotificacionYape } = require('../src/yape');
 const cuerpo = (m) => m.text?.body || m.interactive?.body?.text || (m.image ? `[FOTO ${m.image.link.split('/').pop()}] ${m.image.caption || ''}` : '');
+const foto = (m) => m.image?.link || m.interactive?.header?.image?.link || '';
 const casillas = (m) => (m.interactive?.action?.buttons || []).map((b) => b.reply.title);
 async function di(tel, texto, extra = {}) {
   const n = wa.enviados.length;
@@ -32,7 +33,7 @@ const ok = (m) => log('✔', m);
   let r, T = '51911000001';
   // 1. Provincia: QR de la caja → precio → foto → promo → datos → agencia → seña → comprobante → plazo
   r = await di(T, 'Hola'); assert.match(r.txt, /Bienvenid@ a ZÖE-PET[\s\S]*Cómo podemos ayudarte/); assert.deepStrictEqual(casillas(r[0]), ['🔥 Ver promociones', 'Modo de uso', 'Más opciones']);
-  r = await di(T, '🔥 Ver promociones'); assert.match(r[0].image.link, /promociones\.jpg/); assert.match(r.txt, /Cuál promoción deseas separar/); assert.strictEqual(casillas(r[1]).length, 3);
+  r = await di(T, '🔥 Ver promociones'); assert.strictEqual(r.length, 1, 'foto, texto y botones en un solo mensaje'); assert.match(foto(r[0]), /promociones\.jpg/); assert.match(r.txt, /Cuál promoción deseas separar/); assert.strictEqual(casillas(r[0]).length, 3);
   r = await di(T, '2 sprays · S/ 120'); assert.match(r.txt, /Lima o para provincia/);
   r = await di(T, 'Provincia'); assert.match(r.txt, /por \*Shalom\*[\s\S]*DNI/);
   r = await di(T, 'Rosa Elena Quispe Mamani\n45678912\n987 654 321\nJr. Lima 123\nJuliaca\nSan Román'); assert.match(r.txt, /agencia Shalom más cercana/); assert.doesNotMatch(r.txt, /Google Maps/);
@@ -162,7 +163,7 @@ const ok = (m) => log('✔', m);
   vc.activo = true; const V = require('../src/vale'); assert.strictEqual(vc.hasta, '');
   assert.deepStrictEqual(['2027-01-15T12:00:00Z', '2027-01-31T12:00:00Z', '2027-02-01T03:00:00Z', '2026-12-20T12:00:00Z'].map(V.unMes), ['2027-02-15', '2027-02-28', '2027-02-28', '2027-01-20']);
   r = await di('51911000081', 'promociones'); assert.doesNotMatch(r.txt, /ZOE10|S\/ 110/); // quien no tiene vale ve el precio normal
-  r = await tocar(T); assert.ok(r.txt.includes(`hasta el ${V.unMes(new Date().toISOString()).split('-').reverse().join('/')}`), 'dura 1 mes'); assert.match(r[0].image.link, /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.match(r.txt, /desde este mismo número/); assert.ok(r[1].interactive.body.text.length <= 1024); assert.deepStrictEqual(casillas(r[1]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
+  r = await tocar(T); assert.ok(r.txt.includes(`hasta el ${V.unMes(new Date().toISOString()).split('-').reverse().join('/')}`), 'dura 1 mes'); assert.match(foto(r[0]), /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.match(r.txt, /desde este mismo número/); assert.strictEqual(r.length, 1); assert.deepStrictEqual(casillas(r[0]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
   r = await di(T, '2 sprays · S/ 110'); assert.match(r.txt, /2 sprays por S\/ 110/);
   await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678999, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
   p = pedido(T); assert.deepStrictEqual([p.total, p.descuento, p.codigoDescuento], [120, 10, 'ZOE10']); assert.match(r.txt, /−S\/ 10\.00[\s\S]*Quedan \*S\/ 90\.00\*[\s\S]*solo \*S\/ 82\.00\*/);
@@ -195,7 +196,7 @@ const ok = (m) => log('✔', m);
   await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, 'promociones'); assert.doesNotMatch(r.txt, /ZOE10/, 'antes de recibir no hay vale');
   n = wa.enviados.length; await bot.marcarEntregado(pedido(T)); let env = wa.enviados.slice(n).filter((m) => m.to === T);
   const vence = new Date(Date.now() + 90 * 864e5 - 5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('/');
-  assert.ok(cuerpo(env.at(-1)).includes(`Vence el *${vence}*`), cuerpo(env.at(-1))); assert.match(cuerpo(env.at(-1)), /Guárdalo[\s\S]*ZOE10/); assert.match(cuerpo(env.at(-2)), /vale-proxima-compra/);
+  assert.ok(cuerpo(env.at(-1)).includes(`Vence el *${vence}*`), cuerpo(env.at(-1))); assert.match(cuerpo(env.at(-1)), /Guárdalo[\s\S]*ZOE10/); assert.match(foto(env.at(-1)), /vale-proxima-compra/);
   assert.match(cuerpo(env.at(-1)), /desde este mismo número/); assert.ok(!JSON.stringify(env).includes('proximos-sorteos'), 'sin permiso no hay aviso de sorteos');
   r = await di(T, 'promociones'); assert.match(JSON.stringify(r[0]), /promociones-con-vale-guardado/); assert.ok(r.txt.includes('*S/ 110*') && r.txt.includes(vence));
   await di(T, '2 sprays · S/ 110'); await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678090, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
@@ -224,12 +225,21 @@ const ok = (m) => log('✔', m);
   Object.assign(vc, { activo: false }); cfg.publicUrl = antes[1];
   ok('Vale S/ 10: apagado, encendido, un solo uso, pedido pendiente, dado por el equipo y vencido');
 
+  // Cada respuesta con imagen sale en un solo mensaje: foto + texto + casillas
+  { const url = cfg.publicUrl; cfg.publicUrl = 'https://bot.test'; const X = '51911000097'; await di(X, 'hola');
+    for (const [q, img] of [['información', 'presentacion'], ['modo de uso', 'modo-de-uso'], ['ficha técnica', 'ficha-tecnica'], ['promociones', 'promociones'], ['¿son la tienda original?', 'ficha-tecnica'], ['Página oficial', 'ficha-tecnica'], ['envíos', ''], ['¿por qué le da malassezia?', '']]) {
+      const x = await di(X, q); assert.strictEqual(x.length, 1, `${q}: ${x.txt}`); assert.ok(foto(x[0]).includes(img), q); assert.strictEqual(casillas(x[0]).length, 3, q);
+    }
+    assert.match((await di('51911000098', '¿por qué le da malassezia?')).txt, /Bienvenid|bienvenida/); // con la presentación también cabe
+    const largo = wa.enviados.length; await wa.enviarJunto(X, 'a'.repeat(1100), { foto: 'https://x/y.jpg', botones: [['a', 'A']] });
+    assert.deepStrictEqual(wa.enviados.slice(largo).map((m) => m.type), ['image', 'text', 'interactive'], 'si no cabe, no se corta el texto');
+    cfg.publicUrl = url; ok('Foto, texto y botones en un solo mensaje por respuesta'); }
   // Sorteo: apagado no cambia nada; encendido, foto → ¿nos sigues? → cupón numerado, uno por cliente
   const so = cfg.sorteo, h0 = so.hasta; so.hasta = '2099-12-31'; const url0 = cfg.publicUrl; cfg.publicUrl = 'https://bot.test'; T = '51911000091';
   r = await di(T, 'quiero participar en el sorteo'); assert.doesNotMatch(r.txt, /Participa en nuestro sorteo/);
   so.activo = true; pedido(T).nombre = 'Rosa Elena Quispe Mamani';
   r = await di('51911000095', 'sorteo'); assert.match(r.txt, /para clientes que ya recibieron/);
-  r = await di(T, 'sorteo'); assert.match(r[0].image.link, /\/sorteo\.jpg/); assert.match(r.txt, /50 premios[\s\S]*foto de tu engreído[\s\S]*25 de febrero[\s\S]*hasta el \*31\/12\/2099/); assert.match(JSON.stringify(r[1]), /cta_url[\s\S]*facebook/); assert.doesNotMatch(r.txt, /iphone|apple/i);
+  r = await di(T, 'sorteo'); assert.match(foto(r[0]), /\/sorteo\.jpg/); assert.match(r.txt, /50 premios[\s\S]*foto de tu engreído[\s\S]*25 de febrero[\s\S]*hasta el \*31\/12\/2099/); assert.match(JSON.stringify(r[0]), /cta_url[\s\S]*facebook/); assert.doesNotMatch(r.txt, /iphone|apple/i);
   r = await di(T, '', { esImagen: true }); assert.match(r.txt, /ya nos sigues/); assert.deepStrictEqual(casillas(r.at(-1)), ['Sí, ya los sigo']); assert.doesNotMatch(r.txt, /ZP-/);
   r = await di(T, 'Sí, ya los sigo', { boton: 'sorteo_sigo' }); assert.deepStrictEqual(casillas(r.at(-1)), ['¡Sí, que sea famoso!', 'Prefiero que no']); assert.match(r.txt, /hasta 2 premios[\s\S]*participas igual[\s\S]*1 premio/); assert.doesNotMatch(r.txt, /ZP-/);
   r = await di(T, '¡Sí, que sea famoso!', { boton: 'sorteo_foto_si' }); assert.match(r.txt, /familia ZÖE-PET[\s\S]*hasta 2 premios/); assert.match(dueno(), /✅ Autoriza/); const cup = r.txt.match(/ZP-[2-9A-HJKMNP-Z]{6}/)[0]; assert.match(r.txt, /\.png[\s\S]*Rosa Elena Quispe Mamani[\s\S]*vinculado a tu número de teléfono registrado/); assert.ok(dueno().includes(cup));

@@ -42,7 +42,7 @@ function codigoNuevo() {
 }
 const pideSorteo = (plano) => /\bsorteos?\b/i.test(plano);
 const fecha = () => (config.sorteo.fecha ? `📅 Sorteo en vivo: *${config.sorteo.fecha}*` : '📅 La fecha la anunciamos en nuestra página de Facebook');
-const enviarFacebook = (tel, texto) => wa.enviarBotonUrl(tel, texto, 'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET');
+const enviarFacebook = (tel, texto, foto = null) => wa.enviarBotonUrl(tel, texto, 'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET', foto);
 
 async function invitar(tel) {
   const r = de(tel);
@@ -52,8 +52,6 @@ async function invitar(tel) {
   if (!puede(tel)) return wa.enviarTexto(tel, '🎁 El sorteo es para clientes que ya recibieron su ZÖE-PET. Cuando te llegue el tuyo, escríbeme *sorteo* y te digo cómo participar 🐾');
   if (!r) { lista()[tel] = { desde: new Date().toISOString(), paso: 'foto' }; db.guardar(); }
   if (r?.paso === 'facebook') return preguntarFacebook(tel);
-  const foto = info.urlImagen('sorteo.jpg');
-  if (foto) await wa.enviarImagen(tel, foto, '');
   return enviarFacebook(tel, [
     '🎁 *¡Participa en nuestro sorteo!* Es solo para clientes afiliados que ya compraron ZÖE-PET 🐶🐱',
     '',
@@ -71,7 +69,7 @@ async function invitar(tel) {
     ...(config.sorteo.hasta ? [`⏳ Tienes hasta el *${config.sorteo.hasta.split('-').reverse().join('/')}* para participar`] : []),
     '',
     '🔒 Tu foto es para validar tu participación. Solo la publicamos si tú nos das permiso.',
-  ].join('\n'));
+  ].join('\n'), info.urlImagen('sorteo.jpg'));
 }
 const preguntarFacebook = (tel) => wa.enviarBotones(tel, `📸 *¡Qué lindo! Ya tengo tu foto* 🐶💜\n\nSolo falta un paso: *¿ya nos sigues en Facebook?*\n👉 ${config.facebookUrl}`, [[SIGO, 'Sí, ya los sigo']]);
 
@@ -123,8 +121,7 @@ function imagen(tel, r) {
 }
 async function mandarCupon(tel) {
   const r = de(tel), img = imagen(tel, r);
-  if (img) await wa.enviarImagen(tel, img, '');
-  return wa.enviarTexto(tel, [`🎟 *${cupon.corto(nombreDe(tel))}, este es tu cupón: ${r.cupon}* 🎉`, '', OPORTUNIDADES[premios(r)], '', '🔐 Este código está *vinculado a tu número de teléfono registrado* en nuestra base de datos y es personal. Si ganas, el premio se reclama desde este mismo número.', '', fecha(), 'Para entregar el premio revisamos que nos sigas en Facebook 🐾'].join('\n'));
+  return wa.enviarJunto(tel, [`🎟 *${cupon.corto(nombreDe(tel))}, este es tu cupón: ${r.cupon}* 🎉`, '', OPORTUNIDADES[premios(r)], '', '🔐 Este código está *vinculado a tu número de teléfono registrado* en nuestra base de datos y es personal. Si ganas, el premio se reclama desde este mismo número.', '', fecha(), 'Para entregar el premio revisamos que nos sigas en Facebook 🐾'].join('\n'), { foto: img });
 }
 async function entregar(tel) {
   const r = de(tel);
