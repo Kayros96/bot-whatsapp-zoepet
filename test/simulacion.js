@@ -280,7 +280,7 @@ Referencia: Parque ejemplo`);
 💰 Total: S/. 129.00
 
 👤 Nombre: Juan Carlos
-🪪 DNI / C.E.: 78005360
+🪪 DNI / C.E.: 11112222
 📱 WhatsApp: +51900011133
 
 📍 Provincia: Lima (provincia)
@@ -288,7 +288,7 @@ Referencia: Parque ejemplo`);
 🏠 Dirección: Lurigancho chosica el encanto de Ñaña departamento 103 torre 8
 
 ✅ Deseo confirmar mi pedido.`);
-  assert.strictEqual(w2.total, 129); assert.strictEqual(w2.dni, '78005360'); assert.strictEqual(w2.celularDeclarado, '51900011133');
+  assert.strictEqual(w2.total, 129); assert.strictEqual(w2.dni, '11112222'); assert.strictEqual(w2.celularDeclarado, '51900011133');
   assert.strictEqual(w2.provincia, 'Lima'); assert.strictEqual(w2.distrito, 'Lurigancho');
   assert.match(w2.direccion, /Ñaña departamento 103 torre 8/); assert.deepStrictEqual(w2.productos, ['1 x Game Stick M15 Pro 4K + 2 Mandos']);
   assert.strictEqual(w2.nombre, 'Juan Carlos');
