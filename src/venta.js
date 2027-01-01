@@ -156,7 +156,7 @@ function faltan(v) {
 async function mandarPromos(tel, intro = '', extra = {}) {
   poner(tel, { paso: 'promo', ...extra });
   if (vale.vigente(tel)) return mandarPromosVale(tel, intro);
-  const foto = info.urlImagen('promociones.jpg');
+  const foto = info.urlImagen(`promociones${libro.activo() ? '-libro' : ''}.jpg`);
   return wa.enviarJunto(tel, [
     `${info.presentacion(tel)}${intro}🔥 *¡Estas son nuestras promociones!* 🐶🐱`,
     '',
@@ -172,7 +172,7 @@ async function mandarPromos(tel, intro = '', extra = {}) {
 }
 // Las mismas promociones con el precio anterior tachado y el del vale
 async function mandarPromosVale(tel, intro) {
-  const foto = info.urlImagen(vale.de(tel)?.origen === 'entrega' ? 'promociones-con-vale-guardado.jpg' : 'promociones-con-vale.jpg');
+  const foto = info.urlImagen(`promociones-con-vale${vale.de(tel)?.origen === 'entrega' ? '-guardado' : ''}${libro.activo() ? '-libro' : ''}.jpg`);
   const fila = (n) => `${'🧴'.repeat(n)} ${PROMOS[n].nombre}: ~S/ ${PROMOS[n].total}~ *S/ ${precio(tel, n)}*`;
   return wa.enviarJunto(tel, [
     `${info.presentacion(tel)}${intro}🎁 *¡Tu vale ${config.vale.codigo} está activo!* Tienes S/ ${config.vale.monto} menos en la promoción que elijas 🐶🐱`,
