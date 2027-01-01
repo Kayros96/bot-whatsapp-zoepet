@@ -4,7 +4,8 @@ const db = require('./db');
 const vale = require('./vale');
 
 const COLUMNAS = ['WhatsApp', 'Nombre', 'Primera compra', 'Última compra', 'Compras', 'Última promoción', 'Total comprado', 'Llegó por', 'Estado del último pedido',
-  'Código del vale', 'Vale vence', 'Estado del vale', '¿Acepta promociones?'];
+  'Código del vale', 'Vale vence', 'Estado del vale', '¿Acepta promociones?',
+  'Cupón del sorteo', 'Nombre en el cupón', 'Fecha del cupón']; // talonario del sorteo: al final, para no mover las columnas que ya lee el Excel de Drive
 const ESTADO = { entregado: 'Entregado', devuelto: 'Devuelto', saldo_pagado: 'Por recoger', esperando_saldo: 'Enviado', en_aliclik: 'En camino' };
 const dia = (iso) => new Date(Date.parse(iso) - 5 * 3600e3).toISOString().slice(0, 10);
 const sena = (p) => (p.pagos || []).find((x) => x.etapa === 'pendiente_adelanto');
@@ -17,17 +18,18 @@ function estadoVale(tel) {
   if (vale.de(tel)) return 'Vencido';
   return config.vale.nuevos ? 'Se le da al recibir' : 'Sin vale';
 }
-// Vale y permiso de promociones
+const cupon = (tel) => { const r = db.get().sorteo?.[tel]; return r?.cupon ? [r.cupon, r.nombre, dia(r.emitido)] : ['', '', '']; };
+// Vale, permiso de promociones y cupón del sorteo
 function promo(tel) {
   const v = vale.de(tel), permiso = db.get().permisos?.[tel];
-  return [v || vale.usado(tel) ? config.vale.codigo : '', v ? v.hasta || config.vale.hasta : '', estadoVale(tel), permiso ? (permiso.acepta ? 'Sí' : 'No') : db.get().sinPromociones?.[tel] ? 'No' : 'Sin responder'];
+  return [v || vale.usado(tel) ? config.vale.codigo : '', v ? v.hasta || config.vale.hasta : '', estadoVale(tel), permiso ? (permiso.acepta ? 'Sí' : 'No') : db.get().sinPromociones?.[tel] ? 'No' : 'Sin responder', ...cupon(tel)];
 }
 function filas() {
   const porTel = new Map();
   for (const p of db.todos()) if (p.telefono && p.estado !== 'cancelado' && sena(p)) porTel.set(p.telefono, [...(porTel.get(p.telefono) || []), p]); // del más nuevo al más antiguo
   // También quien tocó un botón de la campaña (usar su vale, no recibir promociones) y todavía no compra: sale con 0 compras
-  const d = db.get();
-  for (const tel of Object.keys({ ...d.vales, ...d.permisos, ...d.sinPromociones })) if (!porTel.has(tel)) porTel.set(tel, []);
+  const d = db.get(), conCupon = Object.fromEntries(Object.entries(d.sorteo || {}).filter(([, r]) => r.cupon));
+  for (const tel of Object.keys({ ...d.vales, ...d.permisos, ...d.sinPromociones, ...conCupon })) if (!porTel.has(tel)) porTel.set(tel, []);
   return [...porTel].map(([tel, l]) => {
     if (!l.length) return [tel, '', '', '', 0, '', 0, '', '', ...promo(tel)];
     const u = l[0], buenos = l.filter((p) => p.estado !== 'devuelto');

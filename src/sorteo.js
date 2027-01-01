@@ -1,11 +1,15 @@
 // Sorteo en vivo por Facebook para clientes que ya compraron. Apagado mientras SORTEO_ACTIVO no sea "true".
 // Participa quien ya compró, nos sigue en Facebook y manda por aquí una foto de su perrito con el producto.
 // Al completar todo recibe su cupón numerado (uno por cliente). Que siga la página lo declara el cliente: se revisa al ganador antes de entregar.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const config = require('./config');
 const db = require('./db');
 const wa = require('./whatsapp');
 const info = require('./info');
 const vale = require('./vale');
+const cupon = require('./cupon');
 
 const SIGO = 'sorteo_sigo';
 const lista = () => (db.get().sorteo ||= {});
@@ -15,13 +19,24 @@ const abierto = () => config.sorteo.activo && (!config.sorteo.hasta || dia() <= 
 // Ya compró: recibió un pedido del bot, o es de la base de antiguos clientes (vale de la campaña)
 const puede = (tel) => db.pedidosPorTelefono(tel).some((p) => p.estado === 'entregado') || vale.de(tel)?.origen === 'campaña';
 const esperaFoto = (tel) => abierto() && de(tel)?.paso === 'foto';
+const esperaNombre = (tel) => abierto() && de(tel)?.paso === 'nombre';
+// ¿Este texto es un nombre y apellido, y no otra consulta?
+const esNombre = (t) => /^[\p{L}.'-]+( [\p{L}.'-]+){1,6}$/u.test(t.trim()) && t.length <= 60 && !/\b(hola|buen[oa]s|quiero|deseo|precio|cu[aá]nto|promo\w*|pedido|gracias|sorteo|cup[oó]n|comprar|env[ií]o|tengo|cuando|cu[aá]ndo|como|c[oó]mo|no|ya)\b/i.test(t);
+const nombreDe = (tel) => de(tel)?.nombre || db.pedidosPorTelefono(tel).find((p) => p.nombre)?.nombre || '';
+// Código al azar, sin letras que se confunden (0/O, 1/I/L), que nadie más tenga
+const LETRAS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function codigoNuevo() {
+  const usados = new Set([...Object.values(lista()).map((r) => r.cupon), ...(db.get().cuponesAnulados || [])]);
+  for (;;) { const c = `ZP-${Array.from({ length: 6 }, () => LETRAS[crypto.randomInt(LETRAS.length)]).join('')}`; if (!usados.has(c)) return c; }
+}
 const pideSorteo = (plano) => /\bsorteos?\b/i.test(plano);
 const fecha = () => (config.sorteo.fecha ? `📅 Sorteo en vivo: *${config.sorteo.fecha}*` : '📅 La fecha la anunciamos en nuestra página de Facebook');
 const enviarFacebook = (tel, texto) => wa.enviarBotonUrl(tel, texto, 'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET');
 
 async function invitar(tel) {
   const r = de(tel);
-  if (r?.cupon) return wa.enviarTexto(tel, `🎟 Ya estás participando. Tu cupón es el *${r.cupon}*.\n${fecha()} 🐾`);
+  if (r?.cupon) return mandarCupon(tel); // lo perdió o pregunta: se lo mandamos otra vez
+  if (r?.paso === 'nombre') return pedirNombre(tel);
   if (!puede(tel)) return wa.enviarTexto(tel, '🎁 El sorteo es para clientes que ya recibieron su ZÖE-PET. Cuando te llegue el tuyo, escríbeme *sorteo* y te digo cómo participar 🐾');
   if (!r) { lista()[tel] = { desde: new Date().toISOString(), paso: 'foto' }; db.guardar(); }
   if (r?.paso === 'facebook') return preguntarFacebook(tel);
@@ -56,27 +71,49 @@ async function recibirFoto(tel, foto) {
 async function confirmar(tel) {
   const r = de(tel);
   if (!r || r.cupon || r.paso !== 'facebook') return invitar(tel);
-  const d = db.get();
-  d.siguienteCupon = (d.siguienteCupon || 0) + 1;
-  Object.assign(r, { paso: 'listo', cupon: `SZ-${String(d.siguienteCupon).padStart(4, '0')}`, sigueFacebook: new Date().toISOString() }); db.guardar();
-  const img = info.urlImagen('cupon-sorteo.jpg');
+  r.sigueFacebook = new Date().toISOString(); db.guardar();
+  if (nombreDe(tel)) return entregar(tel);
+  r.paso = 'nombre'; db.guardar(); // antiguo cliente que todavía no compra por el bot: no tenemos su nombre
+  return pedirNombre(tel);
+}
+const pedirNombre = (tel) => wa.enviarTexto(tel, '📝 ¡Último paso! Escríbeme tu *nombre y apellido* para ponerlo en tu cupón 🎟');
+function recibirNombre(tel, texto) { de(tel).nombre = cupon.limpio(texto); return entregar(tel); }
+// Genera la imagen del cupón. Si falla, va la imagen general: el código igual sale escrito en el mensaje
+function imagen(tel, r) {
+  if (r.imagen && config.publicUrl) return `${config.publicUrl}/guias/${r.imagen}`;
+  try {
+    const nombre = `${crypto.randomBytes(12).toString('hex')}.png`;
+    fs.mkdirSync(config.guiasDir, { recursive: true });
+    fs.writeFileSync(path.join(config.guiasDir, nombre), cupon.png({ codigo: r.cupon, nombre: nombreDe(tel), tel, fecha: [config.sorteo.fecha.match(/\d+ de [a-z]+/i)?.[0] || 'Muy pronto', 'En vivo', 'por Facebook'] }));
+    r.imagen = nombre; db.guardar();
+  } catch (e) { console.error('Cupón sin imagen propia:', e.message); }
+  return r.imagen && config.publicUrl ? `${config.publicUrl}/guias/${r.imagen}` : info.urlImagen('cupon-sorteo.jpg');
+}
+async function mandarCupon(tel) {
+  const r = de(tel), img = imagen(tel, r);
   if (img) await wa.enviarImagen(tel, img, '');
-  await wa.enviarTexto(tel, [`🎟 *¡Listo! Tu cupón es el ${r.cupon}* 🎉`, '', fecha(), 'Guarda este mensaje. Si ganas, te escribimos a este mismo número.', '', 'Para entregar el premio revisamos que nos sigas en Facebook 🐾'].join('\n'));
-  const nombre = db.pedidosPorTelefono(tel)[0]?.nombre || tel, aviso = `🎟 ${nombre} (${tel}) ya participa en el sorteo con el cupón ${r.cupon}. Si la foto no corresponde, escribe: sorteo anular ${r.cupon}`;
+  return wa.enviarTexto(tel, [`🎟 *${cupon.corto(nombreDe(tel))}, este es tu cupón: ${r.cupon}* 🎉`, '', '🔐 Este código está *vinculado a tu número de teléfono registrado* en nuestra base de datos y es personal. Si ganas, el premio se reclama desde este mismo número.', '', fecha(), 'Para entregar el premio revisamos que nos sigas en Facebook 🐾'].join('\n'));
+}
+async function entregar(tel) {
+  const r = de(tel);
+  Object.assign(r, { paso: 'listo', cupon: codigoNuevo(), nombre: nombreDe(tel), emitido: new Date().toISOString() }); db.guardar();
+  await mandarCupon(tel);
+  const aviso = `🎟 ${r.nombre} (${tel}) ya participa en el sorteo con el cupón ${r.cupon}. Si la foto no corresponde, escribe: sorteo anular ${r.cupon}`;
   const url = r.foto && config.publicUrl ? `${config.publicUrl}/guias/${r.foto}` : null;
   return url && config.ownerPhone ? wa.enviarImagen(config.ownerPhone, url, aviso) : wa.avisarDueno(aviso);
 }
-// Para el equipo: "sorteo" muestra los cupones; "sorteo anular SZ-0001" quita uno
+// Para el equipo: "sorteo" muestra los cupones; "sorteo anular ZP-7K4M9P" quita uno
 function comando(args) {
   const con = Object.entries(lista()).filter(([, r]) => r.cupon);
   if (/^anular$/i.test(args[0] || '')) {
     const x = con.find(([, r]) => r.cupon === String(args[1] || '').toUpperCase());
-    if (!x) return 'No encuentro ese cupón. Ej: sorteo anular SZ-0001';
+    if (!x) return 'No encuentro ese cupón. Ej: sorteo anular ZP-7K4M9P';
+    (db.get().cuponesAnulados ||= []).push(x[1].cupon);
     delete lista()[x[0]]; db.guardar();
     return `Listo ✅ Cupón ${x[1].cupon} anulado (${x[0]}). Si escribe "sorteo" puede volver a participar.`;
   }
-  const filas = con.map(([tel, r]) => `${r.cupon} · ${db.pedidosPorTelefono(tel)[0]?.nombre || 'Cliente antiguo'} · ${tel}`);
+  const filas = con.map(([tel, r]) => `${r.cupon} · ${r.nombre} · ${tel}`);
   return `🎟 Sorteo ${abierto() ? 'abierto' : 'apagado'}: ${con.length} ${con.length === 1 ? 'cupón' : 'cupones'}${filas.length ? `\n${filas.slice(-80).join('\n')}` : ''}`;
 }
 
-module.exports = { SIGO, de, abierto, puede, esperaFoto, pideSorteo, invitar, recibirFoto, confirmar, comando };
+module.exports = { SIGO, de, abierto, puede, esperaFoto, esperaNombre, esNombre, pideSorteo, invitar, recibirFoto, recibirNombre, confirmar, comando };

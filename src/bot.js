@@ -1083,6 +1083,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (sorteo.abierto()) {
     if (boton === sorteo.SIGO) return sorteo.confirmar(tel);
     if (!esImagen && !esVideo && sorteo.pideSorteo(texto) && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return sorteo.invitar(tel);
+    if (!esImagen && !esVideo && sorteo.esperaNombre(tel) && sorteo.esNombre(texto)) return sorteo.recibirNombre(tel, texto);
     if (esImagen && sorteo.esperaFoto(tel) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
       const foto = mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
       return sorteo.recibirFoto(tel, foto);
