@@ -244,7 +244,7 @@ async function atender(tel, { texto = '', esImagen, mapa, opcion = '' }, h) {
     if (v.paso !== 'agencia') { if (a) { v.agencia = agencias.texto(a); v.agenciaLista = true; } poner(tel, v); if (v.paso === 'promo') await mandarPromos(tel); else await repetir(tel, v); } // una lista de antes
     else if (a) { v.agencia = agencias.texto(a); v.agenciaLista = true; poner(tel, v); await cerrar(tel, v, h); }
     else if (opcion === agencias.OTRA) await escribirAgencia(tel, v, '');
-    else await pedirAgencia(tel, v, '', agencias.pagina(opcion));
+    else { if (v.conocida) v.conocida = -1; await pedirAgencia(tel, v, '', agencias.pagina(opcion)); } // -1: ya se le preguntó
     return true;
   }
   if (mapa) {
@@ -367,6 +367,12 @@ async function atender(tel, { texto = '', esImagen, mapa, opcion = '' }, h) {
     return true;
   }
 
+  if (v.paso === 'agencia' && v.conocida > 0) { // contestó escribiendo a "¿la misma de la última vez?"
+    const n = norm(texto), a = agencias.porId(v.conocida), si = /^(?:(?:si|claro|ok|okey|dale)(?: (?:esa|esa misma|la misma|ahi|ahi mismo|a la misma|por favor|gracias))?|esa|esa misma|la misma|ahi mismo|a la misma)$/.test(n);
+    if (si) { v.agencia = agencias.texto(a); v.agenciaLista = true; poner(tel, v); await cerrar(tel, v, h); return true; }
+    if (/^(no|otra|otra agencia|en otra|no otra|no en otra)$/.test(n)) { v.conocida = -1; await pedirAgencia(tel, v, ''); return true; }
+  }
+
   if (v.paso === 'agencia') {
     if (norm(texto).length < 3 || /^(si|ok|okey|listo|ya|gracias|bueno|claro)$/.test(norm(texto))) { await pedirAgencia(tel, v, ''); return true; }
     v.agencia = NO_SABE.test(norm(texto)) ? 'Por confirmar' : agenciaDe(texto, v.datos);
@@ -390,6 +396,15 @@ async function cerrar(tel, v, h) {
     if (v.agencia && v.agencia !== 'Por confirmar') v.agencia = agenciaDe(v.agencia, v.datos);
     // Sin dudas, o de un lugar que no tenemos en la lista: sigue como está
     v.agenciaLista = Boolean(v.agencia && (agencias.vinculada(v.agencia) || !agencias.buscar(v.datos)));
+  }
+  if (tipo === 'shalom' && !v.agenciaLista && !v.conocida) {
+    // No quedó claro cuál es, pero ya recogió antes en una
+    const a = agencias.porId(h.agenciaConocida(tel, v.datos.celular));
+    // Con el número oculto solo sabemos el celular que escribió, que podría ser de otra persona: se le muestra si él mismo la nombró
+    if (a && (/^\d{9,15}$/.test(tel) || agencias.vincular(v.agencia === 'Por confirmar' ? '' : v.agencia || '', v.datos)?.parecidas.includes(a))) {
+      v.paso = 'agencia'; v.conocida = a.id; poner(tel, v);
+      return agencias.preguntar(tel, a);
+    }
   }
   if (tipo === 'shalom' && !v.agenciaLista) {
     return pedirAgencia(tel, v, v.zona === 'provincia'

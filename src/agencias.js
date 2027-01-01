@@ -138,4 +138,7 @@ async function enviar(tel, datos, { intro = '', desde = 0, escrito = '' } = {}) 
   return true;
 }
 
-module.exports = { buscar, vincular, vinculada, enviar, esOpcion, elegida, pagina, texto, OTRA, TODAS };
+// Cliente que ya recogió en una agencia: se le pregunta si es la misma
+const preguntar = (tel, a) => wa.enviarBotones(tel, `✅ *¡Ya tengo tus datos!* Tu envío irá por *Shalom* 🚚📦\n\n🏪 *¿Lo recoges en la misma agencia de la última vez?*\n${texto(a)}`, [[`ag:${a.id}`, 'Sí, esa'], [`${MAS}0`, 'Otra agencia']]);
+
+module.exports = { preguntar, porId, buscar, vincular, vinculada, enviar, esOpcion, elegida, pagina, texto, OTRA, TODAS };

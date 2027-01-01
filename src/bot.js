@@ -978,6 +978,12 @@ const ventaBot = {
     return coberturaCourier().some((x) => x.distritos.some((y) => y.n.length > 3 && resto.includes(` ${y.n} `))) ? 'provincia' : null;
   },
   tipoEnvio: (d) => tipoEnvioPorDireccion({ ...d }),
+  // Dónde recogió la última vez: por su último pedido con Zöe o por la base de clientes (0 = no se sabe)
+  agenciaConocida(tel, celular) {
+    const antes = db.pedidosPorTelefono(tel).find((x) => x.tipoEnvio === 'shalom' && x.estado !== 'cancelado' && (x.pagos || []).length && agencias.vinculada(x.agenciaShalom));
+    if (antes) return agencias.TODAS.find((a) => agencias.texto(a) === antes.agenciaShalom).id;
+    return difusion.agenciaDe(/^\d{9,15}$/.test(tel) ? tel : celular);
+  },
   async crearPedido(tel, v) {
     const promo = venta.PROMOS[v.unidades];
     const d = v.datos;
@@ -1046,6 +1052,7 @@ async function cambiarAgencia(p, agencia) {
 }
 async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', opcion = '', contexto = '' }) {
   db.registrarMensajeEntrante(tel);
+  if (agencias.esOpcion(boton)) { opcion = boton; boton = ''; } // "Sí, esa" / "Otra agencia"
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
   vale.reconocer(tel); // cliente de antes de Zöe: su vale ya aparece en las promociones
   retomar.anotar(tel, texto, { boton, reclamo: RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) });
