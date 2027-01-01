@@ -707,7 +707,7 @@ function textoEnAgencia(p, confirmado) {
   ].join('\n');
 }
 
-// Seguimiento automático: seña pendiente, Shalom en camino / en agencia, Aliclik provincia en camino.
+// Seguimiento automático: seña pendiente, Shalom en agencia, ¿ya lo recibiste? Mientras viaja no se le escribe: ya tiene su guía y su plazo.
 // Cada mensaje se manda una sola vez por pedido (p.seguimientos[clave]).
 const HORA = 3600e3;
 const diasLima = (desdeIso, ms) => Math.round((Date.parse(fechaLima(ms)) - Date.parse(fechaLima(Date.parse(desdeIso)))) / (24 * HORA));
@@ -731,13 +731,10 @@ async function seguimientos(ms) {
     }
     if (p.estado === 'esperando_saldo' && p.guia?.enviada) {
       const d = diasLima(p.guia.enviada, ms);
-      const seg = [p.guia.orden && `Nro. de orden *${p.guia.orden}*`, p.guia.codigo && `código *${p.guia.codigo}*`].filter(Boolean).join(' y ');
       // Recordatorio: ya se le avisó que está en la agencia y a las 24 h aún no paga el restante
       const avisoAgencia = p.seguimientos.shalom3;
       if (avisoAgencia && horas(avisoAgencia) >= 24) await enviar('agencia24', `⏰ ${nombre(p)}, te recordamos que tu pedido *#${p.numero}* te está esperando en tu agencia Shalom 🏪🐾\nShalom da *48 horas* para recogerlo desde que llega.\n\n🔑 Para poder brindarte tu *clave de recojo*, requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* al *${config.yape.numero}* y nos envíes tu comprobante 💜`);
       else if (d >= 3) await enviar('shalom3', textoEnAgencia(p, false));
-      else if (d >= 2) await enviar('shalom2', `🔎 ${nombre(p)}, ¿ya revisaste tu guía? Rastrea tu pedido *#${p.numero}* en shalom.com.pe${seg ? ` con tu ${seg}` : ''} y mira si ya figura *en destino* 🏪\nCuando llegue, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 🔑💜\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
-      else if (d >= 1) await enviar('shalom1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino por Shalom 🐾\n📄 Revisa la *guía* que te enviamos y rastréalo en shalom.com.pe${seg ? ` con tu ${seg}` : ''}.\n⏱️ Según la distancia, a provincia llega por lo general en *2 a 3 días*.\nCuando esté en tu agencia, para poder brindarte tu *clave de recojo* requerimos que realices el *YAPE* del monto restante de *${soles(saldoShalom(p))}* 💜\n\n📌 *Recuerda:* el pago del monto restante se realiza *solo cuando confirmes que tu pedido ya está en destino* y estés en la agencia para recogerlo.`);
     }
     const horaAhora = new Date(ms - 5 * HORA).getUTCHours();
     if (p.estado === 'en_aliclik' && esLima(p) && p.aliclik?.recordado && fechaLima(Date.parse(p.aliclik.recordado)) === fechaLima(ms) && horaAhora >= 19) {
@@ -745,9 +742,6 @@ async function seguimientos(ms) {
     }
     if (p.estado === 'saldo_pagado' && p.saldoPagado && diasLima(p.saldoPagado, ms) >= 1) {
       await enviar('preguntaEntrega', `🐾 ${nombre(p)}, ¿pudiste recoger tu pedido *#${p.numero}* en Shalom? Respóndeme *SÍ* y te envío la guía para aplicarlo 💜`);
-    }
-    if (p.estado === 'en_aliclik' && !esLima(p) && p.aliclik?.avisado && diasLima(p.aliclik.avisado, ms) >= 1) {
-      await enviar('aliclik1', `🚚 ${nombre(p)}, tu pedido *#${p.numero}* va en camino a ${p.provincia || 'tu ciudad'} 🐾\nLlega en aprox. ${horasTxt(p)} y el courier te escribirá por WhatsApp antes de entregarlo. Ten listo tu pago de *${soles(saldoContraentrega(p))}* 💜`);
     }
   }
   return n;
@@ -1027,6 +1021,30 @@ function guardarUbicacion(p, mapa) {
   return true;
 }
 
+// ---------- Pedido ya pagado: menos mensajes ----------
+// Con la seña (o el saldo) confirmada, Zöe solo manda los avisos del pedido. Un "gracias" no se contesta
+// y una duda la responde una persona: al cliente no se le escribe nada y el dueño recibe el aviso.
+const CIERRE = new Set('ok okey okay oki okis okok listo lista perfecto genial excelente buenisimo buenazo bacan chevere super gracias graciass muchas muchisimas mil entendido ya vale de acuerdo bien muy bueno claro si dale igualmente bendiciones saludos a ti usted ustedes por todo la el su tu atencion ayuda informacion info apoyo amable zoe senorita senor amiga amigo estare atenta atento pendiente quedo espero esperare estoy buen buena buenas dia dias tarde tardes noche noches feliz lindo linda'.split(' '));
+const SOLO_SALUDO = /^(buen[oa]s?|hola)( (dias?|tardes?|noches?))?$/;
+function soloAgradece(texto) {
+  if (/[?¿\d]/.test(texto)) return false;
+  const t = norm(texto).replace(/[^a-zñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return Boolean(texto.trim()); // solo emojis
+  return !SOLO_SALUDO.test(t) && t.split(' ').every((w) => CIERRE.has(w));
+}
+const PAGADO = ['por_definir_envio', 'por_subir_aliclik', 'en_aliclik', 'por_enviar_shalom', 'saldo_pagado'];
+// Por Shalom, el silencio dura hasta que el pedido llega a la agencia (ahí se le pide el restante)
+const enCamino = (p) => p.estado === 'esperando_saldo' && !p.enAgencia && !p.seguimientos?.shalom3;
+const esperaEntrega = (p) => Boolean(p && (PAGADO.includes(p.estado) || enCamino(p)) && !p.pideAgencia && !db.pedidosPorTelefono(p.telefono).some((x) => montoEsperado(x) !== null && !enCamino(x)));
+// En camino por Shalom ya puede pagar el restante o decir que llegó: eso sí lo atiende Zöe
+const RE_PAGO_O_LLEGO = /\b(pag\w*|yap\w*|plin\w*|deposit\w*|transfer\w*|cuentas?|cci|saldo|restante|clave|en destino)\b/i;
+const hablaDelPago = (p, t, esImagen) => enCamino(p) && (esImagen || p.pideNombre || p.clienteDiceQuePago || RE_PAGO_O_LLEGO.test(t) || (/\bllego\b/i.test(t) && !/[?¿]/.test(t)));
+async function pasarDuda(p, tel, que) {
+  // Varios mensajes seguidos del mismo cliente son un solo aviso
+  if (!hace(tel, 'dudaPagado', 0.25)) return;
+  await wa.avisarDueno(`💬 *#${p.numero}* (${p.nombre || tel}) te escribió:\n${que}\nSu pedido ya está confirmado, así que no le contesté. Respóndele desde la app.`);
+}
+
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
@@ -1036,6 +1054,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   retomar.anotar(tel, texto, { boton, reclamo: RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) });
   if (boton === retomar.NO) return retomar.despedir(tel);
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
+  if (esAudio && esperaEntrega(db.pedidosPorTelefono(tel)[0])) return pasarDuda(db.pedidosPorTelefono(tel)[0], tel, '🎧 Un audio. Escúchalo en la app.');
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
 
   // Respondió si quiere recibir promociones (después de su compra)
@@ -1179,6 +1198,18 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
         : `📍 ¡Gracias! Guardamos la ubicación de tu agencia Shalom 🏪${p.pideAgencia && !texto ? '\n\n¿Me escribes también el *nombre o la dirección* de esa agencia?' : ''}`);
     if ((p.pagos || []).length && p.estado !== 'entregado') await wa.avisarDueno(`📍 Ubicación de #${p.numero} (${p.nombre})${shalom ? ` · Shalom: ${p.agenciaShalom || 'agencia por confirmar'}` : ''}:\n${mapa.url}`);
     if (!texto) { if ((p.pagos || []).length && !p.pideAgencia && p.estado !== 'entregado') await permiso.preguntar(p); return; }
+  }
+
+  // Ya pagó y solo agradece → silencio. Si tiene una duda → la responde una persona.
+  // Siguen igual: los botones, pedir promociones o su clave de recojo, y todo lo de arriba (reclamo, "ya me llegó", cupón, ubicación).
+  if (p && !esImagen && !esVideo && !boton && (p.pagos || []).length && !p.pideAgencia && soloAgradece(texto)
+    && (esperaEntrega(p) || montoEsperado(p) === null || /gracias/i.test(texto))) return; // "listo" con un saldo pendiente puede ser que ya pagó
+  if (esperaEntrega(p) && !boton && !hablaDelPago(p, plano, esImagen) && !RE_HACER_PEDIDO.test(plano) && !RE_PROMOS.test(plano) && !(p.estado === 'saldo_pagado' && p.guia?.clave && /\bclave\b/i.test(texto))) {
+    if (!esImagen && !esVideo && !texto.trim()) return; // un sticker
+    if (!esImagen && !esVideo) { anotarPregunta(tel, texto); return pasarDuda(p, tel, `"${texto.slice(0, 300)}"`); }
+    const foto = esImagen && mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
+    if (foto) { p.comprobantes = [...(p.comprobantes || []), { foto, etapa: p.estado, recibido: ahora() }]; db.guardarPedido(p); }
+    return pasarDuda(p, tel, foto ? `📸 Una foto: ${config.publicUrl}/guias/${foto}` : esVideo ? '🎥 Un video. Míralo en la app.' : '📸 Una foto. Mírala en la app.');
   }
 
   // Si al pedido le faltan datos, lo que escriba se usa para completarlos

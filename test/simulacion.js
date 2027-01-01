@@ -338,10 +338,11 @@ Referencia: Parque ejemplo`);
   ok('Seña pendiente → recordatorio a las 3 h y al día siguiente (una vez cada uno)');
 
   await bot.recordatoriosReparto(en(1));
-  assert.ok(reciente('51966666666', /va en camino por Shalom[\s\S]*shalom\.com\.pe con tu Nro\. de orden \*08070184\* y código \*KCMD\*[\s\S]*S\/ 90\.00/));
+  await bot.recordatoriosReparto(en(2));
+  assert.ok(!reciente('51966666666', /va en camino por Shalom|ya revisaste tu guía/), 'mientras viaja no se le escribe');
   await bot.recordatoriosReparto(en(3));
   assert.ok(reciente('51966666666', /ya debería estar en tu agencia[\s\S]*= \*S\/ [0-9.]+\*[\s\S]*48 horas/));
-  ok('Shalom: al día siguiente "va en camino" con orden y código; al 3er día "yapea tu saldo, tienes 48 h"');
+  ok('Shalom: sin avisos mientras viaja; al 3er día "yapea tu saldo, tienes 48 h"');
 
   await bot.recordatoriosReparto(en(1));
   await waMsg('51900000099', 'flete 1005 12');

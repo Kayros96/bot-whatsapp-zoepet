@@ -336,6 +336,24 @@ const ok = (m) => log('✔', m);
   await dueño('Borrar pedido 5006'); assert.match(dueno(), /borrar prueba 5006/);
   ok('Pago confirmado a mano: "pago 5007", "5007 pagado"... y nunca con una negación o pregunta');
 
+  // Con el pago confirmado: "gracias" no se contesta y las dudas le llegan al dueño, sin escribirle al cliente
+  { await llena('Calle Tres 1', 'Ate'); p = pedido(T); await dueño(`pagado ${p.numero}`);
+    const avisos = () => wa.enviados.filter((m) => m.to === '51900000000').length, libre = () => { delete db.get().marcas.dudaPagado?.[T]; };
+    for (const x of ['Gracias', 'ok, muchas gracias 🙏', '👍', 'Listo gracias señorita', 'Perfecto, quedo atenta', '']) { const a = avisos(); r = await di(T, x); assert.strictEqual(r.length, 0, x); assert.strictEqual(avisos(), a, x); }
+    for (const x of ['¿A qué hora llega?', '¿Cómo se usa?', 'Gracias, pero cambié de dirección', 'hola', 'gracias ¿y mi boleta?']) { libre(); r = await di(T, x); assert.strictEqual(r.length, 0, x); assert.ok(dueno().includes(`#${p.numero}`) && dueno().includes(x), x); }
+    { const a = avisos(); r = await di(T, 'es urgente porfa'); assert.strictEqual(r.length, 0); assert.strictEqual(avisos(), a, 'varios seguidos, un aviso'); }
+    libre(); r = await di(T, '', { esAudio: true }); assert.strictEqual(r.length, 0); assert.match(dueno(), /audio/);
+    libre(); r = await di(T, '', { esImagen: true }); assert.strictEqual(r.length, 0); assert.match(dueno(), /foto/);
+    r = await di(T, 'quiero ver las promociones'); assert.match(r.txt, /Cuál promoción/); venta.terminar(T);
+    r = await di(T, 'me llegó roto'); assert.match(r.txt, /Lamentamos/); delete db.get().pausas[T];
+    p.estado = 'esperando_saldo'; p.tipoEnvio = 'shalom'; db.guardarPedido(p); // guía enviada, todavía en camino
+    for (const x of ['gracias', 'listo']) { r = await di(T, x); assert.strictEqual(r.length, 0, x); }
+    libre(); r = await di(T, '¿cuándo llega?'); assert.strictEqual(r.length, 0); assert.match(dueno(), /cuándo llega/);
+    for (const x of ['ya llegó a la agencia', '¿a qué cuenta pago?']) { r = await di(T, x); assert.match(r.txt, /Yape/, x); }
+    p.enAgencia = new Date().toISOString(); db.guardarPedido(p); r = await di(T, 'gracias'); assert.strictEqual(r.length, 0); r = await di(T, 'listo'); assert.match(r.txt, /esperando un Yape/); p.tipoEnvio = 'aliclik';
+    p.estado = 'en_aliclik'; db.guardarPedido(p); r = await di(T, 'ya me llegó'); assert.strictEqual(p.estado, 'entregado'); assert.ok(r.length); r = await di(T, 'gracias'); assert.strictEqual(r.length, 0); r = await di(T, 'modo de uso'); assert.match(r.txt, /rociadas/);
+    ok('Pedido pagado: "gracias" sin respuesta, dudas al dueño, y siguen reclamo, promociones, saldo y "ya me llegó"'); }
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
