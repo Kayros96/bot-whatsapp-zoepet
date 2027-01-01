@@ -60,6 +60,8 @@ module.exports = {
   sheetsUrl: e.SHEETS_WEBHOOK_URL || '',
   // Zonas que en tu Excel cuentan como "Mañana – Lima" (el resto de contraentrega es "Tarde – Provincia")
   zonasManana: (e.ZONAS_MANANA || 'Lima,Callao').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
+  // Excel de clientes en Drive: la hoja lee /clientes.csv?clave=… Vacío = desactivado.
+  clientesClave: e.CLIENTES_CLAVE || '',
   panelClave: e.PANEL_CLAVE || '',
   ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
   // Celulares del equipo que también pueden mandar guías y comandos al bot (separados por coma, con 51)
