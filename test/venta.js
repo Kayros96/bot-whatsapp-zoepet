@@ -172,6 +172,20 @@ const ok = (m) => log('✔', m);
   await tocar(T); r = await di(T, '3 sprays · S/ 140'); assert.strictEqual(db.pedidosPorTelefono(T).length, 1); assert.deepStrictEqual([pedido(T).total, pedido(T).descuento], [150, 10]);
   await bot.mensajeCliente('51900000000', { texto: 'vale 911000083' }); r = await di('51911000083', 'promociones'); assert.match(r.txt, /S\/ 110/);
   r = await di('51911000085', 'No recibir promociones', { boton: 'NO_PROMOS' }); assert.match(r.txt, /No te enviaremos más promociones/); assert.doesNotMatch(r.txt, /S\/ 1/); assert.ok(db.get().sinPromociones['51911000085']);
+  // Después de la compra con vale: ubicación → permiso para promociones → gracias → Facebook
+  for (const [k2, b, resp] of [[86, 'permiso_si', /Gracias[\s\S]*Te avisaremos/], [87, 'permiso_no', /No te enviaremos promociones/]]) {
+    T = `519110000${k2}`; await tocar(T); await di(T, '1 spray · S/ 90'); await di(T, 'Provincia'); await di(T, `Rosa Elena Quispe Mamani, 456780${k2}, 987654321, Juliaca, San Román`); await di(T, 'Shalom Juliaca centro');
+    n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` });
+    assert.doesNotMatch(wa.enviados.slice(n).filter((m) => m.to === T).map(cuerpo).join(), /Quieres recibir/, 'primero la ubicación');
+    r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1, name: 'Shalom Juliaca' } }); assert.match(r.txt, /Quieres recibir nuestras promociones/); assert.deepStrictEqual(casillas(r.at(-1)), ['Sí, acepto 🎁', 'Por ahora no']);
+    r = await di(T, casillas(r.at(-1))[b === 'permiso_si' ? 0 : 1], { boton: b }); assert.match(r.txt, resp); assert.match(JSON.stringify(r.at(-1)), /cta_url[\s\S]*facebook/);
+    assert.strictEqual(db.get().permisos[T].acepta, b === 'permiso_si'); assert.strictEqual(Boolean(db.get().sinPromociones[T]), b === 'permiso_no');
+    r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1 } }); assert.doesNotMatch(r.txt, /Quieres recibir/, 'se pregunta una vez');
+  }
+  T = '51911000086'; r = await di(T, 'Ya no quiero promociones'); assert.match(r.txt, /No te enviaremos más promociones/); assert.strictEqual(db.get().permisos[T].acepta, false);
+  // Quien compra sin vale no recibe la pregunta
+  T = '51911000088'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678088, 987654321, Juliaca, San Román'); await di(T, 'Shalom Juliaca centro');
+  await bot.mensajeCliente('51900000000', { texto: `pagado ${pedido(T).numero}` }); r = await di(T, '', { ubicacion: { latitude: -15.5, longitude: -70.1 } }); assert.doesNotMatch(r.txt, /Quieres recibir/);
   vc.hasta = '2020-01-31'; r = await tocar('51911000084'); assert.match(r.txt, /ya venció/); assert.match(r.txt, /\*S\/ 120\*/);
   Object.assign(vc, { activo: false, hasta: hastaReal }); cfg.publicUrl = antes[1];
   ok('Vale S/ 10: apagado, encendido, un solo uso, pedido pendiente, dado por el equipo y vencido');

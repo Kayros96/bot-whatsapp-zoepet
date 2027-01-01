@@ -17,6 +17,7 @@ const shopify = require('./shopify');
 const info = require('./info');
 const venta = require('./venta');
 const vale = require('./vale');
+const permiso = require('./permiso');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
@@ -473,6 +474,7 @@ async function confirmarPagoInterno(p, pago, como) {
       if (wa.puedeTextoLibre(p.telefono)) {
         await info.enviarAlConfirmar(wa, p.telefono);
         if (faltaMapa(p)) await wa.enviarTexto(p.telefono, pideMapa(p)); // al final, para que sea lo último que ve
+        else await permiso.preguntar(p);
       }
     }
     await wa.avisarDueno(`Adelanto recibido: pedido #${p.numero} – ${soles(pago.monto)} de ${pago.nombre || '¿?'} (${como}).` +
@@ -488,7 +490,8 @@ async function confirmarPagoInterno(p, pago, como) {
         ? `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}!\n\n🔑 Tu clave para recoger en Shalom es: *${p.guia.clave}*${p.guia.orden ? `\nNro. de orden: *${p.guia.orden}*` : ''}${p.guia.codigo ? `\nCódigo: *${p.guia.codigo}*` : ''}\n\n🏪 Presenta tu DNI y la clave en la agencia, y paga ahí el ticket de Shalom (${soles(fleteShalom(p))}).\n\n💜 *¡Gracias por tu compra y por tu confianza en ZÖE-PET!*\n\n🧴 *Cómo aplicarlo:*\n• *2 veces al día* (mañana y tarde)\n• *2 atomizadas* en cada zona que quieras tratar: en las patitas o donde tenga el problema\n• Si son varias zonas, 2 atomizadas en cada una\n• Tratamiento de *1 mes*, aunque veas mejoría antes 🐾`
         : `✅ ¡Recibimos tu saldo de ${soles(pago.monto)}! En unos minutos te enviamos la clave para recoger en Shalom 🔑`);
     }
-    if (p.telefono) await botonFacebook(p.telefono).catch(() => {});
+    // Con vale: si aún no le preguntamos por las promociones, va ahora (el botón de Facebook sale con su respuesta)
+    if (p.telefono && !(await permiso.preguntar(p)) && !p.facebookEnviado) await botonFacebook(p.telefono).catch(() => {});
     await wa.avisarDueno(`Saldo Shalom recibido: pedido #${p.numero} – ${soles(pago.monto)}.${p.guia?.clave ? ' Clave enviada al cliente.' : ' ⚠️ No tengo la clave: envíala con "clave ' + p.numero + ' XXXX".'}`);
   } else {
     db.guardarPedido(p);
@@ -682,6 +685,7 @@ async function marcarEnAliclikInterno(p, { codigo, url } = {}) {
     `\n💵 Al recibirlo pagas *${soles(saldoContraentrega(p))}* al motorizado.`,
     esLima(p) ? '📲 Mañana te avisamos la hora aproximada de entrega. ¡Tu engreído pronto tendrá su ZÖE-PET! 🐶💜' : '📲 El courier te escribirá por WhatsApp antes de llegar. 🐶💜',
   ].filter(Boolean).join('\n'));
+  await permiso.preguntar(p); // si no llegó a mandar su ubicación, todavía no le habíamos preguntado
 }
 
 // Mensaje "tu pedido está en la agencia": automático al 3er día, o cuando tú lo confirmas con "agencia 5001"
@@ -986,9 +990,23 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
 
+  // Respondió si quiere recibir promociones (después de su compra con vale)
+  if (permiso.esRespuesta(boton)) {
+    const acepta = boton === permiso.SI;
+    const ped = db.pedidosPorTelefono(tel).find((x) => x.permisoPreguntado);
+    permiso.guardar(tel, acepta, { origen: 'pregunta después de la compra', pedido: ped?.numero || '', texto: permiso.TEXTO });
+    if (ped) { ped.facebookEnviado = true; db.guardarPedido(ped); }
+    await wa.enviarTexto(tel, acepta
+      ? '🥰 *¡Gracias!* Te avisaremos por aquí cuando tengamos promociones y códigos de descuento para ti 🎁'
+      : '💜 *¡Gracias por responder!* No te enviaremos promociones. Seguimos aquí para tu pedido y lo que necesites 🐾');
+    await botonFacebook(tel);
+    return wa.avisarDueno(`${acepta ? '✅' : '🔕'} ${tel}${ped ? ` (#${ped.numero}, ${ped.nombre})` : ''} ${acepta ? 'aceptó' : 'no aceptó'} recibir promociones.`);
+  }
+  // Cambió de opinión y lo escribe
+  if (/\bno (quiero|deseo)( recibir)?( mas)? (promo|promos|promociones|publicidad)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) boton = vale.BAJA;
   // Tocó "No recibir promociones": queda anotado y se avisa, para no volver a incluirlo en una campaña
   if (boton === vale.BAJA) {
-    (db.get().sinPromociones ||= {})[tel] = ahora(); db.guardar();
+    permiso.guardar(tel, false, { origen: 'botón de la campaña' });
     await wa.avisarDueno(`🔕 ${tel} no quiere recibir promociones. Márcalo con "No" en tu Excel de clientes.`);
     return wa.enviarTexto(tel, '💜 ¡Listo! No te enviaremos más promociones. Si algún día nos necesitas, escríbenos por aquí 🐾');
   }
@@ -1072,7 +1090,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
       : p.agenciaShalom === 'Por confirmar' ? '📍 ¡Gracias! Con tu ubicación te confirmamos por aquí la agencia Shalom más cercana 🏪'
         : `📍 ¡Gracias! Guardamos la ubicación de tu agencia Shalom 🏪${p.pideAgencia && !texto ? '\n\n¿Me escribes también el *nombre o la dirección* de esa agencia?' : ''}`);
     if ((p.pagos || []).length && p.estado !== 'entregado') await wa.avisarDueno(`📍 Ubicación de #${p.numero} (${p.nombre})${shalom ? ` · Shalom: ${p.agenciaShalom || 'agencia por confirmar'}` : ''}:\n${mapa.url}`);
-    if (!texto) return;
+    if (!texto) { if ((p.pagos || []).length && !p.pideAgencia && p.estado !== 'entregado') await permiso.preguntar(p); return; }
   }
 
   // Si al pedido le faltan datos, lo que escriba se usa para completarlos
