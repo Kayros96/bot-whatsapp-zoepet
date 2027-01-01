@@ -20,6 +20,7 @@ const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
 const retomar = require('./retomar');
+const difusion = require('./difusion');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
@@ -362,6 +363,7 @@ function resumen(desde) {
 // Resumen automático a las horas de RESUMEN_HORAS (hora de Lima)
 function iniciarResumenAutomatico() {
   setInterval(() => recordatoriosReparto().catch((e) => console.error('recordatorios:', e.message)), 10 * 60e3).unref();
+  setInterval(() => difusion.revisar().catch((e) => console.error('campaña:', e.message)), 10 * 60e3).unref();
   if (!config.resumenHoras.length) return;
   setInterval(async () => {
     const lima = new Date(Date.now() - 5 * 3600e3);
@@ -1031,12 +1033,13 @@ function guardarUbicacion(p, mapa) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '' }) {
+async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', contexto = '' }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
   vale.reconocer(tel); // cliente de antes de Zöe: su vale ya aparece en las promociones
   retomar.anotar(tel, texto, { boton, reclamo: RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) });
   if (boton === retomar.NO) return retomar.despedir(tel);
+  if (difusion.esRespuesta(boton)) return difusion.responder(tel, boton, contexto); // tocó un botón de la campaña a clientes antiguos
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
 
@@ -1347,6 +1350,7 @@ const AYUDA = `Comandos:
 • subido 1001 1002 … — ya los programaste con el courier (avisa al cliente)
 • borrar prueba 1001 — borra un pedido tuyo de prueba y la memoria de ese chat, para probar desde cero
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
+• campaña — cómo va la campaña a clientes antiguos (también: campaña prueba 9XXXXXXXX, campaña iniciar, campaña parar)
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
 • guia 1001 CODIGO CLAVE — lo mismo, sin foto
@@ -1504,6 +1508,10 @@ async function comandoDueno(texto, opts = {}) {
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado === 'esperando_saldo' ? ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.` : ''}`);
   }
   if (c === 'sorteo') return responder(sorteo.comando(args));
+  if (c === 'campaña' || c === 'campana') {
+    if ((opts.tel || config.ownerPhone) !== config.ownerPhone) return responder('La campaña solo se maneja desde el número del dueño.');
+    return responder(await difusion.comando(args).catch((e) => `❌ No se pudo: ${e.message}`));
+  }
   if (c === 'vale') {
     const t = normalizarTelefono(args.join(''));
     if (!config.vale.activo) return responder('Los vales están apagados.');

@@ -6,6 +6,7 @@ const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const { leerNotificacionYape } = require('./yape');
 const db = require('./db');
+const difusion = require('./difusion');
 
 const app = express();
 const guardarRaw = (req, _res, buf) => { req.rawBody = buf; };
@@ -50,6 +51,13 @@ app.get('/clientes.csv', (req, res) => {
   res.set('Cache-Control', 'no-store').type('text/csv; charset=utf-8').send(require('./clientes').csv());
 });
 
+// Lista de la campaña a clientes antiguos (src/difusion.js). Solo mientras DIFUSION_CLAVE esté puesta; responde cuántos cargó, nunca los datos
+app.post('/api/difusion/lista', (req, res) => {
+  const a = Buffer.from(String(req.get('x-clave') || '')), b = Buffer.from(config.difusionClave);
+  if (b.length < 24 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(404);
+  res.json({ cargados: difusion.cargar(req.body?.clientes) });
+});
+
 // Imágenes de contenido (ficha técnica, modo de uso) guardadas en la carpeta contenido/
 app.get('/contenido/:archivo', (req, res) => {
   if (!/^[\w.-]+\.(jpg|jpeg|png|webp|mp4)$/i.test(req.params.archivo)) return res.sendStatus(404);
@@ -87,6 +95,7 @@ app.post('/whatsapp', async (req, res) => {
           else { pausas[tel] = new Date(Date.now() + config.pausaHumanoHoras * 3600e3).toISOString(); console.log(`[PAUSA] Respondiste tú a ${tel.slice(0, -4)}**** → Zöe calla ${config.pausaHumanoHoras} h`); }
           db.guardar();
         }
+        for (const s of ch.value?.statuses || []) await difusion.alEstado(s); // ¿llegó el mensaje de la campaña?
         for (const msg of ch.value?.messages || []) {
           // Si el cliente usa "usuario" de WhatsApp, Meta puede no mandar su teléfono: usamos su ID (BSUID)
           msg.from = msg.from || msg.from_user_id || (ch.value.contacts || [])[0]?.user_id;
@@ -107,6 +116,7 @@ app.post('/whatsapp', async (req, res) => {
             esAudio: msg.type === 'audio',
             mediaId: msg.image?.id || msg.document?.id || null,
             ubicacion: msg.location || null,
+            contexto: msg.context?.id || '',
           });
         }
       }

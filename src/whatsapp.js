@@ -115,6 +115,49 @@ async function avisar(to, texto) {
   });
 }
 
+// Plantilla aprobada por Meta: variables del texto y, en orden, lo que devuelve cada botón al tocarlo
+function enviarPlantilla(to, nombre, idioma, variables = [], botones = [], foto = null) {
+  return llamar({ to, type: 'template', template: { name: nombre, language: { code: idioma }, components: [
+    ...(foto ? [{ type: 'header', parameters: [{ type: 'image', image: { link: foto } }] }] : []),
+    ...(variables.length ? [{ type: 'body', parameters: variables.map((text) => ({ type: 'text', text })) }] : []),
+    ...botones.map((payload, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload }] })),
+  ] } });
+}
+
+// Consultas a la cuenta de WhatsApp en Meta (plantillas, calidad y límite del número)
+async function graph(ruta, { method = 'GET', body } = {}) {
+  const r = await fetch(`${API}/${ruta}`, { method, headers: { Authorization: `Bearer ${cred().token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(String(j.error?.error_user_msg || j.error?.message || r.status).slice(0, 250));
+  return j;
+}
+// Meta pide una muestra de la imagen al crear una plantilla. Devuelve su identificador
+async function subirMuestra(archivo) {
+  const datos = require('fs').readFileSync(archivo);
+  const s = await graph(`${config.wa.appId}/uploads?file_name=muestra.jpg&file_length=${datos.length}&file_type=image/jpeg`, { method: 'POST' });
+  const r = await fetch(`${API}/${s.id}`, { method: 'POST', headers: { Authorization: `OAuth ${cred().token}`, file_offset: '0' }, body: datos });
+  const j = await r.json().catch(() => ({}));
+  if (!j.h) throw new Error(String(j.error?.message || 'Meta no recibió la imagen').slice(0, 250));
+  return j.h;
+}
+// La cuenta de WhatsApp a la que pertenece el número que usa el bot
+async function cuentaWaba() {
+  const c = db.get().waConexion;
+  if (c?.wabaId && c.phoneNumberId === cred().phoneId) return c.wabaId;
+  for (const tipo of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+    const l = await graph(`${config.wa.businessId}/${tipo}?fields=id,phone_numbers{id}`).catch(() => ({}));
+    const w = (l.data || []).find((x) => (x.phone_numbers?.data || []).some((n) => n.id === cred().phoneId));
+    if (w) return w.id;
+  }
+  throw new Error('no encontré la cuenta de WhatsApp de este número');
+}
+async function numeroMeta() {
+  const r = await graph(`${cred().phoneId}?fields=quality_rating`);
+  // El límite cambió de nombre en 2026: se prueba el nuevo y luego el anterior
+  const l = await graph(`${cred().phoneId}?fields=whatsapp_business_manager_messaging_limit`).catch(() => graph(`${cred().phoneId}?fields=messaging_limit_tier`)).catch(() => ({}));
+  return { calidad: { GREEN: 'buena 🟢', YELLOW: 'regular 🟡', RED: 'baja 🔴' }[r.quality_rating] || 'sin datos', limite: String(l.whatsapp_business_manager_messaging_limit || l.messaging_limit_tier || 'sin datos').replace('TIER_', '') };
+}
+
 function avisarDueno(texto) {
   if (!config.ownerPhone) return console.log('[DUEÑO]', texto);
   return enviarTexto(config.ownerPhone, '🤖 ' + texto);
@@ -129,4 +172,4 @@ function firmaValida(req) {
 
 const puedeTextoLibre = (to) => db.dentroDe24h(to);
 
-module.exports = { enviarJunto, enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };
+module.exports = { enviarPlantilla, graph, subirMuestra, cuentaWaba, numeroMeta, enviarJunto, enviarDocumento, enviarLista, enviarBotones, enviarBotonUrl, puedeTextoLibre, descargarMedia, enviarImagen, enviarVideo, enviarTexto, avisar, avisarDueno, firmaValida, enviados };

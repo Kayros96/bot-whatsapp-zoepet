@@ -68,6 +68,8 @@ module.exports = {
   zonasManana: (e.ZONAS_MANANA || 'Lima,Callao').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
   // Excel de clientes en Drive: la hoja lee /clientes.csv?clave=… Vacío = desactivado.
   clientesClave: e.CLIENTES_CLAVE || '',
+  // Para cargar la lista de la campaña (src/difusion.js). Vacío = nadie puede cargarla.
+  difusionClave: e.DIFUSION_CLAVE || '',
   panelClave: e.PANEL_CLAVE || '',
   ownerPhone: (e.OWNER_PHONE || '').replace(/\D/g, ''),
   // Celulares del equipo que también pueden mandar guías y comandos al bot (separados por coma, con 51)
