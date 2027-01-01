@@ -1080,6 +1080,9 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   if (!esImagen && !esVideo && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) await avisarVale(tel);
 
   // Sorteo: "sorteo" → cómo participar; su foto (si no debe un pago, que sería su comprobante) → ¿nos sigues? → cupón
+  // Permiso de la foto: se puede cambiar siempre, también con el sorteo cerrado (con el botón o escribiéndolo)
+  if (sorteo.de(tel)?.cupon && sorteo.retiraFoto(texto)) return sorteo.responderPermisoFoto(tel, sorteo.FOTO_NO);
+  if (sorteo.esPermisoFoto(boton) && (sorteo.abierto() || sorteo.de(tel)?.cupon)) return sorteo.responderPermisoFoto(tel, boton);
   if (sorteo.abierto()) {
     if (boton === sorteo.SIGO) return sorteo.confirmar(tel);
     if (!esImagen && !esVideo && sorteo.pideSorteo(texto) && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return sorteo.invitar(tel);
