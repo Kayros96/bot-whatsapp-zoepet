@@ -10,7 +10,7 @@ const wa = require('./whatsapp');
 const NOMBRE = 'libro digital de primeros auxilios para perros y gatos';
 const activo = () => config.libro.activo && Boolean(config.publicUrl) && fs.existsSync(path.join(__dirname, '..', 'contenido', config.libro.archivo));
 const tachado = () => (config.libro.precio > 0 ? `~S/ ${config.libro.precio}~ ` : '');
-const alVender = () => `🎁 *De regalo con tu promoción:* ${NOMBRE} 📘 ${tachado()}*GRATIS* al enviarnos una foto o video de tu mascota con el producto.`;
+const alVender = () => `🎁 *¡De regalo con tu compra!* 📖 Libro digital de *Primeros auxilios para perros y gatos* ${tachado()}*GRATIS*\n📸 Cuando recibas tu producto, envíanos una foto o video de tu engreído con su ZÖE-PET y te mandamos tu libro por aquí.`; // texto aprobado
 const reclamalo = (ya) => `🎁 *¡Reclama tu ${NOMBRE}!* 📘 ${tachado()}*GRATIS*\n${ya ? 'M' : 'Cuando recojas tu producto, m'}ándame por aquí una *foto o video* de tu mascota con su ZÖE-PET, o mientras se lo aplicas 🐶🐱`;
 
 const pagadoTotal = (p) => ['saldo_pagado', 'entregado'].includes(p?.estado);
