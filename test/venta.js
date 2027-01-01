@@ -11,6 +11,7 @@ const bot = require('../src/bot'), wa = require('../src/whatsapp'), db = require
 const { leerNotificacionYape } = require('../src/yape');
 const cuerpo = (m) => m.text?.body || m.interactive?.body?.text || (m.image ? `[FOTO ${m.image.link.split('/').pop()}] ${m.image.caption || ''}` : '');
 const foto = (m) => m.image?.link || m.interactive?.header?.image?.link || '';
+const opciones = (m) => m.interactive?.action?.sections?.[0].rows || [];
 const casillas = (m) => (m.interactive?.action?.buttons || []).map((b) => b.reply.title);
 async function di(tel, texto, extra = {}) {
   const n = wa.enviados.length;
@@ -18,6 +19,7 @@ async function di(tel, texto, extra = {}) {
   const r = wa.enviados.slice(n).filter((m) => (m.to || m.recipient) === tel);
   if (ver) { log(`\n🧑 ${extra.esImagen ? '[foto] ' : ''}${texto}`); r.forEach((m) => log(`🤖 ${cuerpo(m)}${casillas(m).length ? `\n   [ ${casillas(m).join(' | ')} ]` : ''}`)); }
   for (const m of r) { // límites de WhatsApp
+    assert.ok(opciones(m).length <= 10); assert.strictEqual(new Set(opciones(m).map((f) => f.id)).size, opciones(m).length); opciones(m).forEach((f) => assert.ok(f.title.length <= 24 && f.description.length <= 72, f.title));
     casillas(m).forEach((t) => assert.ok(t.length <= 20, t)); assert.ok(cuerpo(m).length <= (m.interactive ? 1024 : 4096));
     assert.doesNotMatch(JSON.stringify(m), /myshopify/, 'no se manda el link de la web');
     assert.doesNotMatch(JSON.stringify(m), /undefined|null|NaN|\{\w+\}/);
@@ -35,10 +37,10 @@ const ok = (m) => log('✔', m);
   r = await di(T, 'Hola'); assert.match(r.txt, /Bienvenid@ a \*ZÖE-PET\*[\s\S]*ver las \*promociones/); assert.strictEqual(r.length, 1); assert.match(foto(r[0]), /presentacion\.jpg/); assert.deepStrictEqual(casillas(r[0]), ['🔥 Ver promociones']);
   r = await di('51911000301', 'Informacion'); assert.strictEqual(r.length, 1); assert.match(r.txt, /asesora personal/); r = await di('51911000301', 'información'); assert.doesNotMatch(r.txt, /asesora personal/);
   r = await di(T, '🔥 Ver promociones'); assert.strictEqual(r.length, 1, 'foto, texto y botones en un solo mensaje'); assert.match(foto(r[0]), /promociones\.jpg/); assert.match(r.txt, /Cuál promoción deseas separar/); assert.strictEqual(casillas(r[0]).length, 3);
-  r = await di(T, '2 sprays · S/ 120'); assert.match(r.txt, /Excelente elección[\s\S]*Distrito:\n📍 Provincia:\n📍 Departamento \(ej\. Lima, Puno\):\n📌 Referencia:\n📱 Celular/); assert.doesNotMatch(r.txt, /para Lima o para provincia/);
-  r = await di(T, 'Provincia'); assert.match(r.txt, /por \*Shalom\*[\s\S]*DNI/);
-  r = await di(T, 'Rosa Elena Quispe Mamani\n45678912\n987 654 321\nJr. Lima 123\nJuliaca\nSan Román'); assert.match(r.txt, /agencia Shalom más cercana/); assert.doesNotMatch(r.txt, /Google Maps/);
-  r = await di(T, 'Shalom Av. Circunvalación, Juliaca'); assert.match(r.txt, /casi listo, Rosa[\s\S]*S\/ 120\.00[\s\S]*Circunvalación[\s\S]*seña de S\/ 20\.00[\s\S]*904880076 \(Titular Prueba\)[\s\S]*Escríbeme \*cuenta\*[\s\S]*captura de tu comprobante/); assert.match(r.at(-1).image.link, /qr\.png/);
+  r = await di(T, '2 sprays · S/ 120'); assert.strictEqual(r.length, 1); assert.match(r.txt, /Excelente elección[\s\S]*para Lima o para provincia/); assert.deepStrictEqual(casillas(r[0]), ['Lima o Callao', 'Provincia']);
+  r = await di(T, 'Provincia'); assert.match(r.txt, /por \*Shalom\*[\s\S]*DNI \(8 dígitos\):\n📍 Distrito:\n📍 Provincia:\n📍 Departamento \(ej\. Lima, Puno\):\n🏪 Agencia Shalom más cercana:\n📱 Celular/); assert.doesNotMatch(r.txt, /Dirección:|Excelente/);
+  r = await di(T, 'Rosa Elena Quispe Mamani\n45678912\n987 654 321\nJr. Lima 123\nJuliaca\nSan Román'); assert.match(r.txt, /qué agencia Shalom quieres/); assert.doesNotMatch(r.txt, /Google Maps/);
+  r = await di(T, 'Shalom Av. Circunvalación, Juliaca'); assert.match(r.txt, /casi listo, Rosa[\s\S]*S\/ 120\.00[\s\S]*Circunvalación[\s\S]*seña de S\/ 20\.00[\s\S]*904880076 \(Titular Prueba\)[\s\S]*Escríbeme \*cuenta\*[\s\S]*captura de tu comprobante/); assert.match(foto(r.at(-1)), /qr\.png/);
   let p = pedido(T); assert.deepStrictEqual([p.nombre, p.dni, p.celularDeclarado, p.direccion, p.distrito, p.provincia, p.tipoEnvio, p.total, p.unidades], ['Rosa Elena Quispe Mamani', '45678912', '51987654321', 'Jr. Lima 123', 'Juliaca', 'San Román', 'shalom', 120, 2]);
   assert.match(dueno(), /Pedido nuevo #5001 \*por chat\*/);
   r = await di(T, '', { esImagen: true, mediaId: 'X' }); assert.match(r.txt, /verificando tu pago/); assert.strictEqual(p.estado, 'pendiente_adelanto'); assert.match(dueno(), /mandó su comprobante[\s\S]*pagado 5001/);
@@ -76,7 +78,7 @@ const ok = (m) => log('✔', m);
   T = '51911000005'; r = await di(T, 'Podría pasarme nro de cuenta para hacer el depósito'); assert.match(r.txt, /Elige tu promoción[\s\S]*Cuál promoción/);
   T = '51911000001'; p = pedido(T); p.estado = 'entregado'; p.postventa = 'x'; db.guardarPedido(p);
   r = await di(T, 'hola, quiero ver las promociones'); assert.match(r.txt, /Cuál promoción/);
-  await di(T, '1 spray · S/ 100'); await di(T, 'Trujillo'); r = await di(T, 'Nombre: Rosa Elena Quispe Mamani\nDNI: 45678912\nCelular con WhatsApp: el mismo\nDistrito: Trujillo\nProvincia: Trujillo\nAgencia: Shalom Av. España'); assert.match(r.txt, /casi listo[\s\S]*Av\. España/);
+  await di(T, '1 spray · S/ 100'); await di(T, 'Trujillo'); r = await di(T, 'Nombre: Rosa Elena Quispe Mamani\nDNI: 45678912\nCelular con WhatsApp: el mismo\nDistrito: Trujillo\nProvincia: Trujillo\nAgencia: Shalom Óvalo Papal'); assert.match(r.txt, /casi listo[\s\S]*OVALO PAPAL/);
   assert.strictEqual(db.pedidosPorTelefono(T).length, 2); assert.strictEqual(pedido(T).tipoEnvio, 'shalom');
   ok('"Hacer mi pedido" ya no llama a una persona; pide cuenta → promos; cliente que vuelve compra otra vez');
 
@@ -152,7 +154,7 @@ const ok = (m) => log('✔', m);
   T = '51911000070'; await di(T, 'quiero 1 spray para provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678912, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
   assert.doesNotMatch(r.txt, /000-111/); assert.match(r.txt, /Escríbeme \*cuenta\*/);
   for (const x of ['cuenta', '¿a qué cuenta deposito?', 'me lo pasas por escrito', 'tienes interbank?']) { r = await di(T, x); assert.match(r.txt, /pagar S\/ 20\.00[\s\S]*000-111/, x); }
-  const qrAntes = cfg.qrImagen; cfg.qrImagen = 'https://cdn.test/pago.jpg'; n = wa.enviados.length; await di(T, 'quiero 2 sprays'); assert.ok(wa.enviados.slice(n).some((m) => m.image?.link === 'https://bot.test/pago.jpg')); cfg.qrImagen = qrAntes;
+  const qrAntes = cfg.qrImagen; cfg.qrImagen = 'https://cdn.test/pago.jpg'; n = wa.enviados.length; await di(T, 'quiero 2 sprays'); assert.ok(wa.enviados.slice(n).some((m) => foto(m) === 'https://bot.test/pago.jpg')); cfg.qrImagen = qrAntes;
   for (const x of ['cómo escaneo', 'no sé cómo usar el QR', 'no me lee el qr']) { r = await di(T, x); assert.match(JSON.stringify(r), /como-escanear-qr\.mp4/, x); }
   r = await di(T, 'ya pagué con el qr, no se si llegó'); assert.doesNotMatch(JSON.stringify(r), /mp4/); r = await di('51911000071', 'escaneé el QR de la caja, cómo se usa?'); assert.doesNotMatch(JSON.stringify(r), /mp4/);
   [cfg.yape.otrosDatos, cfg.publicUrl] = antes;
@@ -321,15 +323,42 @@ const ok = (m) => log('✔', m);
   for (const a of [['Calle Uno 1', 'Ate'], ['Calle Uno 1', 'San Martín de Porres', '', 'Lima'], ['Calle Uno 1', 'Santa Anita', 'Lima', 'Lima'], ['Av. Arequipa 100', 'Miraflores', 'Lima', 'Lima'], ['Av. Arequipa 100', 'Miraflores', '', 'Lima'], ['Calle Uno 1', 'Bellavista', 'Callao', 'Callao'], ['Calle Uno 1, Surco, Lima', '']]) {
     r = await llena(...a); assert.match(r.txt, /casi listo, Rosa/, a.join()); assert.strictEqual(pedido(T).tipoEnvio, 'aliclik', a.join()); assert.match(pedido(T).departamento, /Lima|Callao/); }
   for (const a of [['Calle Uno 1', 'Miraflores', 'Arequipa', 'Arequipa'], ['Calle Uno 1', 'Miraflores', '', 'Arequipa'], ['Calle Uno 1', 'Santa Rosa', 'Chiclayo', 'Lambayeque'], ['Calle Uno 1', 'Imperial', 'Cañete', 'Lima'], ['Calle Uno 1', 'Huacho', '', 'Lima'], ['Calle Uno 1', 'Talavera', 'Andahuaylas', 'Apurímac'], ['Jr. Lima 1', 'Trujillo']]) {
-    r = await llena(...a); assert.match(r.txt, /agencia Shalom más cercana/, a.join()); }
+    r = await llena(...a); assert.match(r.txt, /qué agencia Shalom quieres/, a.join()); }
   await llena('Calle Uno 1', 'Miraflores', '', 'Arequipa'); await di(T, 'Shalom Centro'); assert.strictEqual(pedido(T).provincia, 'Arequipa');
-  r = await llena('Calle Uno 1', 'Imperial', '', 'Lima'); assert.match(r.txt, /me falta:\n\n📍 Provincia:$/); r = await di(T, 'Cañete'); assert.match(r.txt, /agencia Shalom más cercana/);
+  r = await llena('Calle Uno 1', 'Imperial', '', 'Lima'); assert.match(r.txt, /me falta:\n\n📍 Provincia:$/); r = await di(T, 'Cañete'); assert.match(r.txt, /qué agencia Shalom quieres/);
   r = await llena('Calle Uno 1', 'Miraflores'); assert.strictEqual(r.length, 1); assert.match(r.txt, /Hay un \*Miraflores\* en Lima y también en provincia/); assert.deepStrictEqual(casillas(r[0]), ['Lima o Callao', 'Provincia']);
   r = await di(T, 'Lima o Callao'); assert.match(r.txt, /casi listo, Rosa/); assert.strictEqual(pedido(T).provincia, 'Lima');
-  await llena('Calle Uno 1', 'Miraflores'); r = await di(T, 'Provincia'); assert.match(r.txt, /Provincia:/); r = await di(T, 'Arequipa'); assert.match(r.txt, /agencia Shalom más cercana/);
-  r = await llena('Calle Uno 1', 'Talavera'); assert.match(r.txt, /me falta:\n\n📍 Departamento \(ej\. Lima, Puno\):$/); r = await di(T, 'Apurímac'); assert.match(r.txt, /agencia Shalom más cercana/);
+  await llena('Calle Uno 1', 'Miraflores'); r = await di(T, 'Provincia'); assert.match(r.txt, /Provincia:/); r = await di(T, 'Arequipa'); assert.match(r.txt, /qué agencia Shalom quieres/);
+  r = await llena('Calle Uno 1', 'Talavera'); assert.match(r.txt, /me falta:\n\n📍 Departamento \(ej\. Lima, Puno\):$/); r = await di(T, 'Apurímac'); assert.match(r.txt, /qué agencia Shalom quieres/);
   r = await llena('Calle Uno 1', 'Ate', '', '302'); assert.match(r.txt, /casi listo/); assert.strictEqual(pedido(T).direccion, 'Calle Uno 1, dpto 302'); assert.strictEqual(pedido(T).departamento, 'Lima');
   T = '51911000399'; await di(T, 'quiero 2 sprays'); r = await di(T, 'soy de Trujillo'); assert.match(r.txt, /A provincia te lo enviamos/);
+  // Formulario de provincia: la agencia que escribe se vincula con la base de Shalom; la lista sale solo si hay dudas
+  const toca = (re) => { const f = opciones(r[0]).find((x) => re.test(x.title)); assert.ok(f, String(re)); return di(T, f.title, { opcion: f.id }); };
+  const prov = (ag) => `👤 Nombres y apellidos: Rosa Prueba Ficticia\n🪪 DNI (8 dígitos): 11112222\n📍 Distrito: Sunampe\n📍 Provincia: Chincha\n📍 Departamento (ej. Lima, Puno): Ica\n🏪 Agencia Shalom más cercana: ${ag}\n📱 Celular con WhatsApp (9 dígitos): 900011122`;
+  for (const [x, ag] of [[prov('Shalom Sunampe'), /^SUNAMPE CO \(Sunampe, Chincha\): CARR/], [prov('pueblo nuevo'), /^CHINCHA PUEBLO NUEVO \(/], [prov('Luis Masaro'), /^PROLONG LUIS MASSARO/], ['Rosa Prueba Ficticia\n11112222\nTalavera\nAndahuaylas\nApurímac\nAndahuaylas\n900011122', /^ANDAHUAYLAS \(/], [prov('Shalom Centro').replace('Chincha', 'Abcde').replace('Sunampe', 'Xyz').replace(': Ica', ': '), /^Shalom Centro$/]]) {
+    T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); await di(T, 'Provincia'); r = await di(T, x); assert.strictEqual(r.length, 1, x); assert.match(r.txt, /casi listo, Rosa/, x); assert.match(pedido(T).agenciaShalom, ag); assert.strictEqual(/confírmala antes/.test(dueno()), /Centro/.test(pedido(T).agenciaShalom)); }
+  for (const [x, dice, primera] of [[prov('Chincha Alta'), /varias parecidas a \*Chincha Alta/, /^Chincha Alta/], [prov('Av. Grau 120'), /No ubico \*Av\. Grau 120\*/, /^Sunampe/], [prov('no sé'), /las de \*Sunampe\* primero/, /^Sunampe/], [prov(''), /las de \*Sunampe/, /^Sunampe/]]) {
+    T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); await di(T, 'Provincia'); r = await di(T, x); assert.strictEqual(r.length, 1, x); assert.match(r.txt, dice); assert.match(opciones(r[0])[0].description, primera); assert.ok(!pedido(T));
+    r = await di(T, 'X', { opcion: opciones(r[0])[1].id }); assert.match(r.txt, /casi listo, Rosa/); assert.ok(require('../src/agencias').vinculada(pedido(T).agenciaShalom)); assert.strictEqual(r.length, 1); }
+  T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); await di(T, 'Provincia'); await di(T, prov('Av. Grau 120')); r = await di(T, 'Av. Grau 120'); assert.match(r.txt, /casi listo/, 'insiste: se anota y avisa'); assert.match(dueno(), /Av\. Grau 120\. ⚠️ No la encontré/);
+  T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); r = await di(T, 'Provincia'); { const datos = ['Rosa Prueba Ficticia', '11112222', 'Sunampe', 'Chincha', 'Ica', 'Shalom Sunampe', '900011122']; let i = 0;
+    r = await di(T, r.txt.split('\n').map((l) => (/:$/.test(l) && !/completar:$/.test(l) ? `${l} ${datos[i++]}` : l)).join('\n')); assert.match(r.txt, /casi listo, Rosa/, 'copió el mensaje entero'); assert.deepStrictEqual([pedido(T).nombre, pedido(T).provincia, pedido(T).agenciaShalom], ['Rosa Prueba Ficticia', 'Chincha', pedido(T).agenciaShalom.match(/^SUNAMPE CO \(Sunampe, Chincha\): .+/)[0]]); }
+  T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); await di(T, 'Provincia'); r = await di(T, prov('')); assert.match(r.txt, /qué agencia Shalom quieres/); r = await di(T, 'Shalom Sunampe'); assert.match(r.txt, /casi listo/);
+  assert.deepStrictEqual(casillas(r[0]), ['🏪 Cambiar agencia']); assert.match(foto(r[0]), /qr|pago/); r = await di(T, '🏪 Cambiar agencia', { boton: 'cambiar_agencia' }); assert.match(r.txt, /las de \*Sunampe\* primero/); r = await toca(/No veo/); assert.match(r.txt, /qué \*agencia Shalom/);
+  r = await di(T, 'gracias'); assert.match(pedido(T).agenciaShalom, /^SUNAMPE CO/); r = await di(T, 'pueblo nuevo'); assert.match(r.txt, /irá a \*CHINCHA PUEBLO NUEVO \(.*\*[\s\S]*Solo falta tu seña/); assert.match(pedido(T).agenciaShalom, /^CHINCHA PUEBLO/); assert.match(dueno(), /cambió su agencia/);
+  // Lista de agencias: las de su distrito primero, más páginas, cambiarla, y quien no la ve
+  const pide = async (dis, pr, dep) => { T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); await di(T, 'Provincia'); r = await di(T, `Nombre: Rosa Prueba Ficticia\nDNI: 11112222\nDistrito: ${dis}\nProvincia: ${pr}\nDepartamento: ${dep}\nCelular: 900011122`); assert.strictEqual(r.length, 1); return r; };
+  await pide('Cerro Colorado', 'Arequipa', 'Arequipa'); { const vistas = []; let pag = 0; // recorre todas las páginas
+    for (;;) { vistas.push(...opciones(r[0]).filter((f) => /^ag:\d+$/.test(f.id)).map((f) => f.id)); if (!opciones(r[0]).some((f) => /Ver más/.test(f.title))) break; r = await toca(/Ver más/); pag++; }
+    const todas = require('../src/agencias').TODAS.filter((a) => a.provincia === 'Arequipa').length; assert.strictEqual(vistas.length, todas); assert.strictEqual(new Set(vistas).size, todas); assert.ok(pag >= 2); }
+  r = await toca(/No veo/); assert.match(r.txt, /nombre o la dirección/); r = await di(T, 'no sé'); assert.match(r.txt, /casi listo/); assert.strictEqual(pedido(T).agenciaShalom, 'Por confirmar');
+  r = await di(T, '🏪 Cambiar agencia', { boton: 'cambiar_agencia' }); r = await di(T, 'X', { opcion: opciones(r[0])[1].id }); assert.match(r.txt, /irá a \*.*Cerro Colorado, Arequipa/); assert.match(dueno(), /cambió su agencia/); assert.strictEqual(pedido(T).cambiaAgencia, false); assert.strictEqual(db.pedidosPorTelefono(T).length, 1);
+  await pide('Cangallo', 'Cangallo', 'Ayacucho'); assert.match(r.txt, /No veo una en \*Cangallo\*.*las del departamento de \*Ayacucho/); assert.match(opciones(r[0])[0].description, /^Ayacucho, Huamanga/);
+  await pide('Talavera', 'Andahuaylas', 'Apurimac'); r = await toca(/ANDAHUAYLAS/); assert.match(r.txt, /casi listo[\s\S]*Agencia: \*ANDAHUAYLAS \(/); assert.match(dueno(), /agencia: ANDAHUAYLAS/); r = await di(T, 'X', { opcion: 'ag:mas:999' }); assert.match(r.txt, /quieres recogerlo/);
+  await pide('Xyz', 'Abcde', ''); assert.match(r.txt, /agencia Shalom más cercana a ti/); assert.strictEqual(opciones(r[0]).length, 0);
+  T = '51911000398'; r = await di(T, 'SUNAMPE CO', { opcion: 'ag:3' }); assert.match(r.txt, /quedó a medias[\s\S]*Cuál promoción/);
+  ok('Agencias Shalom: lista por zona, más páginas, cambiarla y lugares sin agencia');
+  T = `51911000${k3++}`; await di(T, 'quiero 2 sprays'); r = await di(T, 'Lima o Callao'); assert.match(r.txt, /Dirección:\n📍 Distrito:\n📌 Referencia:\n📱/); assert.doesNotMatch(r.txt, /Agencia|Departamento|Excelente/);
   ok('Lima o provincia: se deduce del formulario y solo pregunta si el distrito existe en los dos lados');
 
   // El dueño confirma el pago con sus palabras; una negación o una pregunta no confirma
@@ -356,7 +385,7 @@ const ok = (m) => log('✔', m);
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
   for (const x of ['Maria Angela Salas Vasquez', '70362620', '987111222', 'Chincha Alta', 'Chincha']) await bot.mensajeCliente(T, { texto: x });
   assert.strictEqual(wa.enviados.length, n); await new Promise((s) => setTimeout(s, 120));
-  assert.strictEqual(wa.enviados.length, n + 1); assert.match(cuerpo(wa.enviados.at(-1)), /agencia Shalom más cercana/);
+  assert.strictEqual(wa.enviados.length, n + 1); assert.match(cuerpo(wa.enviados.at(-1)), /qué agencia Shalom quieres/);
   ok('Datos en 5 mensajes seguidos → una sola respuesta');
   log('\nVenta por chat: todas las pruebas pasaron ✅'); process.exit(0);
 })().catch((e) => { log('✖', e); process.exit(1); });

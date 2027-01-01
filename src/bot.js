@@ -16,6 +16,7 @@ const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const info = require('./info');
 const venta = require('./venta');
+const agencias = require('./agencias');
 const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
@@ -295,7 +296,8 @@ async function enviarQR(tel, monto) {
   if (fotoQR()) await wa.enviarImagen(tel, fotoQR(), `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
 }
 // Resumen del pedido y QR en un solo mensaje
-const enviarSena = (tel, texto) => wa.enviarJunto(tel, texto, { foto: fotoQR() });
+const enviarSena = (tel, texto, botones = []) => wa.enviarJunto(tel, texto, { foto: fotoQR(), botones });
+const CAMBIAR_AGENCIA = 'cambiar_agencia';
 // Números de cuenta por escrito, solo cuando el cliente los pide
 function cuentasPorEscrito(monto) {
   return [
@@ -944,7 +946,8 @@ function numeroNuevo() {
 async function pedirSenaChat(p) {
   p.instruccionesEnviadas = ahora();
   db.guardarPedido(p);
-  await enviarSena(p.telefono, separarPorChat(p));
+  // Por Shalom ve su agencia en el resumen y puede corregirla ahí mismo
+  await enviarSena(p.telefono, separarPorChat(p), p.tipoEnvio === 'shalom' ? [[CAMBIAR_AGENCIA, '🏪 Cambiar agencia']] : []);
 }
 const DEPARTAMENTOS = 'amazonas ancash apurimac arequipa ayacucho cajamarca cusco cuzco huancavelica huanuco ica junin la libertad lambayeque loreto madre de dios moquegua pasco piura puno san martin tacna tumbes ucayali'.match(/la libertad|madre de dios|san martin|\w+/g);
 const CIUDADES = 'trujillo chiclayo chimbote huaraz iquitos pucallpa tarapoto juliaca huancayo ilo sullana talara cañete canete huacho huaral barranca chincha pisco nazca jaen chala tingo maria puerto maldonado abancay moyobamba cerro de pasco'.match(/tingo maria|puerto maldonado|cerro de pasco|[\wñ]+/g);
@@ -989,7 +992,7 @@ const ventaBot = {
     vale.reconocer(tel, datos.celularDeclarado); // si WhatsApp oculta su número, se le reconoce por el celular del formulario
     const conocido = reconocerCliente(datos, '');
     const p = await nuevoPedido(datos);
-    await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). 📱 ${p.celularDeclarado}. Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : ''}`);
+    await wa.avisarDueno(`🛒 Pedido nuevo #${p.numero} *por chat*${conocido ? ' (cliente que vuelve ⭐)' : ''}: ${promo.nombre} – ${soles(p.total)} – ${p.nombre} (${[p.distrito, p.provincia].filter(Boolean).join(', ')}). 📱 ${p.celularDeclarado}. Envío: ${p.tipoEnvio === 'shalom' ? `Shalom, agencia: ${p.agenciaShalom}` : p.tipoEnvio === 'aliclik' ? 'contraentrega' : 'por definir'}.${p.agenciaShalom === 'Por confirmar' ? ' ⚠️ No conoce su agencia: ayúdale a ubicarla.' : sinVincular(p)}`);
     if (p.estado !== 'pendiente_adelanto') return; // ya había pagado y se confirmó
     return pedirSenaChat(p);
   },
@@ -1016,6 +1019,7 @@ async function siguientePasoDatos(p, tel) {
   await enviarSena(tel, instruccionesPago(p));
 }
 
+const soloSiNo = (t) => /^\s*(si|no|ok|okey|listo|gracias|hola|bueno|ya|esta bien|promociones)\W*$/i.test(t);
 function leerMapa({ texto, ubicacion }) {
   if (ubicacion?.latitude) return { url: `https://maps.google.com/?q=${ubicacion.latitude},${ubicacion.longitude}`, nombre: [ubicacion.name, ubicacion.address].filter(Boolean).join(', ') };
   const m = String(texto || '').match(MAPS);
@@ -1034,7 +1038,13 @@ function guardarUbicacion(p, mapa) {
 // ---------- Mensajes de clientes ----------
 const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií]|plin[eé]|envi[eé] el pago|listo el pago)(?![a-z])/i;
 
-async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', contexto = '' }) {
+const sinVincular = (p) => (p.tipoEnvio === 'shalom' && p.agenciaShalom && p.agenciaShalom !== 'Por confirmar' && !agencias.vinculada(p.agenciaShalom) ? ' ⚠️ No la encontré en la lista de Shalom: confírmala antes de enviar.' : '');
+async function cambiarAgencia(p, agencia) {
+  p.agenciaShalom = agencia; p.cambiaAgencia = false; db.guardarPedido(p); aHoja(p);
+  await wa.avisarDueno(`🏪 El pedido #${p.numero} (${p.nombre}) cambió su agencia Shalom a: ${p.agenciaShalom}${sinVincular(p)}`);
+  return wa.enviarTexto(p.telefono, `✅ ¡Listo! Tu pedido *#${p.numero}* irá a *${p.agenciaShalom}* 🏪${p.estado === 'pendiente_adelanto' ? `\nSolo falta tu seña de *${soles(ADELANTO())}* 💜` : ''}`);
+}
+async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '', opcion = '', contexto = '' }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
   vale.reconocer(tel); // cliente de antes de Zöe: su vale ya aparece en las promociones
@@ -1140,7 +1150,21 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   // Está haciendo su pedido por chat (promo → zona → datos → agencia)
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const mapa = leerMapa({ texto, ubicacion });
-  if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa }, ventaBot)) return;
+  if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa, opcion }, ventaBot)) return;
+
+  // Tocó "Cambiar agencia" en su resumen (sirve hasta que sale la guía): la toca en la lista o la escribe
+  const conAgencia = db.pedidosPorTelefono(tel).find((x) => x.tipoEnvio === 'shalom' && ['pendiente_adelanto', 'por_enviar_shalom'].includes(x.estado));
+  if (boton === CAMBIAR_AGENCIA || agencias.esOpcion(opcion)) {
+    if (!conAgencia && !db.pedidosPorTelefono(tel).some((x) => x.tipoEnvio === 'shalom')) return venta.mandarPromos(tel, '🐾 Ese pedido quedó a medias. ¡Empecemos otra vez!\n\n'); // tocó una lista vieja
+    if (!conAgencia) return wa.enviarTexto(tel, '🐾 Tu pedido ya salió, así que la agencia ya no se puede cambiar por aquí. Si necesitas ayuda, escríbenos 💜');
+    if (agencias.elegida(opcion)) return cambiarAgencia(conAgencia, agencias.texto(agencias.elegida(opcion)));
+    conAgencia.cambiaAgencia = true; db.guardarPedido(conAgencia);
+    if (opcion !== agencias.OTRA && await agencias.enviar(tel, conAgencia, { desde: agencias.pagina(opcion) })) return;
+    return wa.enviarTexto(tel, '🏪 ¿A qué *agencia Shalom* te lo enviamos? Escríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").');
+  }
+  if (conAgencia?.cambiaAgencia && !esImagen && !esVideo && !boton && texto.trim().length > 3 && !/[?¿]/.test(texto) && !RE_PAGUE.test(texto) && !RE_RECLAMO.test(plano) && !soloSiNo(plano)) {
+    return cambiarAgencia(conAgencia, venta.agenciaDe(texto, conAgencia));
+  }
 
   // Después de ver su resumen escribe otro celular: se corrige en su pedido
   const otro = /^\D{0,25}(\+?51)?\s*9\d{2}[\s-]?\d{3}[\s-]?\d{3}\D{0,3}$/.test(texto) && db.pedidosPorTelefono(tel)[0];
@@ -1328,10 +1352,10 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   }
 
   if (p.pideAgencia && texto.trim().length > 3) {
-    p.agenciaShalom = texto.trim();
+    p.agenciaShalom = venta.agenciaDe(texto, p);
     p.pideAgencia = false;
     db.guardarPedido(p);
-    await wa.avisarDueno(`Pedido #${p.numero} (Shalom): agencia elegida → ${p.agenciaShalom}`);
+    await wa.avisarDueno(`Pedido #${p.numero} (Shalom): agencia elegida → ${p.agenciaShalom}${sinVincular(p)}`);
     return conFichaYFacebook(p, `¡Perfecto! Lo enviamos a: *${p.agenciaShalom}* 👍 Te mando la guía apenas salga.`);
   }
 
