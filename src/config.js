@@ -49,6 +49,8 @@ module.exports = {
     nuevos: e.VALE_NUEVOS === 'true', nuevosDias: Number(e.VALE_NUEVOS_DIAS || 90) },
   // Sorteo para clientes que ya compraron (src/sorteo.js). `fecha` es el texto que lee el cliente; `hasta`, el último día para participar (AAAA-MM-DD).
   sorteo: { activo: e.SORTEO_ACTIVO === 'true', fecha: e.SORTEO_FECHA || 'jueves 25 de febrero de 2027', hasta: e.SORTEO_HASTA || '2027-02-24' },
+  // Un recordatorio a quien preguntó y no eligió promoción (src/retomar.js). `horas` = cuánto espera desde su último mensaje.
+  retomar: { activo: e.RETOMAR_ACTIVO === 'true', horas: Number(e.RETOMAR_HORAS || 3) },
   facebookUrl: e.FACEBOOK_URL || 'https://www.facebook.com/share/1GGZi7fqHF/',
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || '',
