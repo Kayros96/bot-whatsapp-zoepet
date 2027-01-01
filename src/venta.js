@@ -252,6 +252,9 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
       const temas = info.detectar(texto);
       if (temas.length) await info.responder(wa, tel, temas);
       else {
+        const r = await h.ia(tel, texto, `Ya está haciendo su pedido${v.unidades ? ` de ${PROMOS[v.unidades].nombre}` : ''} y el sistema le volverá a pedir el dato que falta: no le hagas preguntas.`);
+        if (r?.accion === 'nada') return true;
+        if (r?.accion === 'responder') { await wa.enviarTexto(tel, r.texto); await repetir(tel, v); return true; }
         h.anotar(tel, texto);
         await wa.avisarDueno(`❓ ${tel} está haciendo su pedido por chat y pregunta: "${texto.slice(0, 300)}". No tengo esa respuesta: contéstale desde la app.`);
         await wa.enviarTexto(tel, '💜 ¡Buena pregunta! Ya se la pasé a una persona del equipo para que te responda por aquí 🙌');
@@ -332,4 +335,4 @@ async function empezarConPromo(tel, n, texto, h) {
   return atender(tel, { texto }, h);
 }
 
-module.exports = { PROMOS, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, empezarConPromo };
+module.exports = { PROMOS, precio, venta, terminar, mandarPromos, atender, leerPromo, leerDatos, empezarConPromo };

@@ -16,6 +16,7 @@ const wa = require('./whatsapp');
 const shopify = require('./shopify');
 const info = require('./info');
 const venta = require('./venta');
+const ia = require('./ia');
 const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
@@ -107,6 +108,12 @@ const RE_PIDE_CUENTA = /\b(n(u|ú)?m(ero)?|nro|n°)\.?\s*de\s+cuenta|\bcuenta\s+
 const RE_CUENTA_ESCRITA = /\bcuentas?\b|\bcci\b|\b(bbva|interbank|bcp|scotiabank)\b|\bpor\s+escrito\b/i;
 // "¿cómo escaneo el QR?", "no me lee el qr". El QR de la caja es otro tema.
 const pideAyudaQR = (t) => /\bescan|\bqr\b/i.test(t) && /\bcomo\b|\bno\s+(se|puedo|me|lo|la|lee|funciona|abre|entiendo|carga)\b|\bayuda|\bvideo\b/i.test(t) && !/\bcaja\b/i.test(t);
+// IA para lo que no cubren las respuestas preparadas. null = no está activa o no pudo: Zöe sigue como siempre
+async function preguntarIA(tel, texto, nota) {
+  const r = await ia.preguntar(tel, texto, { nota, precios: { 1: venta.precio(tel, 1), 2: venta.precio(tel, 2), 3: venta.precio(tel, 3) }, avisar: wa.avisarDueno });
+  // Mientras la IA pensaba, una persona pudo contestar desde la app: Zöe ya no interviene
+  return r && Date.parse(db.get().pausas?.[tel]) > Date.now() ? { accion: 'nada', texto: '' } : r;
+}
 function anotarPregunta(tel, texto) {
   if (!texto || texto.length < 3) return;
   const d = db.get(); d.preguntas ||= [];
@@ -942,6 +949,7 @@ const DEPARTAMENTOS = 'amazonas ancash apurimac arequipa ayacucho cajamarca cusc
 const CIUDADES = 'trujillo chiclayo chimbote huaraz iquitos pucallpa tarapoto juliaca huancayo ilo sullana talara cañete canete huacho huaral barranca chincha pisco nazca jaen chala tingo maria puerto maldonado abancay moyobamba cerro de pasco'.match(/tingo maria|puerto maldonado|cerro de pasco|[\wñ]+/g);
 const ventaBot = {
   anotar: (tel, t) => anotarPregunta(tel, t),
+  ia: (tel, t, nota) => preguntarIA(tel, t, nota),
   // ¿Este texto es el nombre de un lugar que conocemos?
   zonaConocida(texto) {
     const t = norm(texto);
@@ -1218,8 +1226,13 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     const conocida = db.get().presentados?.[tel];
     if (!soloSaludo && texto) anotarPregunta(tel, texto);
     hace(tel, 'menu', 24);
+    const hola = !soloSaludo && ia.disponible() && !conocida ? info.presentacion(tel) : '';
     const d = db.get(); d.presentados ||= {}; d.presentados[tel] ||= new Date().toISOString(); db.guardar();
-    const duda = !soloSaludo && /[?¿]/.test(texto);
+    const r = !soloSaludo && !esVideo && texto.trim().length > 2 ? await preguntarIA(tel, texto) : null;
+    if (r?.accion === 'nada') return;
+    if (r?.accion === 'promociones') return venta.mandarPromos(tel);
+    if (r?.accion === 'responder') return wa.enviarJunto(tel, `${hola}${r.texto}`, { botones: CASILLAS });
+    const duda = !soloSaludo && (r?.accion === 'persona' || /[?¿]/.test(texto));
     if (duda && hace(tel, 'duda', 3)) await wa.avisarDueno(`❓ ${tel} pregunta algo que no sé responder:\n"${texto.slice(0, 300)}"\nRespóndele desde la app (Zöe se pausa sola).`);
     if (soloSaludo || !conocida) await bienvenida(tel);
     if (duda) return wa.enviarTexto(tel, '💜 ¡Buena pregunta! Ya se la pasé a una persona del equipo para que te responda por aquí 🙌');
@@ -1306,6 +1319,7 @@ const AYUDA = `Comandos:
 • shalom 1001 (o "sin cobertura 1001") — no hay llegada a domicilio: va a la agencia Shalom más cercana y Zöe se lo explica al cliente
 • subir — lista de pedidos contraentrega para programar con el courier
 • subido 1001 1002 … — ya los programaste con el courier (avisa al cliente)
+• ia — gasto de la IA del mes; "ia apagar" / "ia encender"
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
@@ -1364,6 +1378,7 @@ async function comandoDueno(texto, opts = {}) {
     const d = db.get();
     return responder(resumen(d.ultimoResumen?.hora || new Date(Date.now() - 24 * 3600e3).toISOString()));
   }
+  if (c === 'ia') return responder(ia.comando(args[0]));
   if (c === 'hoy') {
     const lima = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
     return responder(resumen(new Date(lima + 'T05:00:00Z').toISOString()));

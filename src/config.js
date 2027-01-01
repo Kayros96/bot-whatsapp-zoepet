@@ -55,6 +55,8 @@ module.exports = {
   // Lectura automática de la guía Shalom (flete y código) con Claude. Opcional: sin clave se escribe el flete a mano.
   anthropicKey: e.ANTHROPIC_API_KEY || '',
   modeloGuia: e.MODELO_GUIA || 'claude-opus-5-5',
+  // IA para preguntas libres (src/ia.js). Clave aparte de la de las guías para que tenga su propio tope.
+  ia: { activa: e.IA_ACTIVA === 'true', key: e.IA_API_KEY || '', modelo: e.IA_MODELO || 'claude-haiku-5-5', topeUsd: Number(e.IA_TOPE_USD || 3), maxPorCliente: Number(e.IA_MAX_POR_CLIENTE || 10), esperaMs: Number(e.IA_ESPERA_MS || 4000) },
   // Ciudades/provincias/distritos con contraentrega (Aliclik), separados por coma. Vacío = decides tú por pedido.
   cobertura: (e.COBERTURA_CONTRAENTREGA || '').split(',').map((x) => x.trim()).filter(Boolean),
   // Horas (Lima) en que te llega el resumen por WhatsApp, ej "9,14,19". Vacío = sin resumen automático.
