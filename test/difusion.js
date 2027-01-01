@@ -12,22 +12,30 @@ const ok = (m) => log('✔', m);
 (async () => {
   const srv = app.listen(0), url = `http://127.0.0.1:${srv.address().port}`;
   const post = (ruta, body, clave) => fetch(url + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(clave ? { 'x-clave': clave } : {}) }, body: JSON.stringify(body) });
-  const clientes = tels.map((tel) => ({ tel, nombre: 'Rosa' }));
+  const clientes = tels.map((tel, i) => ({ tel, nombre: 'Rosa', bloque: Math.floor(i / 100) + 1 }));
   assert.strictEqual((await post('/api/difusion/lista', { clientes })).status, 404);
-  assert.deepStrictEqual(await (await post('/api/difusion/lista', { clientes: [...clientes, clientes[0], { tel: '123', nombre: 'X' }] }, 'c'.repeat(30))).json(), { cargados: 230 });
+  assert.deepStrictEqual(await (await post('/api/difusion/lista', { clientes: [...clientes, clientes[0], { tel: '123', nombre: 'X', bloque: 1 }] }, 'c'.repeat(30))).json(), { cargados: 230 });
   ok('La lista solo se carga con su clave; descarta repetidos y números malos');
 
-  assert.strictEqual(await dif.revisar(lima('04', '11:00')), 0); assert.match(await dif.comando(['iniciar']), /Primero haz la prueba/);
+  assert.strictEqual(await dif.revisar(lima('04', '11:00')), 0); assert.match(await dif.comando(['bloque', '1']), /Primero haz la prueba/);
   ok('Apagada no envía nada, y no se enciende sin una prueba');
 
-  const d = db.get(); d.difusion.activa = true;
+  const d = db.get(); d.difusion.probada = 'x'; wa.cuentaWaba = async () => 'W'; wa.graph = async () => ({ data: [{ name: dif.PLANTILLA, status: 'APPROVED' }] });
   d.sinPromociones = { [tels[0]]: 'x' }; d.pedidos['5001'] = { numero: '5001', telefono: 'PE.1', celularDeclarado: tels[1], estado: 'por_enviar_shalom', creado: '2027-01-01' };
+  d.ultimoMensaje[tels[2]] = new Date(lima('04', '09:00')).toISOString();
+  for (const x of [['bloque'], ['bloque', '9'], ['bloque', 'todos'], ['bloque', '1', '2'], ['iniciar']]) { await dif.comando(x); assert.strictEqual(d.difusion.activa, false, x.join(' ')); }
+  assert.match(await dif.comando(['bloque', '1']), /Autorizaste el \*bloque 1/); assert.match(await dif.comando(['bloque', '2']), /Todavía está saliendo el bloque 1/);
   assert.strictEqual(await dif.revisar(lima('04', '08:00')), 0); assert.strictEqual(await dif.revisar(lima('04', '20:30')), 0);
-  assert.strictEqual(await dif.revisar(lima('04', '10:05')), 100); assert.strictEqual(await dif.revisar(lima('04', '10:15')), 0);
-  assert.ok(!plantillas().some((m) => [tels[0], tels[1]].includes(m.to)));
-  assert.strictEqual(await dif.revisar(lima('05', '10:05')), 100); assert.strictEqual(await dif.revisar(lima('06', '10:05')), 28);
-  assert.strictEqual(new Set(plantillas().map((m) => m.to)).size, 228); assert.strictEqual(plantillas().length, 228); assert.strictEqual(d.difusion.activa, false);
-  ok('100 por día de 10 a 20 h, una sola vez a cada uno; salta a quien no quiere promociones o ya pidió; al final se apaga');
+  assert.strictEqual(await dif.revisar(lima('04', '10:05')), 97); assert.strictEqual(d.difusion.activa, false); assert.match(wa.enviados.at(-1).text.body, /Terminó el \*bloque 1[\s\S]*salté a 3[\s\S]*campaña bloque 2/);
+  for (const dia of ['04', '05', '06', '07']) assert.strictEqual(await dif.revisar(lima(dia, '11:00')), 0);
+  assert.ok(plantillas().every((m) => tels.indexOf(m.to) < 100 && tels.indexOf(m.to) > 2));
+  ok('Un comando = un solo bloque: al terminar se apaga y los días siguientes no sale nada');
+  await dif.comando(['bloque', '2']); assert.strictEqual(await dif.revisar(lima('04', '12:00')), 3); assert.strictEqual(d.difusion.activa, true); assert.strictEqual(await dif.revisar(lima('05', '10:05')), 97); assert.strictEqual(d.difusion.activa, false);
+  await dif.comando(['bloque', '3']); assert.strictEqual(await dif.revisar(lima('06', '10:05')), 30); assert.match(wa.enviados.at(-1).text.body, /último bloque/);
+  d.ultimoMensaje[tels[2]] = '2026-12-01T00:00:00Z'; // ya no está conversando
+  await dif.comando(['bloque', '1']); assert.strictEqual(await dif.revisar(lima('08', '10:05')), 1, 'solo quien estaba conversando');
+  assert.strictEqual(new Set(plantillas().map((m) => m.to)).size, plantillas().length); assert.match(await dif.comando(['bloque', '3']), /no queda nadie/);
+  ok('Máximo 100 por día aunque autorice dos bloques; una sola vez a cada uno');
 
   const c = plantillas()[0].template.components; assert.match(c[0].parameters[0].image.link, /contenido\/vale-descuento\.jpg/); assert.strictEqual((await fetch(url + '/contenido/vale-descuento.jpg')).status, 200); assert.strictEqual(c[1].parameters[0].text, 'Rosa'); assert.deepStrictEqual(c.slice(2).map((b) => b.parameters[0].payload), [dif.SI, dif.NO]);
   const toca = async (from, payload, id) => { const n = wa.enviados.length; const r = await post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: 'button', button: { payload, text: 'x' }, context: { id } }] } }] }] }); assert.strictEqual(r.status, 200); await new Promise((s) => setTimeout(s, 50)); return wa.enviados.slice(n).filter((m) => (m.to || m.recipient) === from); };
@@ -43,7 +51,7 @@ const ok = (m) => log('✔', m);
 
   await dif.alEstado({ id: 'wamid.7', status: 'read' }); await dif.alEstado({ id: 'wamid.7', status: 'delivered' }); assert.strictEqual(d.difusion.enviados[tels[7]].estado, 'leido');
   d.difusion.activa = true; await dif.alEstado({ id: 'wamid.7', status: 'failed', errors: [{ code: 131042, title: 'pago' }] }); assert.strictEqual(d.difusion.activa, false);
-  const real = wa.enviarPlantilla; dif.cargar([{ tel: '51922000001', nombre: 'Ana' }, { tel: '51922000002', nombre: 'Eva' }]); d.difusion.activa = true;
+  const real = wa.enviarPlantilla; dif.cargar([{ tel: '51922000001', nombre: 'Ana', bloque: 1 }, { tel: '51922000002', nombre: 'Eva', bloque: 1 }]); d.difusion.activa = true; d.difusion.bloque = 1;
   wa.enviarPlantilla = async () => ({ error: { code: 131042, message: 'pago' } }); await dif.revisar(lima('07', '11:00')); assert.strictEqual(d.difusion.activa, false); assert.ok(!d.vales['51922000001']); assert.ok(!d.difusion.enviados['51922000001'] && !d.difusion.enviados['51922000002']);
   wa.enviarPlantilla = real;
   ok('Si Meta avisa un problema de pago o de límite, se frena sola y no pierde clientes');
