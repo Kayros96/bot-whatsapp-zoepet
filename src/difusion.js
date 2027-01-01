@@ -107,6 +107,8 @@ function alEstado(s) {
   if (nuevo === 'error' && GRAVES.has(codigo) && est().activa) return frenar(`Meta avisó un problema con la cuenta (${codigo}: ${String(s.errors[0].title || '').slice(0, 120)})`);
 }
 
+const celularDe = (contexto) => enviadoPorId(contexto)?.[0] || '';
+function anotar(tel, respuesta) { const x = est().enviados[tel]; if (x) { x.respuesta = respuesta; db.guardar(); } }
 const esRespuesta = (boton) => boton === SI || boton === NO;
 // Tocó uno de los botones. `contexto` = id del mensaje que respondió: sirve para saber su celular si WhatsApp lo oculta
 async function responder(tel, boton, contexto) {
@@ -129,7 +131,7 @@ function resumen() {
   return [
     `Lista: ${e.clientes.length} · Enviados: ${n((x) => x.estado !== 'error')} · Con error: ${n((x) => x.estado === 'error')}`,
     `Entregados: ${n((x) => ['entregado', 'leido'].includes(x.estado))} · Leídos: ${n((x) => x.estado === 'leido')}`,
-    `Usar su vale: ${n((x) => x.respuesta === 'si')} · No quieren: ${n((x) => x.respuesta === 'no')}`,
+    `Usar su vale: ${n((x) => x.respuesta === 'si')} · No quieren: ${n((x) => x.respuesta === 'no')} · No les funcionó: ${n((x) => x.respuesta === 'no le funcionó')}`,
   ].join('\n');
 }
 
@@ -197,4 +199,4 @@ async function comando(args) {
   return `📣 *Campaña a clientes antiguos*: ${e.activa ? 'encendida 🟢' : `apagada ⚪${e.motivo ? ` (${e.motivo})` : ''}`}\n${meta}\n\n${resumen()}\n\nComandos: campaña plantilla · campaña prueba 9XXXXXXXX · campaña iniciar · campaña parar`;
 }
 
-module.exports = { SI, NO, PLANTILLA, TEXTO, POR_DIA, cargar, revisar, alEstado, esRespuesta, responder, resumen, comando, excluido };
+module.exports = { celularDe, anotar, SI, NO, PLANTILLA, TEXTO, POR_DIA, cargar, revisar, alEstado, esRespuesta, responder, resumen, comando, excluido };

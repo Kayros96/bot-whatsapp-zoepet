@@ -21,6 +21,7 @@ const permiso = require('./permiso');
 const sorteo = require('./sorteo');
 const retomar = require('./retomar');
 const difusion = require('./difusion');
+const noFunciono = require('./noFunciono');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
@@ -1066,6 +1067,16 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     await wa.avisarDueno(`🔕 ${tel} no quiere recibir promociones. Márcalo con "No" en tu Excel de clientes.`);
     return wa.enviarTexto(tel, '💜 ¡Listo! No te enviaremos más promociones. Si algún día nos necesitas, escríbenos por aquí 🐾');
   }
+  // "Ya compré y no me funcionó" → no más promociones, fila en rojo y lo atiende una persona
+  if (!boton && !esImagen && !esVideo && noFunciono.loDice(tel, texto)) {
+    const r = noFunciono.marcar(tel, texto, contexto);
+    venta.terminar(tel);
+    await wa.enviarTexto(tel, '💜 Gracias por contárnoslo, y lamentamos que no haya sido lo que esperabas 🙏\nYa le pasé tu mensaje a nuestro equipo para que una persona te escriba. No te enviaremos más promociones 🐾');
+    await wa.avisarDueno(`🔴 *No le funcionó*: ${tel}\n"${String(texto).slice(0, 300)}"\n${noFunciono.AVISO(r)} Respóndele desde la app (Zöe se pausa sola).`);
+    (db.get().pausas ||= {})[tel] = new Date(Date.now() + config.pausaHumanoHoras * 3600e3).toISOString();
+    db.guardar();
+    return;
+  }
   // Tocó "Sí, usar mi vale" en el mensaje de la campaña
   if (boton === vale.PAYLOAD) {
     if (vale.abierto()) vale.dar(tel);
@@ -1351,6 +1362,7 @@ const AYUDA = `Comandos:
 • subido 1001 1002 … — ya los programaste con el courier (avisa al cliente)
 • borrar prueba 1001 — borra un pedido tuyo de prueba y la memoria de ese chat, para probar desde cero
 • descuento 15 — cambia el descuento de clientes recurrentes según la campaña
+• no funcionó 9XXXXXXXX — no mandarle más promociones y marcarlo en rojo en la hoja de clientes
 • campaña — cómo va la campaña a clientes antiguos (también: campaña prueba 9XXXXXXXX, campaña iniciar, campaña parar)
 • flete 1001 10 — corrige el flete Shalom y le manda al cliente su saldo nuevo
 • 📷 FOTO de la guía con texto "1001" (el bot lee el flete de la foto) o "1001 10" (pedido y flete) — envía la guía y cobra el saldo (clave = 4 últimos dígitos del celular). Opcional: "clave 4521", "codigo ABC123"
@@ -1509,6 +1521,13 @@ async function comandoDueno(texto, opts = {}) {
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado === 'esperando_saldo' ? ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.` : ''}`);
   }
   if (c === 'sorteo') return responder(sorteo.comando(args));
+  // "no funcionó 987654321" (o el número de pedido): marcar a mano a quien lo dijo por audio, por teléfono o a una persona
+  if (c === 'no' && /^funcion/i.test(args[0] || '')) {
+    const n = args.slice(1).join('').replace(/\D/g, ''), ped = /^\d{4,6}$/.test(n) ? db.pedido(n) : null, t = ped?.telefono || normalizarTelefono(n);
+    if (!ped && !/^519\d{8}$/.test(t || '')) return responder('Ej: no funcionó 987654321');
+    noFunciono.marcar(t, 'marcado a mano');
+    return responder(`🔴 Listo: ${ped ? `#${ped.numero} (${ped.nombre})` : t} no recibirá más promociones y su fila saldrá en rojo en tu hoja de clientes.`);
+  }
   if (c === 'campaña' || c === 'campana') {
     if ((opts.tel || config.ownerPhone) !== config.ownerPhone) return responder('La campaña solo se maneja desde el número del dueño.');
     return responder(await difusion.comando(args).catch((e) => `❌ No se pudo: ${e.message}`));

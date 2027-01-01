@@ -7,6 +7,7 @@ const shopify = require('./shopify');
 const { leerNotificacionYape } = require('./yape');
 const db = require('./db');
 const difusion = require('./difusion');
+const noFunciono = require('./noFunciono');
 
 const app = express();
 const guardarRaw = (req, _res, buf) => { req.rawBody = buf; };
@@ -104,6 +105,10 @@ app.post('/whatsapp', async (req, res) => {
           const esEquipo = msg.from === config.ownerPhone || (config.equipo || []).includes(msg.from); // el dueño y el equipo nunca se pausan
           if (!esEquipo && hasta && Date.parse(hasta) > Date.now()) {
             db.registrarMensajeEntrante(msg.from);
+            if (noFunciono.loDice(msg.from, msg.text?.body) && !noFunciono.marcado(msg.from)) { // lo atiende una persona: Zöe no contesta, pero lo deja marcado
+              const r = noFunciono.marcar(msg.from, msg.text.body, msg.context?.id);
+              await wa.avisarDueno(`🔴 *No le funcionó*: ${msg.from}\n${noFunciono.AVISO(r)}`);
+            }
             console.log(`[PAUSA] Mensaje de ${String(msg.from).slice(0, -4)}**** → lo atiende una persona, Zöe no responde`);
             continue;
           }

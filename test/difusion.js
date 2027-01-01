@@ -48,6 +48,19 @@ const ok = (m) => log('✔', m);
   wa.enviarPlantilla = real;
   ok('Si Meta avisa un problema de pago o de límite, se frena sola y no pierde clientes');
 
+  const nf = require('../src/noFunciono'), cliente = tels[20], nuevo = '51944000001';
+  for (const t of ['Ya compré y no me funcionó', 'no le hizo nada', 'No le sirvió a mi perrita', 'sigue igual', 'no vi ningún cambio', 'No funciona', 'no me a funcionado', 'mi perro sigue rascándose', 'plata botada']) assert.ok(nf.loDice(cliente, t), t);
+  for (const t of ['no me funciona el QR', 'el link no funciona', '¿y si no le funciona?', 'he probado otras cremas y no le funcionó', 'no me sirve esa agencia', 'sí, le funcionó muy bien', 'hola']) assert.ok(!nf.loDice(cliente, t), t);
+  for (const t of ['no le funciona nada', 'sigue rascándose', 'el veterinario no le sirvió']) assert.ok(!nf.loDice(nuevo, t), t);
+  assert.ok(nf.loDice(nuevo, 'ya les compré y no funcionó'));
+  const dice = async (from, body, id) => { const n = wa.enviados.length; await post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: 'text', text: { body }, context: { id } }] } }] }] }); await new Promise((s) => setTimeout(s, 50)); return wa.enviados.slice(n); };
+  let z = await dice(cliente, 'Hola, ya compré y no me funcionó'); assert.strictEqual(z.length, 2); assert.match(z[0].text.body, /No te enviaremos más promociones/); assert.match(z[1].text.body, /No le funcionó[\s\S]*en rojo/); assert.ok(d.sinPromociones[cliente]);
+  const fila = () => require('../src/clientes').filas().find((f) => f[0] === cliente)[12]; assert.strictEqual(fila(), 'No: no le funcionó');
+  assert.strictEqual((await dice(cliente, 'no me funcionó')).length, 0);
+  d.difusion.enviados[tels[21]].id = 'wamid.21'; z = await dice('PE.21', 'no le hizo nada, ya lo usé', 'wamid.21'); assert.ok(nf.marcado(tels[21])); assert.strictEqual(d.difusion.enviados[tels[21]].respuesta, 'no le funcionó');
+  assert.strictEqual(dif.excluido('51922000001', Date.now()), ''); await bot.mensajeCliente('51900000000', { texto: 'No funcionó 922000001' }); assert.match(wa.enviados.at(-1).text.body, /en rojo/); assert.strictEqual(dif.excluido('51922000001', Date.now()), 'ya respondió');
+  ok('"No me funcionó": una respuesta, aviso al dueño, sin más promociones y marcado para la hoja; no se confunde con el QR, otras cremas o dudas');
+
   const P = '51933000001'; d.pedidos['5008'] = { numero: '5008', telefono: P, nombre: 'Juan Prueba', estado: 'por_enviar_shalom', creado: '2027-01-01' }; d.vales[P] = { desde: '2027-01-01', origen: 'entrega', pedido: '5008' };
   db.registrarMensajeEntrante(P); const k = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: 'Campaña prueba 5008' });
   const q = wa.enviados.slice(k); assert.strictEqual(q.length, 2); assert.strictEqual(q[0].to, P); assert.match(q[0].interactive.body.text, /Hola, Juan[\s\S]*1 mes/); assert.match(q[0].interactive.header.image.link, /vale-descuento/); assert.match(q[1].text.body, /Prueba enviada al celular del #5008/);
