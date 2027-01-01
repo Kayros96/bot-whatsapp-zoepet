@@ -295,7 +295,8 @@ async function enviarQR(tel, monto) {
   if (fotoQR()) await wa.enviarImagen(tel, fotoQR(), `Escanea este QR con Yape, Plin o tu banco para pagar ${soles(monto)}\n\n¿No sabes cómo? Escríbeme *cómo escaneo* y te mando un video 🎥`);
 }
 // Resumen del pedido y QR en un solo mensaje
-const enviarSena = (tel, texto) => wa.enviarJunto(tel, texto, { foto: fotoQR() });
+const enviarSena = (tel, texto, botones = []) => wa.enviarJunto(tel, texto, { foto: fotoQR(), botones });
+const CAMBIAR_AGENCIA = 'cambiar_agencia';
 // Números de cuenta por escrito, solo cuando el cliente los pide
 function cuentasPorEscrito(monto) {
   return [
@@ -944,7 +945,8 @@ function numeroNuevo() {
 async function pedirSenaChat(p) {
   p.instruccionesEnviadas = ahora();
   db.guardarPedido(p);
-  await enviarSena(p.telefono, separarPorChat(p));
+  // Por Shalom ve su agencia en el resumen y puede corregirla ahí mismo
+  await enviarSena(p.telefono, separarPorChat(p), p.tipoEnvio === 'shalom' ? [[CAMBIAR_AGENCIA, '🏪 Cambiar agencia']] : []);
 }
 const DEPARTAMENTOS = 'amazonas ancash apurimac arequipa ayacucho cajamarca cusco cuzco huancavelica huanuco ica junin la libertad lambayeque loreto madre de dios moquegua pasco piura puno san martin tacna tumbes ucayali'.match(/la libertad|madre de dios|san martin|\w+/g);
 const CIUDADES = 'trujillo chiclayo chimbote huaraz iquitos pucallpa tarapoto juliaca huancayo ilo sullana talara cañete canete huacho huaral barranca chincha pisco nazca jaen chala tingo maria puerto maldonado abancay moyobamba cerro de pasco'.match(/tingo maria|puerto maldonado|cerro de pasco|[\wñ]+/g);
@@ -1016,6 +1018,7 @@ async function siguientePasoDatos(p, tel) {
   await enviarSena(tel, instruccionesPago(p));
 }
 
+const soloSiNo = (t) => /^\s*(si|no|ok|okey|listo|gracias|hola|bueno|ya|esta bien|promociones)\W*$/i.test(t);
 function leerMapa({ texto, ubicacion }) {
   if (ubicacion?.latitude) return { url: `https://maps.google.com/?q=${ubicacion.latitude},${ubicacion.longitude}`, nombre: [ubicacion.name, ubicacion.address].filter(Boolean).join(', ') };
   const m = String(texto || '').match(MAPS);
@@ -1141,6 +1144,19 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const mapa = leerMapa({ texto, ubicacion });
   if (!esVideo && !RE_RECLAMO.test(plano) && await venta.atender(tel, { texto: mapa ? sinMapa(texto) : texto, esImagen, mapa }, ventaBot)) return;
+
+  // Tocó "Cambiar agencia" en su resumen (sirve hasta que sale la guía): lo siguiente que escribe es la agencia
+  const conAgencia = db.pedidosPorTelefono(tel).find((x) => x.tipoEnvio === 'shalom' && ['pendiente_adelanto', 'por_enviar_shalom'].includes(x.estado));
+  if (boton === CAMBIAR_AGENCIA) {
+    if (!conAgencia) return wa.enviarTexto(tel, '🐾 Tu pedido ya salió, así que la agencia ya no se puede cambiar por aquí. Si necesitas ayuda, escríbenos 💜');
+    conAgencia.cambiaAgencia = true; db.guardarPedido(conAgencia);
+    return wa.enviarTexto(tel, '🏪 ¿A qué *agencia Shalom* te lo enviamos? Escríbeme el nombre o la dirección (ej: "Shalom Sunampe, Chincha").');
+  }
+  if (conAgencia?.cambiaAgencia && !esImagen && !esVideo && !boton && texto.trim().length > 3 && !/[?¿]/.test(texto) && !RE_PAGUE.test(texto) && !RE_RECLAMO.test(plano) && !soloSiNo(plano)) {
+    conAgencia.agenciaShalom = texto.trim().slice(0, 200); conAgencia.cambiaAgencia = false; db.guardarPedido(conAgencia); aHoja(conAgencia);
+    await wa.avisarDueno(`🏪 El pedido #${conAgencia.numero} (${conAgencia.nombre}) cambió su agencia Shalom a: ${conAgencia.agenciaShalom}`);
+    return wa.enviarTexto(tel, `✅ ¡Listo! Tu pedido *#${conAgencia.numero}* irá a *${conAgencia.agenciaShalom}* 🏪${conAgencia.estado === 'pendiente_adelanto' ? `\nSolo falta tu seña de *${soles(ADELANTO())}* 💜` : ''}`);
+  }
 
   // Después de ver su resumen escribe otro celular: se corrige en su pedido
   const otro = /^\D{0,25}(\+?51)?\s*9\d{2}[\s-]?\d{3}[\s-]?\d{3}\D{0,3}$/.test(texto) && db.pedidosPorTelefono(tel)[0];
