@@ -944,6 +944,10 @@ async function pedirSenaChat(p) {
 }
 const DEPARTAMENTOS = 'amazonas ancash apurimac arequipa ayacucho cajamarca cusco cuzco huancavelica huanuco ica junin la libertad lambayeque loreto madre de dios moquegua pasco piura puno san martin tacna tumbes ucayali'.match(/la libertad|madre de dios|san martin|\w+/g);
 const CIUDADES = 'trujillo chiclayo chimbote huaraz iquitos pucallpa tarapoto juliaca huancayo ilo sullana talara cañete canete huacho huaral barranca chincha pisco nazca jaen chala tingo maria puerto maldonado abancay moyobamba cerro de pasco'.match(/tingo maria|puerto maldonado|cerro de pasco|[\wñ]+/g);
+// Provincias y ciudades de la región Lima que están fuera de Lima Metropolitana
+const LIMA_REGION = ['canete', 'huaral', 'chancay', 'huacho', 'huaura', 'barranca', 'yauyos', 'cajatambo', 'oyon'];
+// Distritos de Lima y Callao cuyo nombre también existe en provincias: se le pregunta al cliente
+const REPETIDOS = ['miraflores', 'la victoria', 'san miguel', 'san luis', 'san isidro', 'santa rosa', 'independencia', 'bellavista', 'pueblo libre', 'comas', 'magdalena', 'cercado'];
 const ventaBot = {
   anotar: (tel, t) => anotarPregunta(tel, t),
   // ¿Este texto es el nombre de un lugar que conocemos?
@@ -952,21 +956,26 @@ const ventaBot = {
     return /^(lima|callao|lima metropolitana)$/.test(t) || Boolean(tarifas().mapa[t]) || DEPARTAMENTOS.includes(t) || CIUDADES.includes(t)
       || coberturaCourier().some((x) => norm(x.provincia) === t || x.distritos.some((y) => y.n === t));
   },
+  esCiudad: (texto) => [...DEPARTAMENTOS, ...CIUDADES].includes(norm(texto)),
   zonaDe(texto) {
     const t = ` ${norm(texto).replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
     if (/ provincia /.test(t)) return 'provincia';
+    if (LIMA_REGION.some((x) => t.includes(` ${x} `))) return 'provincia'; // "Cañete, Lima": va por agencia
     if (/ (lima|callao) /.test(t)) return 'lima';
-    if ([...DEPARTAMENTOS, ...CIUDADES].some((x) => t.includes(` ${x} `))) return 'provincia';
-    if (coberturaCourier().some((x) => !/^(lima|callao)$/.test(norm(x.provincia)) && t.includes(` ${norm(x.provincia)} `))) return 'provincia';
-    if (Object.keys(tarifas().mapa).some((x) => t.includes(` ${x} `))) return 'lima';
-    return coberturaCourier().some((x) => x.distritos.some((y) => y.n.length > 3 && t.includes(` ${y.n} `))) ? 'provincia' : null;
+    // Quitamos los distritos de Lima (los más largos primero): "San Martín de Porres" no es San Martín, y "Santa Rosa, Chiclayo" sí es provincia
+    let resto = t; const deLima = [];
+    for (const x of Object.keys(tarifas().mapa).sort((a, b) => b.length - a.length)) if (resto.includes(` ${x} `)) { deLima.push(x); resto = resto.replaceAll(` ${x} `, '  '); }
+    if ([...DEPARTAMENTOS, ...CIUDADES].some((x) => resto.includes(` ${x} `))) return 'provincia';
+    if (coberturaCourier().some((x) => !/^(lima|callao)$/.test(norm(x.provincia)) && resto.includes(` ${norm(x.provincia)} `))) return 'provincia';
+    if (deLima.length) return deLima.every((x) => REPETIDOS.includes(x)) ? 'duda' : 'lima';
+    return coberturaCourier().some((x) => x.distritos.some((y) => y.n.length > 3 && resto.includes(` ${y.n} `))) ? 'provincia' : null;
   },
   tipoEnvio: (d) => tipoEnvioPorDireccion({ ...d }),
   async crearPedido(tel, v) {
     const promo = venta.PROMOS[v.unidades];
     const d = v.datos;
     const enCallao = coberturaCourier().find((x) => norm(x.provincia) === 'callao')?.distritos.some((x) => x.n === norm(d.distrito));
-    const provincia = d.provincia || (enCallao ? 'Callao' : 'Lima');
+    const provincia = d.provincia && (v.zona !== 'lima' || enLimaCallao(d)) ? d.provincia : v.zona === 'provincia' && d.departamento ? d.departamento : (enCallao ? 'Callao' : 'Lima');
     const datos = {
       numero: numeroNuevo(), telefono: tel, origen: 'chat', total: promo.total, unidades: v.unidades, productos: [promo.producto],
       nombre: d.nombre, dni: d.dni, celularDeclarado: d.celular || '', celularMalo: Boolean(v.celularMalo && d.celular === tel), direccion: d.direccion || '', distrito: d.distrito, provincia,

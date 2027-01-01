@@ -1,5 +1,5 @@
 // Venta completa por chat (clientes que llegan por el QR de la caja o escriben directo):
-//   promociones (foto) → elige promo → Lima o provincia → datos → agencia Shalom (si toca) → pedido y seña
+//   promociones (foto) → elige promo → datos (de ahí se deduce si es Lima o provincia) → agencia Shalom (si toca) → pedido y seña
 // Lo que lleva cada cliente se guarda en db.ventas[tel] = { paso, unidades, zona, datos, agencia, desde }
 const config = require('./config');
 const db = require('./db');
@@ -56,8 +56,8 @@ const CAMPOS = [
   ['celular', /^(?:celular con whatsapp|celular whatsapp|whatsapp|wsp|celular|cel|telefono|numero(?: de)? (?:telefono|celular)|whatsapp|numero)$/],
   ['direccion', /^(?:direccion(?: exacta| completa)?|domicilio)$/],
   ['distrito', /^distrito$/],
-  ['provincia', /^(?:provincia|ciudad)$/],
-  ['departamento', /^(?:departamento|region)$/],
+  ['provincia', /^(?:provincia|ciudad|provincia o ciudad|ciudad o provincia)$/],
+  ['departamento', /^(?:departamento|region)(?: ej .*)?$/],
   ['referencia', /^(?:referencia|ref)$/],
   ['agencia', /^(?:agencia(?: de)?(?: shalom)?(?: mas cercan[ao])?|shalom)$/],
 ];
@@ -66,7 +66,8 @@ const RE_MISMO = /^(?:(?:celular|cel|telefono|whatsapp|numero)(?: con whatsapp)?
 const RE_DIRECCION = /\b(av|avda|avenida|jr|jiron|calle|ca|psje|pasaje|mz|mza|manzana|lt|lote|urb|urbanizacion|asoc|aahh|block|dpto|cdra|cuadra|carretera|km|sector|condominio|nro|sn)\b/;
 
 // Lee los datos como los escribe la gente: con etiquetas, sueltos por líneas o separados por comas
-function leerDatos(texto, tiene, esZona, lima = false) {
+// `esLima(distrito)`: en Lima, lo que viene después del distrito es la referencia
+function leerDatos(texto, tiene, esZona, esLima = () => false) {
   const d = {};
   let lineas = String(texto || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
   if (lineas.length === 1 && lineas[0].split(',').length >= 3) lineas = lineas[0].split(',').map((l) => l.trim()).filter(Boolean);
@@ -81,6 +82,7 @@ function leerDatos(texto, tiene, esZona, lima = false) {
       if (!v) continue;
       if (campo[0] === 'dni') { const x = v.replace(/[\s.-]/g, '').match(/\d+/)?.[0] || ''; if (x.length === 8 || (x.length === 9 && /\bc ?e\b|carn/.test(norm(l)))) d.dni = x; else if (x.length > 5) d.dniMalo = x; }
       else if (campo[0] === 'celular') { const x = v.replace(/\D/g, '').match(/(?:51)?9\d{8}$/); if (x) d.celular = normalizarTelefono(x[0]); else if (/\d{6,}/.test(v.replace(/\D/g, ''))) d.celularMalo = v.replace(/\D/g, ''); }
+      else if (campo[0] === 'departamento' && /\d/.test(v)) d.direccion = [d.direccion || tiene.direccion, `dpto ${v}`].filter(Boolean).join(', '); // puso el número de su depa
       else d[campo[0]] = v;
       continue;
     }
@@ -106,7 +108,7 @@ function leerDatos(texto, tiene, esZona, lima = false) {
     if (/^(ref|referencia|frente|al frente|cerca|al costado|altura|a la altura|por el|por la)\b/.test(n)) { d.referencia ||= resto; continue; }
     if (RE_DIRECCION.test(n) || /\d/.test(n)) { if (!d.direccion) d.direccion = resto; else d.referencia ||= resto; continue; }
     if (esZona(resto)) { // "Ate", "Trujillo", "Lima"…
-      if (!d.distrito && !tiene.distrito) d.distrito = resto; else if (!d.provincia) d.provincia = resto;
+      if (!d.distrito && !tiene.distrito) d.distrito = resto; else if (!d.provincia && !tiene.provincia) d.provincia = resto; else d.departamento ||= resto;
       continue;
     }
     if (!d.nombre && !tiene.nombre && n.split(' ').length >= 2 && n.split(' ').length <= 6) { d.nombre = resto; continue; }
@@ -115,24 +117,33 @@ function leerDatos(texto, tiene, esZona, lima = false) {
       if (tiene.distrito) { d.nombre = `${tiene.nombre} ${resto}`; continue; }
     }
     if (!tiene.distrito && !d.distrito && (tiene.nombre || d.nombre) && n.split(' ').length <= 5) d.distrito = resto;
-    else if (lima && (tiene.distrito || d.distrito)) d.referencia ||= resto; // en Lima, después del distrito va la referencia ("frente al parque")
+    else if ((tiene.distrito || d.distrito) && esLima(tiene.distrito || d.distrito)) d.referencia ||= resto; // en Lima, después del distrito va la referencia ("frente al parque")
     else if (!tiene.provincia && !d.provincia && (tiene.distrito || d.distrito) && n.split(' ').length <= 4) d.provincia = resto;
+  }
+  // "Av. Larco 345, Miraflores, Lima": el distrito y la ciudad vienen al final de la dirección
+  if (d.direccion && !/\b(shalom|agencia)\b/i.test(d.direccion)) {
+    const lugares = d.direccion.split(',').slice(1).map((x) => x.trim()).filter((x) => x && esZona(x));
+    for (const x of lugares) {
+      if (!d.distrito && !tiene.distrito) d.distrito = x;
+      else if (!d.provincia && !tiene.provincia && norm(x) !== norm(d.distrito || tiene.distrito)) d.provincia = x;
+    }
   }
   return d;
 }
 
 const ETIQUETA = {
   nombre: '👤 Nombres y apellidos:', dni: '🪪 DNI (8 dígitos):', celular: '📱 Celular con WhatsApp (9 dígitos):', direccion: '🏠 Dirección:',
-  distrito: '📍 Distrito:', provincia: '📍 Provincia:', referencia: '📌 Referencia:',
+  distrito: '📍 Distrito:', provincia: '📍 Provincia:', departamento: '📍 Departamento (ej. Lima, Puno):', referencia: '📌 Referencia:',
 };
 function faltan(v) {
   const d = v.datos, f = [];
   // 3 palabras bastan: muchas personas tienen un solo nombre
   if (String(d.nombre || '').trim().split(/\s+/).filter((w) => w.length > 1).length < 3) f.push('nombre');
   if (!/^\d{8,9}$/.test(d.dni || '')) f.push('dni');
-  if (!d.direccion && v.zona === 'lima') f.push('direccion'); // en Shalom se recoge en agencia
+  if (!d.direccion && (v.zona === 'lima' || (!v.zona && !d.distrito))) f.push('direccion'); // en Shalom se recoge en agencia
   if (!d.distrito) f.push('distrito');
-  if (!d.provincia && v.zona === 'provincia') f.push('provincia');
+  if (v.faltaProvincia) f.push('provincia'); // "Imperial, departamento de Lima" puede ser Cañete
+  else if (!d.provincia && !d.departamento && v.zona !== 'lima') f.push(v.zona ? 'provincia' : 'departamento');
   if (!d.celular) f.push('celular'); // siempre, y al final para no confundirlo con el DNI: el courier confirma la entrega por ahí
   return f;
 }
@@ -175,9 +186,12 @@ const pedirZona = (tel, v, intro) => wa.enviarBotones(tel, `${intro ?? `🎉 *¡
 
 function pedirDatos(tel, v) {
   v.paso = 'datos'; poner(tel, v);
-  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'direccion', 'distrito', 'provincia', 'referencia', 'celular'];
+  const campos = v.zona === 'lima' ? ['nombre', 'dni', 'direccion', 'distrito', 'referencia', 'celular'] : ['nombre', 'dni', 'direccion', 'distrito', 'provincia', 'departamento', 'referencia', 'celular'];
   return wa.enviarTexto(tel, [
-    v.zona === 'lima'
+    `🎉 *¡Excelente elección!* Te separo *${PROMOS[v.unidades].nombre} por S/ ${precio(tel, v.unidades)}* 💜`,
+    '',
+    !v.zona ? '🚚 *¡Llegamos a todo el Perú!* En Lima y Callao, a tu puerta 🏠. A provincia, por *Shalom* 🏪'
+      : v.zona === 'lima'
       ? '🛵 *¡Genial! En Lima y Callao te lo llevamos a tu puerta* 🏠'
       : '🚚 *¡Llegamos a todo el Perú!* A provincia te lo enviamos por *Shalom* 🏪, a la agencia que te quede más cerca.',
     '',
@@ -247,8 +261,8 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
       // "Quiero 2 sprays para Trujillo": ya dijo la zona
       const z = v.zona || (/lima|callao|provincia| para | a /i.test(` ${texto} `) ? h.zonaDe(texto) : null);
       v.paso = 'zona'; poner(tel, v);
-      if (z) { v.zona = z; await pedirDatos(tel, v); return true; }
-      await pedirZona(tel, v); return true;
+      if (z && z !== 'duda') v.zona = z;
+      await pedirDatos(tel, v); return true; // si no lo dijo, la zona sale de su dirección
     }
     poner(tel, v);
     await wa.enviarTexto(tel, `✅ ¡Listo! Lo cambié a *${PROMOS[promo].nombre} por S/ ${precio(tel, promo)}* 💜`);
@@ -278,14 +292,26 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
   if (v.paso === 'zona') {
     // Le acabamos de preguntar la zona: un lugar que no conocemos ("Juliaca") es provincia
     const z = h.zonaDe(texto) || (norm(texto).split(' ').length <= 4 && !/^(si|ok|ya|listo|bueno|gracias|hola|no)\b/.test(norm(texto)) ? 'provincia' : null);
-    if (!z) { await pedirZona(tel, v, '🐾 '); return true; }
+    if (!z || z === 'duda') { await pedirZona(tel, v, '🐾 '); return true; }
     v.zona = z;
     await pedirDatos(tel, v);
     return true;
   }
 
   if (v.paso === 'datos') {
-    const leido = leerDatos(texto, v.datos, (x) => Boolean(h.zonaConocida(x)), v.zona === 'lima');
+    // Tocó "Lima o Callao" / "Provincia" porque su distrito existe en los dos lados
+    const n = norm(texto);
+    let toca = /^(lima o callao|provincia)$/.test(n) ? (n === 'provincia' ? 'provincia' : 'lima') : null;
+    // Todavía no da ningún dato y solo cuenta a dónde es: "es para Lima", "soy de Trujillo"
+    if (!toca && !Object.keys(v.datos).length && !/[\n\d:]/.test(texto) && n.split(' ').length <= 6 && /^(?:lima|callao)$|^(?:es |soy |vivo |estoy |seria )?(?:para|de|en|a)\b/.test(n)) toca = h.zonaDe(texto);
+    if (toca === 'duda') { await pedirDatos(tel, v); return true; }
+    if (toca) {
+      v.zona = v.zonaElegida = toca; v.faltaProvincia = false; poner(tel, v);
+      if (!Object.keys(v.datos).length) await pedirDatos(tel, v);
+      else if (faltan(v).length) await pedirLoQueFalta(tel, faltan(v), true); else await cerrar(tel, v, h);
+      return true;
+    }
+    const leido = leerDatos(texto, v.datos, (x) => Boolean(h.zonaConocida(x)), (distrito) => v.zona === 'lima' || h.zonaDe(distrito) === 'lima');
     const { agencia, celularMalo, dniMalo, ...datos } = leido;
     if (agencia) v.agencia = agencia;
     Object.assign(v.datos, datos);
@@ -295,15 +321,24 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
     if (celularMalo && !v.datos.celular) { v.celularMalo = celularMalo; if (/^519\d{8}$/.test(tel)) v.datos.celular = tel; }
     else if (datos.celular) v.celularMalo = '';
     if (dniMalo && !v.datos.dni) v.dniMalo = dniMalo; else if (datos.dni) v.dniMalo = '';
-    // Se equivocó de zona: escribió un distrito de Lima en "provincia" o al revés
-    const real = v.datos.provincia ? h.zonaDe(v.datos.provincia) : null;
-    if (real) v.zona = real;
+    // La zona sale de lo que escribió: primero la provincia (con su distrito), después el distrito solo
+    const { distrito = '', provincia = '', departamento = '' } = v.datos;
+    let real = h.zonaDe([distrito, provincia, departamento].join(' , '));
+    // El departamento de Lima también tiene Cañete, Huaral...: si el distrito no es de la ciudad, hace falta la provincia
+    v.faltaProvincia = Boolean(distrito && !provincia && real === 'lima' && !v.zonaElegida && !['lima', 'duda'].includes(h.zonaDe(distrito)));
+    if (v.faltaProvincia) { real = null; v.zona = ''; }
+    v.duda = real === 'duda' && !v.zonaElegida && !v.zona;
+    if (real && real !== 'duda') v.zona = real;
+    else if (!real && distrito && provincia) v.zona = 'provincia'; // un lugar que no conocemos es provincia
     poner(tel, v);
     const algo = Object.keys(leido).length > 0;
     await luego(tel, async () => {
       const w = venta(tel);
       if (!w || w.paso !== 'datos') return;
+      const q = w.datos; // "Distrito: Trujillo": ya dijo la ciudad
+      if (w.zona === 'provincia' && q.distrito && !q.provincia && !q.departamento && h.esCiudad(q.distrito)) q.provincia = q.distrito;
       const f = faltan(w);
+      if (f.join() === 'departamento' && w.duda) return pedirZona(tel, w, `✅ ¡Anotado! Hay un *${w.datos.distrito}* en Lima y también en provincia.\n\n`);
       if (f.length) return pedirLoQueFalta(tel, f, algo, !w.datos.celular && w.celularMalo, !w.datos.dni && w.dniMalo);
       return cerrar(tel, w, h);
     });
@@ -321,7 +356,7 @@ async function atender(tel, { texto = '', esImagen, mapa }, h) {
 }
 
 async function cerrar(tel, v, h) {
-  const tipo = v.zona === 'provincia' ? 'shalom' : h.tipoEnvio({ ...v.datos, provincia: v.datos.provincia || 'Lima' });
+  const tipo = v.zona === 'provincia' ? 'shalom' : h.tipoEnvio({ ...v.datos, provincia: /lima|callao/i.test(v.datos.provincia || '') ? v.datos.provincia : 'Lima' });
   if (tipo === 'shalom' && !v.agencia) {
     return pedirAgencia(tel, v, v.zona === 'provincia'
       ? '✅ *¡Ya tengo tus datos!* Tu envío irá por *Shalom* 🚚📦\n\n'
