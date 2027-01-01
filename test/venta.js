@@ -249,6 +249,22 @@ const ok = (m) => log('✔', m);
   so.hasta = '2020-01-01'; assert.ok(!require('../src/sorteo').abierto()); Object.assign(so, { activo: false, hasta: h0 }); cfg.publicUrl = url0;
   ok('Sorteo: apagado, requisitos, foto, Facebook, cupón único y anulado');
 
+  // Recordatorio a quien no eligió promoción: una vez, solo a quien corresponde
+  const re = cfg.retomar, hoy = Date.now(), en14 = Date.parse(new Date(hoy - 5 * 3600e3).toISOString().slice(0, 10) + 'T19:00:00Z'); // 2 PM de Lima
+  const R = (i) => '5191100070' + i, hace = (tel, h) => { db.get().ultimoMensaje[tel] = new Date(en14 - h * 3600e3).toISOString(); };
+  const pasar = async (ms = en14) => { const n0 = wa.enviados.length; await bot.recordatoriosReparto(ms); return wa.enviados.slice(n0).filter((m) => /Te quedó alguna duda/.test(cuerpo(m))).map((m) => m.to); };
+  await di(R(0), 'Hola'); hace(R(0), 5); assert.deepStrictEqual(await pasar(), [], 'apagado no envía');
+  re.activo = true; assert.deepStrictEqual(await pasar(), [], 'no alcanza a quien escribió antes de encenderlo');
+  await di(R(1), 'mi perro se rasca mucho (P3)'); await di(R(2), 'quiero ver las promociones'); await di(R(3), 'precio'); await di(R(3), 'no gracias');
+  await di(R(4), 'quiero 2 sprays'); await di(R(5), 'Hola'); await di(R(6), 'Hola'); await di(R(7), 'precio'); await di(R(8), 'no me llegó mi pedido'); await di(R(9), 'Hola');
+  for (let i = 1; i < 10; i++) hace(R(i), 5); hace(R(5), 1); hace(R(6), 23.5); db.get().sinPromociones = { ...db.get().sinPromociones, [R(7)]: 'x' }; (db.get().pausas ||= {})[R(9)] = new Date(en14 - 3600e3).toISOString();
+  assert.deepStrictEqual(await pasar(en14 + 8 * 3600e3), [], 'de noche no');
+  assert.deepStrictEqual((await pasar()).sort(), [R(1), R(2)]); assert.deepStrictEqual(await pasar(), [], 'una sola vez');
+  const rec = wa.enviados.filter((m) => m.to === R(1)).at(-1); assert.deepStrictEqual(casillas(rec), ['🔥 Ver promociones', '🚚 Envío y pago', 'No, gracias']);
+  r = await di(R(1), '🚚 Envío y pago', { boton: 'envio' }); assert.match(r.txt, /Cómo pagas/); r = await di(R(1), '🔥 Ver promociones', { boton: 'precios' }); assert.match(r.txt, /Cuál promoción/);
+  r = await di(R(2), 'No, gracias', { boton: 'retomar_no' }); assert.match(r.txt, /No hay problema/); assert.strictEqual(r.length, 1);
+  re.activo = false; ok('Recordatorio sin promoción elegida: apagado, a quién le toca, una vez, de día y sus botones');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;

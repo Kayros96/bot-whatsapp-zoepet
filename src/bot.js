@@ -19,6 +19,7 @@ const venta = require('./venta');
 const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
+const retomar = require('./retomar');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
@@ -763,7 +764,7 @@ async function recordatoriosRepartoInterno(ms = Date.now()) {
   const hoy = fechaLima(ms);
   const horaLimaAhora = new Date(ms - 5 * 3600e3).getUTCHours();
   if (horaLimaAhora < config.recordatorioHora || horaLimaAhora >= 21) return 0;
-  let n = await seguimientos(ms);
+  let n = await seguimientos(ms) + await retomar.revisar(ms);
   // Al dueño, una vez al día: pedidos Shalom en camino para que revises si ya llegaron ("agencia 5001")
   const d = db.get();
   if (config.ownerPhone && d.ultimoAvisoShalom !== hoy) {
@@ -1025,6 +1026,8 @@ const RE_PAGUE = /(^|[^a-z])(pagu[eé]|yape[eé]|yapie|deposit[eé]|transfer[ií
 async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = false, esAudio = false, mediaId = null, ubicacion = null, boton = '' }) {
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
+  retomar.anotar(tel, texto, { boton, reclamo: RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) });
+  if (boton === retomar.NO) return retomar.despedir(tel);
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio) return hace(tel, 'audio', 6) ? wa.enviarTexto(tel, '🎧 ¡Gracias por tu audio! Por ahora no puedo escucharlos 🙈 ¿Me lo escribes en un mensajito? Así te ayudo al toque 🐾') : undefined;
 
