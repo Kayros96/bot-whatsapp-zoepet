@@ -56,7 +56,7 @@ async function invitar(tel) {
     '',
     '🏆 *Son 50 premios:*',
     '🎁 5 premios grandes sorpresa',
-    '🏷️ 10 vales de descuento para pet shops afiliadas',
+    '🏷️ 10 vales de descuento para pet shops afiliadas (pronto anunciamos cuáles y el descuento)',
     '🐾 35 premios entre accesorios, juguetes y sprays ZÖE-PET',
     '',
     '*Para participar:*',
