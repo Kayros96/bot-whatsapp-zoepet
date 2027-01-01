@@ -43,6 +43,13 @@ app.get('/guias/:archivo', (req, res) => {
   res.sendFile(require('path').join(config.guiasDir, req.params.archivo), (err) => err && res.sendStatus(404));
 });
 
+// Clientes para el Excel de Drive (src/clientes.js): la hoja lo lee sola con su propia clave
+app.get('/clientes.csv', (req, res) => {
+  const a = Buffer.from(String(req.query.clave || '')), b = Buffer.from(config.clientesClave);
+  if (b.length < 24 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(404);
+  res.set('Cache-Control', 'no-store').type('text/csv; charset=utf-8').send(require('./clientes').csv());
+});
+
 // Imágenes de contenido (ficha técnica, modo de uso) guardadas en la carpeta contenido/
 app.get('/contenido/:archivo', (req, res) => {
   if (!/^[\w.-]+\.(jpg|jpeg|png|webp|mp4)$/i.test(req.params.archivo)) return res.sendStatus(404);

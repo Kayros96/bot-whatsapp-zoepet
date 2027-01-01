@@ -845,6 +845,10 @@ async function postventa(p) {
   ];
   if (c?.registrado) {
     lineas.push('', `⭐ Como cliente recurrente ZÖE, sigues teniendo tu descuento en tus próximas compras 🎁`);
+  } else if (config.vale.nuevos) {
+    // Con el vale para todos ya no se ofrece otro descuento por el video (quien ya lo tenía ofrecido lo conserva)
+    p.sinPremioVideo = true; db.guardarPedido(p);
+    lineas.push('', '🎥 ¿Nos compartes un *video* de tu engreído mientras le aplicas el producto? Cuéntanos qué tenía: nos encanta ver cómo va 🐾');
   } else {
     lineas.push('',
       '🎁 *¡Hazte cliente recurrente ZÖE y obtén descuento en tus próximas compras!* Solo envíanos:',
@@ -873,6 +877,12 @@ async function recibirTestimonio(p, tel, { esVideo }) {
   if (reg.registrado) {
     db.guardar();
     return wa.enviarTexto(tel, `💜 ¡Gracias por compartir a tu engreído! Ya eres cliente recurrente ZÖE (código *${reg.codigo}*) 🐾`);
+  }
+  if (p.sinPremioVideo) {
+    if (esVideo) reg.video = ahora();
+    db.guardar();
+    await wa.avisarDueno(`🎥 ${p.nombre} (#${p.numero}) mandó ${esVideo ? 'un video' : 'una foto'} de su engreído.`);
+    return wa.enviarTexto(tel, `🥰 ¡Qué lindo, gracias por compartirlo! Nos alegra mucho acompañar a tu engreído 🐶💜`);
   }
   if (esVideo) reg.video = ahora(); else reg.captura = ahora();
   if (reg.video && reg.captura) {
