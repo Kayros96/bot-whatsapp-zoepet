@@ -20,7 +20,6 @@ const agencias = require('./agencias');
 const vale = require('./vale');
 const permiso = require('./permiso');
 const sorteo = require('./sorteo');
-const retomar = require('./retomar');
 const difusion = require('./difusion');
 const noFunciono = require('./noFunciono');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
@@ -705,7 +704,7 @@ function textoEnAgencia(p, confirmado) {
   ].join('\n');
 }
 
-// Seguimiento automático: seña pendiente y ¿ya lo recibiste? Después de la guía de Shalom no se le escribe solo: el equipo avisa la llegada.
+// Seguimiento automático: ¿ya lo recibiste?, el día del reparto en Lima. Después de la guía de Shalom no se le escribe solo: el equipo avisa la llegada.
 // Cada mensaje se manda una sola vez por pedido (p.seguimientos[clave]).
 const HORA = 3600e3;
 const diasLima = (desdeIso, ms) => Math.round((Date.parse(fechaLima(ms)) - Date.parse(fechaLima(Date.parse(desdeIso)))) / (24 * HORA));
@@ -722,11 +721,7 @@ async function seguimientos(ms) {
       await wa.avisar(p.telefono, texto);
       n++;
     };
-    const horas = (iso) => (ms - Date.parse(iso)) / HORA;
-    if (p.estado === 'pendiente_adelanto') {
-      if (horas(p.creado) >= 24) await enviar('sena24', `🐶 ¡Hola ${nombre(p)}! Tu pedido *#${p.numero}* sigue reservado 🐾\nSolo falta tu seña de *${soles(ADELANTO())}* al Yape *${config.yape.numero}* para programarlo. Si tienes alguna duda, escríbeme y te ayudo 💜`);
-      else if (horas(p.creado) >= 3) await enviar('sena3', `🐾 ${nombre(p)}, tu pedido *#${p.numero}* está listo para separarse. Haz tu seña de *${soles(ADELANTO())}* al Yape *${config.yape.numero}* y lo programamos hoy mismo 🚚💜`);
-    }
+    // Si el cliente no responde, no se le insiste: ni por la promoción, ni por el formulario, ni por la seña
     const horaAhora = new Date(ms - 5 * HORA).getUTCHours();
     if (p.estado === 'en_aliclik' && esLima(p) && p.aliclik?.recordado && fechaLima(Date.parse(p.aliclik.recordado)) === fechaLima(ms) && horaAhora >= 19) {
       await enviar('preguntaEntrega', `🐾 ${nombre(p)}, ¿ya recibiste tu pedido *#${p.numero}*? Respóndeme *SÍ* y te envío la guía para aplicarlo 💜\nSi aún no llegó, cuéntame y lo coordinamos con el courier 🛵`);
@@ -769,7 +764,7 @@ async function recordatoriosRepartoInterno(ms = Date.now()) {
   const hoy = fechaLima(ms);
   const horaLimaAhora = new Date(ms - 5 * 3600e3).getUTCHours();
   if (horaLimaAhora < config.recordatorioHora || horaLimaAhora >= 21) return 0;
-  let n = await seguimientos(ms) + await retomar.revisar(ms);
+  let n = await seguimientos(ms);
   n += await avisarRecojos(ms);
   for (const p of Object.values(db.get().pedidos || {})) {
     const a = p.aliclik;
@@ -1065,8 +1060,10 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
   db.registrarMensajeEntrante(tel);
   if (tel === config.ownerPhone || config.equipo.includes(tel)) return comandoDueno(texto, { mediaId, esImagen, tel });
   vale.reconocer(tel); // cliente de antes de Zöe: su vale ya aparece en las promociones
-  retomar.anotar(tel, texto, { boton, reclamo: RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) });
-  if (boton === retomar.NO) return retomar.despedir(tel);
+  if (boton === 'retomar_no') { // "No, gracias" de un recordatorio que ya no se envía
+    venta.terminar(tel);
+    return wa.enviarTexto(tel, '💜 ¡No hay problema! Cuando quieras, escríbeme *promociones* y seguimos 🐾');
+  }
   if (difusion.esRespuesta(boton)) return difusion.responder(tel, boton, contexto); // tocó un botón de la campaña a clientes antiguos
   // Zöe no puede escuchar audios → pide que lo escriban (una vez cada 6 h)
   if (esAudio && esperaEntrega(db.pedidosPorTelefono(tel)[0])) return pasarDuda(db.pedidosPorTelefono(tel)[0], tel, '🎧 Un audio. Escúchalo en la app.');
