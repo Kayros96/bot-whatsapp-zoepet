@@ -18,6 +18,7 @@ const info = require('./info');
 const venta = require('./venta');
 const vale = require('./vale');
 const permiso = require('./permiso');
+const sorteo = require('./sorteo');
 const { leerPedidoWhatsapp, faltantes, pedirDatos, completarDatos, MAPS } = require('./pedidoWhatsapp');
 const { soles, parecidoNombres, normalizarTelefono } = require('./util');
 const { leerGuia } = require('./leerGuia');
@@ -75,7 +76,8 @@ const botonFacebook = (tel) => wa.enviarBotonUrl(tel,
   `📣 *¡Síguenos en Facebook!* Ahí compartimos nuestras *promociones*, *recomendaciones* para el cuidado de la piel de tu engreído y testimonios de otras familias 🐶🐱💜`,
   'Seguir en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET');
 // Próximos sorteos: solo a quien aceptó promociones y ya tiene su vale. Sin premios concretos hasta que estén confirmados
-const botonSorteos = (tel) => wa.enviarBotonUrl(tel,
+// Con el sorteo ya abierto, en su lugar va la invitación a participar
+const botonSorteos = (tel) => (sorteo.abierto() && sorteo.puede(tel)) ? sorteo.invitar(tel) : wa.enviarBotonUrl(tel,
   '🎁 *¡Próximamente!* Tendremos sorteos, premios y promociones *en vivo desde nuestra página oficial*, solo para clientes afiliados que nos siguen en Facebook 🐶🐱\n\n👇 Síguenos para no perdértelos',
   'Síguenos en Facebook', config.facebookUrl, 'Página oficial y verificada de ZÖE-PET', info.urlImagen('proximos-sorteos.jpg'));
 // Botón a la página oficial de Facebook (se manda una vez al mes por cliente, o cuando pregunta si es original)
@@ -1077,6 +1079,16 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
 
   if (!esImagen && !esVideo && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) await avisarVale(tel);
 
+  // Sorteo: "sorteo" → cómo participar; su foto (si no debe un pago, que sería su comprobante) → ¿nos sigues? → cupón
+  if (sorteo.abierto()) {
+    if (boton === sorteo.SIGO) return sorteo.confirmar(tel);
+    if (!esImagen && !esVideo && sorteo.pideSorteo(texto) && !RE_RECLAMO.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return sorteo.invitar(tel);
+    if (esImagen && sorteo.esperaFoto(tel) && !db.pedidosPorTelefono(tel).some((x) => montoEsperado(x) !== null)) {
+      const foto = mediaId ? await wa.descargarMedia(mediaId).then((b) => guardarFoto(b)).catch(() => '') : '';
+      return sorteo.recibirFoto(tel, foto);
+    }
+  }
+
   // Está haciendo su pedido por chat (promo → zona → datos → agencia)
   const plano = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const mapa = leerMapa({ texto, ubicacion });
@@ -1420,6 +1432,7 @@ async function comandoDueno(texto, opts = {}) {
     await cambiarFlete(p, monto);
     return responder(`Flete de #${p.numero} = ${soles(monto)} ✅${p.estado === 'esperando_saldo' ? ` Le envié al cliente su saldo corregido: ${soles(saldoShalom(p))}.` : ''}`);
   }
+  if (c === 'sorteo') return responder(sorteo.comando(args));
   if (c === 'vale') {
     const t = normalizarTelefono(args.join(''));
     if (!config.vale.activo) return responder('Los vales están apagados.');
