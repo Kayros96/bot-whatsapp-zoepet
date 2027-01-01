@@ -330,11 +330,11 @@ Referencia: Parque ejemplo`);
   await pedido(1030, 100, '933300011', 'Pedro', 'Luna', 'Lima', 'Lima');
   await waMsg('51933300011', 'pedido 1030');
   await espera();
+  const antesSena = msgs('51933300011').length;
   await bot.recordatoriosReparto(Math.max(Date.now() + 4 * 3600e3, en(0, 12)) < en(0, 20) ? Math.max(Date.now() + 4 * 3600e3, en(0, 12)) : en(1, 10));
-  assert.ok(reciente('51933300011', /está listo para separarse[\s\S]*S\/ 20\.00/));
   await bot.recordatoriosReparto(en(2, 10));
-  assert.ok(reciente('51933300011', /sigue reservado/));
-  ok('Seña pendiente → recordatorio a las 3 h y al día siguiente (una vez cada uno)');
+  assert.strictEqual(msgs('51933300011').length, antesSena);
+  ok('Seña pendiente y el cliente no responde → no se le vuelve a escribir');
 
   for (const x of Object.values(db.get().pedidos)) delete x.recojoAvisado; enviados.splice(0, enviados.length, ...enviados.filter((x) => !/Ya les toca recoger/.test(x.text?.body || '')));
   const antesCliente = msgs('51966666666').length, avisosRecojo = () => msgs('51900000000').filter((x) => /Ya les toca recoger/.test(x.text?.body || ''));
