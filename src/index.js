@@ -160,14 +160,38 @@ function claveCorrecta(c) {
   const a = Buffer.from(String(c || '')), b = Buffer.from(config.yape.secret);
   return config.yape.secret && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+// El mismo aviso puede llegar dos veces (reintento de la app, o MacroDroid y la app a la vez).
+// Es el mismo si repite el id del aviso, o si repite nombre, monto y código de seguridad en 10 minutos.
+function avisoRepetido(id, pago) {
+  const d = db.get(), t = Date.now();
+  const vistos = (d.avisosYape || []).filter((v) => t - v.t < 7 * 86400e3);
+  const huella = pago.codigo ? [pago.nombre, pago.monto, pago.codigo].join('|').toLowerCase() : null;
+  const repetido = vistos.some((v) => (id && v.id === String(id)) || (huella && v.huella === huella && t - v.t < 10 * 60e3));
+  if (!repetido) vistos.push({ id: id ? String(id).slice(0, 80) : null, huella, t });
+  d.avisosYape = vistos;
+  db.guardar();
+  return repetido;
+}
 app.post('/yape', async (req, res) => {
   if (!claveCorrecta(req.get('x-clave') || req.query.clave)) return res.sendStatus(401);
   const b = typeof req.body === 'string' ? { texto: req.body } : req.body || {};
   const texto = [b.titulo, b.texto, b.title, b.text].filter(Boolean).join(' ');
   console.log(`[YAPE] Aviso recibido del celular: ${texto.slice(0, 120) || '(vacío)'}`);
   const pago = leerNotificacionYape(texto);
+  res.set('x-sin-duplicados', '1'); // la app Zöe Avisos puede reintentar sin riesgo
   if (!pago) return res.json({ resultado: 'no_es_pago', texto });
-  res.json(await bot.pagoYapeRecibido(pago));
+  if (avisoRepetido(b.id, pago)) {
+    console.log('[YAPE] Aviso repetido, no se cuenta otra vez');
+    return res.json({ resultado: 'duplicado' });
+  }
+  try {
+    res.json(await bot.pagoYapeRecibido(pago));
+  } catch (e) {
+    // Pudo quedar a medias: no se pide reintento (contaría el pago dos veces), se avisa al dueño
+    console.error('Error procesando Yape', e);
+    res.json({ resultado: 'error' });
+    Promise.resolve(wa.avisarDueno(`⚠️ Llegó un Yape de S/ ${pago.monto} de ${pago.nombre || '¿?'} y hubo un error al procesarlo. Revísalo en el panel.`)).catch(() => {});
+  }
 });
 
 if (require.main === module) {
