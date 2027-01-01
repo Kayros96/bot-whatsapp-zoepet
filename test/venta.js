@@ -355,6 +355,15 @@ const ok = (m) => log('✔', m);
     p.estado = 'en_aliclik'; db.guardarPedido(p); r = await di(T, 'ya me llegó'); assert.strictEqual(p.estado, 'entregado'); assert.ok(r.length); r = await di(T, 'gracias'); assert.strictEqual(r.length, 0); r = await di(T, 'modo de uso'); assert.match(r.txt, /rociadas/);
     ok('Pedido pagado: "gracias" sin respuesta, dudas al dueño, y siguen reclamo, promociones, saldo y "ya me llegó"'); }
 
+  // Cliente de antes de Zöe: S/ 10 menos desde su primer pedido por aquí; uno nuevo paga completo
+  { const val = require('../src/vale'); Object.assign(vc, { nuevos: true, sal: 'prueba', antiguos: new Set(['911000501', '911000503', '911000599'].map((x) => val.huella(x, 'prueba'))) });
+    T = '51911000501'; await di(T, 'hola'); r = await di(T, 'promociones'); assert.match(r.txt, /vale ZOE10 está activo[\s\S]*~S\/ 120~ \*S\/ 110\*/); await di(T, '2 sprays · S/ 110'); r = await di(T, form('Calle Uno 1', 'Ate')); assert.strictEqual(pedido(T).descuento, 10); assert.match(r.txt, /S\/ 90\.00/);
+    await dueño(`pagado ${pedido(T).numero}`); r = await di(T, 'promociones'); assert.match(r.txt, /2 sprays: \*S\/ 120\*/, 'un solo uso');
+    T = '51911000502'; await di(T, 'hola'); r = await di(T, 'promociones'); assert.match(r.txt, /2 sprays: \*S\/ 120\*/); assert.doesNotMatch(r.txt, /vale/); await di(T, '2 sprays · S/ 120'); await di(T, form('Calle Uno 1', 'Ate')); assert.ok(!pedido(T).descuento);
+    T = 'PE.5550001'; await di(T, 'quiero 2 sprays'); r = await di(T, form('Calle Uno 1', 'Ate').replace('900011122', '911000503')); assert.strictEqual(pedido(T).descuento, 10, 'número oculto: por el celular del formulario'); assert.match(r.txt, /Descuento cliente ZÖE/);
+    T = '51911000503'; await di(T, 'hola'); r = await di(T, 'promociones'); assert.doesNotMatch(r.txt, /vale/, 'no lo usa dos veces desde otro chat');
+    vc.antiguos = new Set(); vc.nuevos = false; ok('Vale de clientes antiguos: por su número o el del formulario, un solo uso; los nuevos pagan completo'); }
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
