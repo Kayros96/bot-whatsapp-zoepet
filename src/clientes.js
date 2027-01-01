@@ -17,14 +17,23 @@ function estadoVale(tel) {
   if (vale.de(tel)) return 'Vencido';
   return config.vale.nuevos ? 'Se le da al recibir' : 'Sin vale';
 }
+// Vale y permiso de promociones
+function promo(tel) {
+  const v = vale.de(tel), permiso = db.get().permisos?.[tel];
+  return [v || vale.usado(tel) ? config.vale.codigo : '', v ? v.hasta || config.vale.hasta : '', estadoVale(tel), permiso ? (permiso.acepta ? 'Sí' : 'No') : db.get().sinPromociones?.[tel] ? 'No' : 'Sin responder'];
+}
 function filas() {
   const porTel = new Map();
   for (const p of db.todos()) if (p.telefono && p.estado !== 'cancelado' && sena(p)) porTel.set(p.telefono, [...(porTel.get(p.telefono) || []), p]); // del más nuevo al más antiguo
+  // También quien tocó un botón de la campaña (usar su vale, no recibir promociones) y todavía no compra: sale con 0 compras
+  const d = db.get();
+  for (const tel of Object.keys({ ...d.vales, ...d.permisos, ...d.sinPromociones })) if (!porTel.has(tel)) porTel.set(tel, []);
   return [...porTel].map(([tel, l]) => {
-    const u = l[0], v = vale.de(tel), permiso = db.get().permisos?.[tel], buenos = l.filter((p) => p.estado !== 'devuelto');
+    if (!l.length) return [tel, '', '', '', 0, '', 0, '', '', ...promo(tel)];
+    const u = l[0], buenos = l.filter((p) => p.estado !== 'devuelto');
     return [tel, u.nombre, dia(sena(l.at(-1)).confirmado), dia(sena(u).confirmado), l.length, u.unidades ? `x${u.unidades}` : '', buenos.reduce((t, p) => t + p.total - (Number(p.descuento) || 0), 0),
       u.origen === 'chat' ? 'Chat o QR' : 'Web', ESTADO[u.estado] || 'En preparación',
-      v || vale.usado(tel) ? config.vale.codigo : '', v ? v.hasta || config.vale.hasta : '', estadoVale(tel), permiso ? (permiso.acepta ? 'Sí' : 'No') : db.get().sinPromociones?.[tel] ? 'No' : 'Sin responder'];
+      ...promo(tel)];
   });
 }
 const csv = () => [COLUMNAS, ...filas()].map((f) => f.map(celda).join(',')).join('\n') + '\n';

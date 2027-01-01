@@ -210,6 +210,7 @@ const ok = (m) => log('✔', m);
   const filas = require('../src/clientes').filas(), f90 = filas.filter((f) => f[0] === '51911000090');
   assert.strictEqual(f90.length, 1); assert.deepStrictEqual([f90[0][4], f90[0][6], f90[0][7], f90[0][8], f90[0][11]], [2, 210, 'Chat o QR', 'Entregado', 'Usado']);
   assert.strictEqual(filas.find((f) => f[0] === '51911000091')[11], 'Disponible'); assert.strictEqual(filas.find((f) => f[0] === '51911000087')[12], 'No');
+  const f85 = filas.find((f) => f[0] === '51911000085'); assert.deepStrictEqual([f85[4], f85[12], f85.length], [0, 'No', 13], 'tocó "No recibir promociones" sin comprar');
   pedido(T).nombre = '=HYPERLINK("x")'; assert.ok(require('../src/clientes').csv().includes(`"'=HYPERLINK(""x"")"`));
   vc.activo = true; vc.nuevos = false;
   vc.hasta = '2020-01-31'; r = await tocar('51911000084'); assert.match(r.txt, /ya venció/); assert.match(r.txt, /\*S\/ 120\*/);
