@@ -48,6 +48,12 @@ const ok = (m) => log('✔', m);
   wa.enviarPlantilla = real;
   ok('Si Meta avisa un problema de pago o de límite, se frena sola y no pierde clientes');
 
+  const P = '51933000001'; d.pedidos['5008'] = { numero: '5008', telefono: P, nombre: 'Juan Prueba', estado: 'por_enviar_shalom', creado: '2027-01-01' }; d.vales[P] = { desde: '2027-01-01', origen: 'entrega', pedido: '5008' };
+  db.registrarMensajeEntrante(P); const k = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: 'Campaña prueba 5008' });
+  const q = wa.enviados.slice(k); assert.strictEqual(q.length, 2); assert.strictEqual(q[0].to, P); assert.match(q[0].interactive.body.text, /Hola, Juan[\s\S]*1 mes/); assert.match(q[0].interactive.header.image.link, /vale-descuento/); assert.match(q[1].text.body, /Prueba enviada al celular del #5008/);
+  r = await toca(P, q[0].interactive.action.buttons[0].reply.id); assert.match(r[0].interactive.body.text, /de vuelta, Juan[\s\S]*hasta el/); assert.match(JSON.stringify(r[0].interactive.action), /S\/ 90/); assert.ok(!d.difusion.enviados[P]); assert.strictEqual(d.difusion.activa, false);
+  ok('"campaña prueba 5008": solo a ese celular, con el mismo mensaje, sin encender la campaña');
+
   const n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: 'Campaña parar' }); assert.match(wa.enviados.at(-1).text.body, /Campaña parada/); assert.strictEqual(wa.enviados.length, n + 1);
   ok('"campaña parar" desde el número del dueño');
   srv.close(); process.exit(0);

@@ -111,7 +111,7 @@ const esRespuesta = (boton) => boton === SI || boton === NO;
 // Tocó uno de los botones. `contexto` = id del mensaje que respondió: sirve para saber su celular si WhatsApp lo oculta
 async function responder(tel, boton, contexto) {
   const par = enviadoPorId(contexto), celular = par?.[0] || tel, acepta = boton === SI;
-  const nombre = est().clientes.find((c) => c.tel === celular)?.nombre || '';
+  const nombre = est().clientes.find((c) => c.tel === celular)?.nombre || est().pruebas?.[tel] || '';
   if (par) { par[1].respuesta = acepta ? 'si' : 'no'; db.guardar(); }
   // Usar el vale no es aceptar promociones: eso se pregunta aparte, después de su compra (src/permiso.js)
   if (!acepta) {
@@ -155,22 +155,35 @@ async function comando(args) {
     ] } });
     return '📨 Mandé el mensaje a Meta para que lo apruebe. Escribe *campaña* para ver si ya está. No se le envió nada a ningún cliente.';
   }
+  // "campaña prueba 5008" (el celular de ese pedido) o "campaña prueba 987654321": solo a ese celular, no cuenta como envío
   if (que === 'prueba') {
-    const cel = args.slice(1).join('').replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
-    if (!/^9\d{8}$/.test(cel)) return 'Escríbelo con el celular de prueba. Ej: campaña prueba 987654321';
-    const tel = `51${cel}`;
+    const num = args.slice(1).join('').replace(/\D/g, ''), ped = /^\d{4,6}$/.test(num) ? db.pedido(num) : null;
+    const cel = num.replace(/^51(?=9\d{8}$)/, '');
+    if (!ped && !/^9\d{8}$/.test(cel)) return 'Escríbelo con el número de un pedido de prueba o con el celular. Ej: campaña prueba 987654321';
+    const tel = ped ? ped.telefono : `51${cel}`, nombre = String(ped?.nombre || '').trim().split(/\s+/)[0] || 'Rosa';
     if (esDelEquipo(tel)) return 'Ese es un número de dueño o del equipo: Zöe lo toma como comandos. Usa otro celular para la prueba.';
-    const { t } = await plantilla();
-    if (t?.status !== 'APPROVED') return `Todavía no se puede probar: el mensaje está ${t ? ESTADO_PLANTILLA[t.status] || t.status : 'sin crear. Escribe *campaña plantilla*'}.`;
-    const r = await mandar(tel, 'Rosa');
-    if (r?.error) return `❌ Meta no dejó enviar la prueba (${r.error.code || ''}): ${String(r.error.message || '').slice(0, 200)}`;
-    e.probada = new Date().toISOString(); db.guardar();
-    return `📱 Prueba enviada a ${cel}. Toca los botones como si fueras cliente.`;
+    // Si escribió hace menos de 24 h, el mismo mensaje sale como respuesta normal, sin esperar a que Meta apruebe la plantilla
+    const libre = wa.puedeTextoLibre(tel);
+    if (!libre) {
+      const { t } = await plantilla();
+      if (t?.status !== 'APPROVED') return `Ese celular no le ha escrito a Zöe en las últimas 24 horas, y el mensaje está ${t ? ESTADO_PLANTILLA[t.status] || t.status : 'sin crear en Meta'}. Escríbele *hola* a Zöe desde ese celular y repite la prueba.`;
+    }
+    const antes = vale.de(tel);
+    if (antes?.origen !== 'campaña') { vale.devolver(tel, null); vale.dar(tel); if (antes?.pedido) vale.de(tel).pedido = antes.pedido; } // ve lo mismo que un cliente antiguo
+    (e.pruebas ||= {})[tel] = nombre;
+    const r = libre
+      ? await wa.enviarJunto(tel, textoPara(nombre), { foto: info.urlImagen(IMAGEN), botones: [[SI, BOTONES[0]], [NO, BOTONES[1]]] })
+      : await wa.enviarPlantilla(tel, PLANTILLA, IDIOMA, [nombre], [SI, NO], info.urlImagen(IMAGEN));
+    if (r?.error) { vale.devolver(tel, antes); return `❌ No se pudo enviar la prueba (${r.error.code || ''}): ${String(r.error.message || '').slice(0, 200)}`; }
+    if (!libre) e.probada = new Date().toISOString(); // para encender la campaña hace falta probar la plantilla de verdad
+    db.guardar();
+    const pausa = db.get().pausas?.[tel];
+    return `📱 Prueba enviada${ped ? ` al celular del #${ped.numero}` : ` a ${cel}`}. Toca los botones como si fueras cliente.${vale.usado(tel) ? '\n⚠️ Ese celular ya usó su vale: verá los precios normales.' : ''}${pausa && Date.parse(pausa) > Date.now() ? '\n⚠️ Zöe está en pausa en ese chat porque alguien respondió desde la app. Escribe *#zoe* en ese chat para reactivarla.' : ''}`;
   }
   if (que === 'iniciar') {
     if (!config.vale.activo) return 'Falta encender el vale de la campaña (VALE_ACTIVO).';
     if (!e.clientes.length) return 'Falta cargar la lista de clientes.';
-    if (!e.probada) return 'Primero haz la prueba: campaña prueba 987654321';
+    if (!e.probada) return 'Primero haz la prueba con el mensaje ya aprobado por Meta: campaña prueba 987654321';
     const { t } = await plantilla();
     if (t?.status !== 'APPROVED') return `Meta todavía no aprueba el mensaje (${t ? ESTADO_PLANTILLA[t.status] || t.status : 'sin crear'}).`;
     e.activa = true; delete e.motivo; db.guardar();
