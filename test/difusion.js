@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), assert = r
 const sal = 'sal-de-prueba', h = (c) => crypto.createHmac('sha256', sal).update(c).digest('hex').slice(0, 10);
 const tels = Array.from({ length: 230 }, (_, i) => `519110${String(i).padStart(5, '0')}`);
 Object.assign(process.env, { DRY_RUN: 'true', DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dif-')), 'db.json'), OWNER_PHONE: '51900000000', PUBLIC_URL: 'https://bot.ejemplo.com',
-  PANEL_CLAVE: 'x', VALE_NUEVOS: 'true', VALE_ANTIGUOS: tels.map((t) => h(t.slice(-9))).join(''), VALE_ANTIGUOS_SAL: sal, DIFUSION_CLAVE: 'c'.repeat(30), SHEETS_WEBHOOK_URL: '' });
+  PANEL_CLAVE: 'x', VALE_NUEVOS: 'true', VALE_ACTIVO: 'true', VALE_ANTIGUOS: tels.map((t) => h(t.slice(-9))).join(''), VALE_ANTIGUOS_SAL: sal, DIFUSION_CLAVE: 'c'.repeat(30), SHEETS_WEBHOOK_URL: '' });
 const log = console.log; console.log = (...a) => { if (!/^\[/.test(String(a[0]))) log(...a); };
 const wa = require('../src/whatsapp'), db = require('../src/db'), dif = require('../src/difusion'), bot = require('../src/bot'), app = require('../src/index');
 const plantillas = () => wa.enviados.filter((m) => m.type === 'template');
@@ -29,18 +29,22 @@ const ok = (m) => log('✔', m);
   assert.strictEqual(new Set(plantillas().map((m) => m.to)).size, 228); assert.strictEqual(plantillas().length, 228); assert.strictEqual(d.difusion.activa, false);
   ok('100 por día de 10 a 20 h, una sola vez a cada uno; salta a quien no quiere promociones o ya pidió; al final se apaga');
 
-  const c = plantillas()[0].template.components; assert.match(c[0].parameters[0].image.link, /contenido\/vale-clientes-antiguos\.jpg/); assert.strictEqual((await fetch(url + '/contenido/vale-clientes-antiguos.jpg')).status, 200); assert.strictEqual(c[1].parameters[0].text, 'Rosa'); assert.deepStrictEqual(c.slice(2).map((b) => b.parameters[0].payload), [dif.SI, dif.NO]);
+  const c = plantillas()[0].template.components; assert.match(c[0].parameters[0].image.link, /contenido\/vale-descuento\.jpg/); assert.strictEqual((await fetch(url + '/contenido/vale-descuento.jpg')).status, 200); assert.strictEqual(c[1].parameters[0].text, 'Rosa'); assert.deepStrictEqual(c.slice(2).map((b) => b.parameters[0].payload), [dif.SI, dif.NO]);
   const toca = async (from, payload, id) => { const n = wa.enviados.length; const r = await post('/whatsapp', { entry: [{ changes: [{ value: { messages: [{ from, type: 'button', button: { payload, text: 'x' }, context: { id } }] } }] }] }); assert.strictEqual(r.status, 200); await new Promise((s) => setTimeout(s, 50)); return wa.enviados.slice(n).filter((m) => (m.to || m.recipient) === from); };
-  let r = await toca(tels[5], dif.SI); assert.strictEqual(r.length, 1); assert.match(r[0].interactive.body.text, /de vuelta, Rosa!/); assert.match(JSON.stringify(r[0].interactive.action), /S\/ 90.*S\/ 110.*S\/ 140/); assert.ok(!d.permisos?.[tels[5]], 'usar el vale no es aceptar promociones'); log(r[0].interactive.body.text);
+  let r = await toca(tels[5], dif.SI); assert.strictEqual(r.length, 1); assert.match(r[0].interactive.body.text, /de vuelta, Rosa!/); assert.match(JSON.stringify(r[0].interactive.action), /S\/ 90.*S\/ 110.*S\/ 140/); assert.ok(!d.permisos?.[tels[5]], 'usar el vale no es aceptar promociones');
   r = await toca(tels[6], dif.NO); assert.strictEqual(r.length, 1); assert.match(r[0].text.body, /No te enviaremos más/); assert.ok(d.sinPromociones[tels[6]]);
   d.difusion.enviados[tels[7]].id = 'wamid.7';
   r = await toca('PE.777', dif.SI, 'wamid.7'); assert.match(JSON.stringify(r[0].interactive.action), /S\/ 90/); assert.strictEqual(d.difusion.enviados[tels[7]].respuesta, 'si');
+  assert.match(r[0].interactive.body.text, /hasta el \d\d\/\d\d\/2027/); assert.match(r[0].interactive.header.image.link, /promociones-con-vale\.jpg/); assert.strictEqual(d.vales['PE.777'].hasta, d.vales[tels[7]].hasta);
+  d.vales[tels[8]].hasta = '2026-12-31'; r = await toca(tels[8], dif.SI); assert.match(r[0].interactive.body.text, /ya venció/); assert.match(JSON.stringify(r[0].interactive.action), /S\/ 100/);
+  const V = require('../src/vale'); V.reconocer('PE.888', tels[8]); assert.strictEqual(V.monto('PE.888'), 0); assert.strictEqual(V.monto(tels[0]), 0); V.reconocer(tels[0]); assert.strictEqual(V.de(tels[0]).hasta, undefined);
+  ok('El vale dura 1 mes desde el envío, también con número oculto; vencido → precio normal');
   ok('Sí → un mensaje con su precio de cliente, también con número oculto; No → queda anotado');
 
   await dif.alEstado({ id: 'wamid.7', status: 'read' }); await dif.alEstado({ id: 'wamid.7', status: 'delivered' }); assert.strictEqual(d.difusion.enviados[tels[7]].estado, 'leido');
   d.difusion.activa = true; await dif.alEstado({ id: 'wamid.7', status: 'failed', errors: [{ code: 131042, title: 'pago' }] }); assert.strictEqual(d.difusion.activa, false);
   const real = wa.enviarPlantilla; dif.cargar([{ tel: '51922000001', nombre: 'Ana' }, { tel: '51922000002', nombre: 'Eva' }]); d.difusion.activa = true;
-  wa.enviarPlantilla = async () => ({ error: { code: 131042, message: 'pago' } }); await dif.revisar(lima('07', '11:00')); assert.strictEqual(d.difusion.activa, false); assert.ok(!d.difusion.enviados['51922000001'] && !d.difusion.enviados['51922000002']);
+  wa.enviarPlantilla = async () => ({ error: { code: 131042, message: 'pago' } }); await dif.revisar(lima('07', '11:00')); assert.strictEqual(d.difusion.activa, false); assert.ok(!d.vales['51922000001']); assert.ok(!d.difusion.enviados['51922000001'] && !d.difusion.enviados['51922000002']);
   wa.enviarPlantilla = real;
   ok('Si Meta avisa un problema de pago o de límite, se frena sola y no pierde clientes');
 

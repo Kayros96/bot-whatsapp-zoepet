@@ -1103,6 +1103,7 @@ async function mensajeCliente(tel, { texto = '', esImagen = false, esVideo = fal
     && (!sorteo.de(tel)?.cupon || /descuento|compra/i.test(texto)) && !RE_RECLAMO.test(texto)) {
     const pagado = db.pedidosPorTelefono(tel).find((x) => (x.pagos || []).length && x.estado !== 'cancelado');
     if (pagado) vale.darPorEntrega(tel, pagado.numero);
+    if (vale.de(tel)?.origen === 'campaña' && vale.vigente(tel)) return venta.mandarPromos(tel);
     if (vale.de(tel)?.origen === 'entrega' && vale.vigente(tel)) {
       vale.de(tel).porAvisar = false; db.guardar();
       return wa.enviarJunto(tel, textoVale(tel).join('\n'), { foto: info.urlImagen('vale-proxima-compra.jpg') });

@@ -28,6 +28,16 @@ function vigente(tel) {
   return v.origen === 'entrega' ? config.vale.nuevos : config.vale.activo && aTiempo(hasta(tel));
 }
 function dar(tel) { const desde = new Date().toISOString(); vales()[tel] ||= { desde, hasta: unMes(desde), origen: 'campaña' }; db.guardar(); }
+// Al mandarle la campaña: su vale dura 1 mes desde hoy, aunque antes lo tuviera sin fecha por ser cliente antiguo
+function darCampana(tel) { const v = de(tel); if (v && !v.antiguo) return; delete vales()[tel]; dar(tel); }
+function devolver(tel, antes) { if (antes) vales()[tel] = antes; else delete vales()[tel]; db.guardar(); }
+// WhatsApp oculta su número: el vale que se le mandó a su celular vale también en este chat, con la misma fecha
+function heredar(tel, celular) {
+  const v = de(`51${String(celular || '').slice(-9)}`);
+  if (v?.origen !== 'campaña' || (de(tel) && !de(tel).antiguo)) return false;
+  vales()[tel] = { ...v }; db.guardar();
+  return true;
+}
 // Por su compra. `pedido` es el que lo originó. Devuelve true si se le dio (una sola vez por cliente)
 function darPorEntrega(tel, pedido = '') {
   if (!config.vale.nuevos || !(config.vale.monto > 0) || !tel || de(tel)) return false;
@@ -39,6 +49,7 @@ function darPorEntrega(tel, pedido = '') {
 const huella = (cel, sal = config.vale.sal) => crypto.createHmac('sha256', sal).update(String(cel).replace(/\D/g, '').slice(-9)).digest('hex').slice(0, 10);
 // `celular` = el número desde el que escribe o, si WhatsApp lo oculta, el que puso en el formulario. Devuelve true si se le dio ahora
 function reconocer(tel, celular = tel) {
+  if (!de(tel) && /^(51)?9\d{8}$/.test(String(celular)) && !usado(`51${String(celular).slice(-9)}`) && heredar(tel, celular)) return vigente(tel);
   const { nuevos, monto, antiguos, sal } = config.vale;
   if (!nuevos || !(monto > 0) || !sal || !antiguos.size || de(tel) || !/^(51)?9\d{8}$/.test(String(celular))) return false;
   if (!antiguos.has(huella(celular))) return false;
@@ -56,4 +67,4 @@ const fecha = (tel) => hasta(tel).split('-').reverse().join('/');
 // Va después de cada vale: el vale está atado al número (vales[tel])
 const SOLO_ESTE_NUMERO = '🎟 Tu vale es válido *solo si nos escribes desde este mismo número*, porque ya eres cliente afiliado ZÖE-PET.';
 
-module.exports = { SOLO_ESTE_NUMERO, PAYLOAD, BAJA, de, abierto, usado, vigente, dar, darPorEntrega, reconocer, huella, hasta, unMes, monto, fecha };
+module.exports = { darCampana, devolver, heredar, SOLO_ESTE_NUMERO, PAYLOAD, BAJA, de, abierto, usado, vigente, dar, darPorEntrega, reconocer, huella, hasta, unMes, monto, fecha };

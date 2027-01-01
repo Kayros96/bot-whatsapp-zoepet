@@ -11,8 +11,8 @@ const permiso = require('./permiso');
 const info = require('./info');
 
 const SI = 'difusion_si', NO = 'difusion_no';
-const PLANTILLA = 'vale_clientes_antiguos_v1', IDIOMA = 'es', IMAGEN = 'vale-clientes-antiguos.jpg';
-const TEXTO = 'Hola, {{1}} 🐾 Somos *ZÖE-PET*. Gracias por confiar en nosotros para cuidar a tu engreído 💜\n\n🎁 Te regalamos un *vale de S/ 10* para tu próxima compra, con envío gratis a todo el Perú.\n\n¿Quieres usarlo?';
+const PLANTILLA = 'vale_clientes_antiguos_v1', IDIOMA = 'es', IMAGEN = 'vale-descuento.jpg';
+const TEXTO = 'Hola, {{1}} 🐾 Somos *ZÖE-PET*. Gracias por confiar en nosotros para cuidar a tu engreído 💜\n\n🎁 Te regalamos un *vale de S/ 10* para tu próxima compra, con envío gratis a todo el Perú. Es válido por *1 mes*.\n\n¿Quieres usarlo?';
 const BOTONES = ['Sí, usar mi vale', 'No más promociones'];
 const POR_DIA = 100, HORA_INICIO = 10, HORA_FIN = 20, DIA = 24 * 3600e3;
 // Errores de Meta que afectan a todos los envíos: se frena la campaña (pago, límite, bloqueo, plantilla pausada o rechazada, token)
@@ -46,8 +46,13 @@ function excluido(tel, ms) {
   return '';
 }
 
-function mandar(tel, nombre) {
-  return wa.enviarPlantilla(tel, PLANTILLA, IDIOMA, [nombre], [SI, NO], info.urlImagen(IMAGEN));
+// Su mes cuenta desde que se le manda. Si Meta no lo entrega, el vale vuelve a como estaba
+async function mandar(tel, nombre) {
+  const antes = vale.de(tel);
+  vale.darCampana(tel);
+  const r = await wa.enviarPlantilla(tel, PLANTILLA, IDIOMA, [nombre], [SI, NO], info.urlImagen(IMAGEN)).catch((x) => ({ error: { message: x.message } }));
+  if (r?.error) vale.devolver(tel, antes);
+  return r;
 }
 function frenar(motivo) {
   const e = est(); e.activa = false; e.motivo = motivo; db.guardar();
@@ -70,7 +75,7 @@ async function revisar(ms = Date.now(), espera = config.dryRun ? 0 : 1500) {
       if (excluido(tel, ms)) continue;
       e.enviados[tel] = { dia: hoy, estado: 'enviando' }; db.guardar(); // antes de enviar: nunca sale dos veces
       n++;
-      const r = await mandar(tel, nombre).catch((x) => ({ error: { message: x.message } }));
+      const r = await mandar(tel, nombre);
       if (r?.error) {
         e.enviados[tel] = { dia: hoy, estado: 'error', codigo: r.error.code || 0 }; db.guardar();
         seguidos++;
@@ -94,8 +99,9 @@ function alEstado(s) {
   if (!par) return;
   const orden = ['enviado', 'entregado', 'leido'], nuevo = { sent: 'enviado', delivered: 'entregado', read: 'leido', failed: 'error' }[s.status];
   if (!nuevo) return;
-  const [, e] = par, codigo = s.errors?.[0]?.code;
+  const [tel, e] = par, codigo = s.errors?.[0]?.code;
   if (nuevo !== 'error' && orden.indexOf(nuevo) <= orden.indexOf(e.estado)) return;
+  if (nuevo === 'error' && !vale.usado(tel)) vale.devolver(tel, null);
   e.estado = nuevo; if (codigo) e.codigo = codigo;
   db.guardar();
   if (nuevo === 'error' && GRAVES.has(codigo) && est().activa) return frenar(`Meta avisó un problema con la cuenta (${codigo}: ${String(s.errors[0].title || '').slice(0, 120)})`);
@@ -112,8 +118,10 @@ async function responder(tel, boton, contexto) {
     for (const t of new Set([tel, celular])) permiso.guardar(t, false, { origen: 'campaña a clientes antiguos', texto: textoPara(nombre || '{{1}}') });
     return wa.enviarTexto(tel, '💜 ¡Listo! No te enviaremos más promociones. Si algún día nos necesitas, escríbenos por aquí 🐾');
   }
-  vale.reconocer(tel, celular);
-  return require('./venta').mandarPromos(tel, `💜 *¡Qué gusto tenerte de vuelta${nombre ? `, ${nombre}` : ''}!* `);
+  vale.heredar(tel, celular);
+  const venta = require('./venta');
+  if (!vale.vigente(tel)) return venta.mandarPromos(tel, vale.usado(tel) ? '💜 Ya usaste tu vale en un pedido anterior. ¡Gracias por volver!\n\n' : '💜 Tu vale ya venció, pero aún tienes nuestras promociones.\n\n');
+  return venta.mandarPromos(tel, `💜 *¡Qué gusto tenerte de vuelta${nombre ? `, ${nombre}` : ''}!* `);
 }
 
 function resumen() {
@@ -156,11 +164,11 @@ async function comando(args) {
     if (t?.status !== 'APPROVED') return `Todavía no se puede probar: el mensaje está ${t ? ESTADO_PLANTILLA[t.status] || t.status : 'sin crear. Escribe *campaña plantilla*'}.`;
     const r = await mandar(tel, 'Rosa');
     if (r?.error) return `❌ Meta no dejó enviar la prueba (${r.error.code || ''}): ${String(r.error.message || '').slice(0, 200)}`;
-    if (config.vale.nuevos && !vale.de(tel)) { db.get().vales[tel] = { desde: new Date().toISOString(), origen: 'entrega', antiguo: true, pedido: 'prueba' }; }
     e.probada = new Date().toISOString(); db.guardar();
     return `📱 Prueba enviada a ${cel}. Toca los botones como si fueras cliente.`;
   }
   if (que === 'iniciar') {
+    if (!config.vale.activo) return 'Falta encender el vale de la campaña (VALE_ACTIVO).';
     if (!e.clientes.length) return 'Falta cargar la lista de clientes.';
     if (!e.probada) return 'Primero haz la prueba: campaña prueba 987654321';
     const { t } = await plantilla();
