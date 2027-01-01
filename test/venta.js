@@ -159,9 +159,10 @@ const ok = (m) => log('✔', m);
   // Vale de antiguo cliente: apagado no hace nada; encendido baja S/ 10, una sola vez y hasta su fecha
   const vc = cfg.vale, tocar = (t) => di(t, 'Sí, usar mi vale', { boton: 'VALE_SI' }); T = '51911000080'; cfg.publicUrl = 'https://bot.test';
   r = await tocar(T); assert.match(r.txt, /2 sprays: \*S\/ 120\*/); assert.doesNotMatch(r.txt, /110|ZOE10/);
-  vc.activo = true; const hastaReal = vc.hasta; vc.hasta = '2099-01-31';
+  vc.activo = true; const V = require('../src/vale'); assert.strictEqual(vc.hasta, '');
+  assert.deepStrictEqual(['2027-01-15T12:00:00Z', '2027-01-31T12:00:00Z', '2027-02-01T03:00:00Z', '2026-12-20T12:00:00Z'].map(V.unMes), ['2027-02-15', '2027-02-28', '2027-02-28', '2027-01-20']);
   r = await di('51911000081', 'promociones'); assert.doesNotMatch(r.txt, /ZOE10|S\/ 110/); // quien no tiene vale ve el precio normal
-  r = await tocar(T); assert.match(r[0].image.link, /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.match(r.txt, /desde este mismo número/); assert.ok(r[1].interactive.body.text.length <= 1024); assert.deepStrictEqual(casillas(r[1]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
+  r = await tocar(T); assert.ok(r.txt.includes(`hasta el ${V.unMes(new Date().toISOString()).split('-').reverse().join('/')}`), 'dura 1 mes'); assert.match(r[0].image.link, /promociones-con-vale\.jpg/); assert.match(r.txt, /~S\/ 120~ \*S\/ 110\*/); assert.match(r.txt, /desde este mismo número/); assert.ok(r[1].interactive.body.text.length <= 1024); assert.deepStrictEqual(casillas(r[1]), ['1 spray · S/ 90', '2 sprays · S/ 110', '3 sprays · S/ 140']);
   r = await di(T, '2 sprays · S/ 110'); assert.match(r.txt, /2 sprays por S\/ 110/);
   await di(T, 'Provincia'); await di(T, 'Rosa Elena Quispe Mamani, 45678999, 987654321, Juliaca, San Román'); r = await di(T, 'Shalom Juliaca centro');
   p = pedido(T); assert.deepStrictEqual([p.total, p.descuento, p.codigoDescuento], [120, 10, 'ZOE10']); assert.match(r.txt, /−S\/ 10\.00[\s\S]*Quedan \*S\/ 90\.00\*[\s\S]*solo \*S\/ 82\.00\*/);
@@ -219,8 +220,8 @@ const ok = (m) => log('✔', m);
   const f85 = filas.find((f) => f[0] === '51911000085'); assert.deepStrictEqual([f85[4], f85[12], f85.length], [0, 'No', 18], 'tocó "No recibir promociones" sin comprar');
   pedido(T).nombre = '=HYPERLINK("x")'; assert.ok(require('../src/clientes').csv().includes(`"'=HYPERLINK(""x"")"`));
   vc.activo = true; vc.nuevos = false;
-  vc.hasta = '2020-01-31'; r = await tocar('51911000084'); assert.match(r.txt, /ya venció/); assert.match(r.txt, /\*S\/ 120\*/);
-  Object.assign(vc, { activo: false, hasta: hastaReal }); cfg.publicUrl = antes[1];
+  V.dar('51911000084'); db.get().vales['51911000084'].hasta = '2020-01-31'; r = await tocar('51911000084'); assert.match(r.txt, /ya venció/); assert.match(r.txt, /\*S\/ 120\*/);
+  Object.assign(vc, { activo: false }); cfg.publicUrl = antes[1];
   ok('Vale S/ 10: apagado, encendido, un solo uso, pedido pendiente, dado por el equipo y vencido');
 
   // Sorteo: apagado no cambia nada; encendido, foto → ¿nos sigues? → cupón numerado, uno por cliente

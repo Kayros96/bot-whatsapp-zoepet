@@ -45,7 +45,7 @@ module.exports = {
   // Vale para antiguos clientes de Shalom (src/vale.js). Apagado hasta que se apruebe la campaña.
   // Preguntar a todo el que compra si quiere recibir promociones (src/permiso.js). Interruptor aparte del vale.
   preguntaPromos: e.PREGUNTA_PROMOS === 'true',
-  vale: { activo: e.VALE_ACTIVO === 'true', codigo: e.VALE_CODIGO || 'ZOE10', monto: Number(e.VALE_MONTO || 10), hasta: e.VALE_HASTA || '2027-01-31',
+  vale: { activo: e.VALE_ACTIVO === 'true', codigo: e.VALE_CODIGO || 'ZOE10', monto: Number(e.VALE_MONTO || 10), hasta: e.VALE_HASTA || '',
     nuevos: e.VALE_NUEVOS === 'true', nuevosDias: Number(e.VALE_NUEVOS_DIAS || 90) },
   // Sorteo para clientes que ya compraron (src/sorteo.js). `fecha` es el texto que lee el cliente; `hasta`, el último día para participar (AAAA-MM-DD).
   sorteo: { activo: e.SORTEO_ACTIVO === 'true', fecha: e.SORTEO_FECHA || 'jueves 25 de febrero de 2027', hasta: e.SORTEO_HASTA || '2027-02-24' },
