@@ -394,6 +394,14 @@ const ok = (m) => log('✔', m);
     T = '51911000503'; await di(T, 'hola'); r = await di(T, 'promociones'); assert.doesNotMatch(r.txt, /vale/, 'no lo usa dos veces desde otro chat');
     vc.antiguos = new Set(); vc.nuevos = false; ok('Vale de clientes antiguos: por su número o el del formulario, un solo uso; los nuevos pagan completo'); }
 
+  // Guía: 110 con vale − seña 20 = 90; envío 8 (total de la guía) → transfiere 82. El envío se descuenta una sola vez
+  for (const [cap, conFlete] of [['8', true], ['', false]]) { T = conFlete ? '51911000601' : '51911000602'; await di(T, 'quiero 2 sprays para provincia'); await di(T, 'Rosa Prueba Ficticia, 11112222, 900011144, Sunampe, Chincha'); await di(T, 'Shalom Sunampe'); p = pedido(T); p.descuento = 10; db.guardarPedido(p);
+    await bot.mensajeCliente('51900000000', { texto: `pagado ${p.numero}` }); n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `${p.numero} ${cap}`.trim(), esImagen: true, mediaId: 'X' });
+    r = wa.enviados.slice(n).filter((m) => m.to === T); assert.strictEqual(r.length, 1); assert.ok(cuerpo(r[0]).length <= 1024 + 40);
+    if (conFlete) { assert.match(cuerpo(r[0]), /Restante: S\/ 90\.00[\s\S]*− S\/ 8\.00[\s\S]*transfieres S\/ 82\.00\*/); assert.match(dueno(), /S\/ 90\.00 − S\/ 8\.00 = \*S\/ 82\.00\*/); assert.strictEqual(bot.montoEsperado(pedido(T)), 82); }
+    else { assert.match(cuerpo(r[0]), /Te falta pagar \*S\/ 90\.00\*, menos el envío/); assert.match(dueno(), /No escribiste el envío/); n = wa.enviados.length; await bot.mensajeCliente('51900000000', { texto: `flete ${p.numero} 8` }); assert.strictEqual(wa.enviados.slice(n).filter((m) => m.to === T).length, 0); assert.match(dueno(), /S\/ 82\.00/); } }
+  ok('Guía: la cuenta del restante menos el envío, para el cliente y para el dueño');
+
   // 6. Varios mensajes seguidos: una sola respuesta
   require('../src/config').esperaDatosMs = 60; T = '51911000040';
   await di(T, 'quiero 1 spray para provincia'); n = wa.enviados.length;
